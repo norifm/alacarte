@@ -61,9 +61,9 @@ export function QueuePage() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-[26px]">
+    <div className="flex w-full flex-col gap-[var(--gap-section)]">
       <section>
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="mb-[var(--gap-row)] flex items-center justify-between gap-3">
           <h2 className="section-title !mb-0">
             {t('queue.activeCount', { count: active.length })}
           </h2>

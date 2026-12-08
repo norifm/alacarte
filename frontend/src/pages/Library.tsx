@@ -243,8 +243,8 @@ export function LibraryPage() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-[26px]">
-      <header className="flex flex-col gap-[26px]">
+    <div className="flex w-full flex-col gap-[var(--gap-section)]">
+      <header className="flex flex-col gap-[var(--gap-section)]">
         <PageTitle
           sub={
             <span className="caption">
@@ -324,7 +324,7 @@ export function LibraryPage() {
             key="content"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="flex flex-col gap-[26px]"
+            className="flex flex-col gap-[var(--gap-section)]"
           >
             <section>
               <h2 className="section-title">
@@ -350,7 +350,7 @@ export function LibraryPage() {
                           scale: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
                         }}
                       >
-                      <div className="flex min-h-[60px] items-center gap-3 py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+                      <div className="flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
                         <ResolvedMediaLink
                           kind="album"
                           artistId={a.artistId}
@@ -423,7 +423,7 @@ export function LibraryPage() {
                           scale: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
                         }}
                       >
-                        <div className="flex min-h-[60px] items-center gap-3 py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+                        <div className="flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
                           <div className="plate flex h-10 w-10 shrink-0 items-center justify-center rounded-cover">
                             <ListOrdered className="h-5 w-5" />
                           </div>
@@ -469,7 +469,7 @@ export function LibraryPage() {
                           scale: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
                         }}
                       >
-                      <div className="flex min-h-[60px] items-center gap-3 py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+                      <div className="flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
                         <div className="plate flex h-10 w-10 shrink-0 items-center justify-center rounded-cover">
                           <Music2 className="h-5 w-5" />
                         </div>

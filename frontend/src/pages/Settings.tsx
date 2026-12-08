@@ -196,7 +196,7 @@ export function SettingsPage() {
         )}
       </AnimatePresence>
 
-      <StaggeredList className="flex w-full flex-col gap-[26px]">
+      <StaggeredList className="flex w-full flex-col gap-[var(--gap-section)]">
         <PageTitle>{t('nav.settings')}</PageTitle>
 
         <StaggeredItem>

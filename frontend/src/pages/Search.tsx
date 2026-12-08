@@ -159,7 +159,7 @@ export function SearchPage() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-[26px]">
+    <div className="flex w-full flex-col gap-[var(--gap-section)]">
       <PageTitle>{t('nav.search')}</PageTitle>
       <label className="field flex items-center gap-2 !px-3.5 text-quiet md:hidden">
         <SearchIcon className="h-[19px] w-[19px] shrink-0" />
@@ -330,7 +330,7 @@ function SongRow({ song }: { song: Song }) {
     isSongInLibrary(song) || (albumLookup ? isAlbumInLibrary(albumLookup) : false)
 
   return (
-    <div className="group relative flex min-h-[60px] items-center gap-3 py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+    <div className="group relative flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
       <div className="plate relative h-10 w-10 shrink-0 overflow-hidden rounded-cover">
         {song.albumId ? (
           <Link to={`/album/${song.albumId}`}>

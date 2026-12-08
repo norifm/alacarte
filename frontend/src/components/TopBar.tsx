@@ -81,8 +81,8 @@ export function TopBar({ health, loading }: Props) {
         {settings}
       </header>
 
-      {/* A phone: the dock at the bottom. */}
-      <div className="chrome fixed inset-x-2.5 bottom-[max(6px,env(safe-area-inset-bottom))] z-30 overflow-visible rounded-tile md:hidden">
+      {/* A phone: the dock at the bottom, 12 px in so 8 px-inset content lands on the 20 px gutter, 16 px round. */}
+      <div className="chrome fixed inset-x-3 bottom-[max(6px,env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-[16px] md:hidden">
         {/* The status rides on every page, so the dock keeps one shape. */}
         <HealthRow health={health} loading={loading} />
         <hr className="mx-0 border-0 border-t border-[var(--line)]" />

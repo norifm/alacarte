@@ -298,7 +298,7 @@ function AlbumRow({
   const KindIcon = kind === 'Single' ? Music2 : kind === 'EP' ? Disc3 : AlbumIcon
   return (
     <motion.li layout transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
-      <div className="flex items-center gap-3 rounded-card px-3 py-2 transition-colors hover:bg-[var(--hover)]">
+      <div className="flex items-center gap-3 rounded-[14px] px-3 py-2 transition-colors hover:bg-[var(--hover)]">
         <input
           type="checkbox"
           className="disabled:cursor-not-allowed disabled:opacity-60"

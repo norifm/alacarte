@@ -21,17 +21,17 @@
 @tailwind utilities;
 
 /* Registered so a cover's colors cross-fade every color made from these in one go. */
-@property --page { syntax: '<color>'; inherits: true; initial-value: #110e0a; }
-@property --surface { syntax: '<color>'; inherits: true; initial-value: #1c1813; }
-@property --ink { syntax: '<color>'; inherits: true; initial-value: #f3ede3; }
-@property --ink2 { syntax: '<color>'; inherits: true; initial-value: #a49f97; }
-@property --hair { syntax: '<color>'; inherits: true; initial-value: #312d28; }
-@property --outline { syntax: '<color>'; inherits: true; initial-value: #625e58; }
-@property --accent { syntax: '<color>'; inherits: true; initial-value: #e8743b; }
-@property --on { syntax: '<color>'; inherits: true; initial-value: #7fa27f; }
+@property --page { syntax: '<color>'; inherits: true; initial-value: #0d0d0d; }
+@property --surface { syntax: '<color>'; inherits: true; initial-value: #171412; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #f1eee5; }
+@property --ink2 { syntax: '<color>'; inherits: true; initial-value: #a19f99; }
+@property --hair { syntax: '<color>'; inherits: true; initial-value: #2d2d2b; }
+@property --outline { syntax: '<color>'; inherits: true; initial-value: #5f5e5b; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #e06030; }
+@property --on { syntax: '<color>'; inherits: true; initial-value: #7dbe7a; }
 @property --on-accent { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
-@property --plate { syntax: '<color>'; inherits: true; initial-value: #35322d; }
-@property --plate-ink { syntax: '<color>'; inherits: true; initial-value: #e8743b; }
+@property --plate { syntax: '<color>'; inherits: true; initial-value: #282827; }
+@property --plate-ink { syntax: '<color>'; inherits: true; initial-value: #e06030; }
 
 :root {
   --scrim: rgb(0 0 0 / 0.32);
@@ -43,6 +43,11 @@
   --r-tile: 18px;
   --r-sheet: 26px;
   --hairline: 0.5px;
+  /* Gaps and card sizing, matching nori's spacing tokens. */
+  --gap-tight: 8px;
+  --gap-row: 10px;
+  --gap-section: 20px;
+  --print: 136px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-snappy: cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -298,12 +303,12 @@ input[type='range']::-moz-range-thumb {
     }
   }
 
-  /* A section's heading: Inter 19 semibold, 12 above what it heads. */
+  /* A section's heading: Inter 19 semibold, 10 above what it heads. */
   .section-title {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 0 12px;
+    margin: 0 0 var(--gap-row);
     font-size: 19px;
     line-height: 24px;
     font-weight: 600;
@@ -366,7 +371,7 @@ input[type='range']::-moz-range-thumb {
      pointer, a hairline from where the text starts, none after the last. */
   .rows > * {
     position: relative;
-    border-radius: 7px;
+    border-radius: 14px;
   }
 
   .rows > *:not(:last-child)::after {

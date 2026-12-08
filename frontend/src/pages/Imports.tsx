@@ -114,7 +114,7 @@ export function ImportsPage() {
     );
 
     return (
-        <div className="flex w-full flex-col gap-[26px]">
+        <div className="flex w-full flex-col gap-[var(--gap-section)]">
             {error && <Badge variant="bad">{error}</Badge>}
 
             <PageTitle aside={!loading && files.length > 0 && addButton}>

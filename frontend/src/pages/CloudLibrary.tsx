@@ -319,7 +319,7 @@ export function CloudLibraryPage() {
   const totalLabel = activeState.total !== null ? activeState.total : activeState.items.length
 
   return (
-    <div className="flex w-full flex-col gap-[26px]">
+    <div className="flex w-full flex-col gap-[var(--gap-section)]">
       <div className="messages">
       <AnimatePresence>
         {bulkBanner && (
@@ -742,7 +742,7 @@ function CloudSongRow({ song }: { song: CloudLibrarySong }) {
     isSongInLibrary(songLookup) || (albumLookup ? isAlbumInLibrary(albumLookup) : false)
 
   return (
-    <div className="group relative flex min-h-[60px] items-center gap-3 py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+    <div className="group relative flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
       <div className="plate relative h-10 w-10 shrink-0 overflow-hidden rounded-cover">
         {thumb && (
           <img src={thumb} alt="" className="h-full w-full object-cover" />

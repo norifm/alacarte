@@ -308,7 +308,7 @@ export function ArtistPage() {
                             )}
                         </div>
                     </header>
-                    <section className="mt-[26px]">
+                    <section className="mt-[var(--gap-section)]">
                         <h2 className="section-title">{t("artist.albums")}</h2>
                         {albums.length === 0 ? (
                             <p className="py-10 text-center font-medium text-quiet">

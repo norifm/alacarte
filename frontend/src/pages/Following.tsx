@@ -238,7 +238,7 @@ export function FollowingPage() {
     };
 
     return (
-        <div className="flex w-full flex-col gap-[26px]">
+        <div className="flex w-full flex-col gap-[var(--gap-section)]">
             <div className="messages">
             <AnimatePresence>
                 {queuedCount > 0 && (

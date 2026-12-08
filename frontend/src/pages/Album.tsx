@@ -229,7 +229,7 @@ export function AlbumPage() {
 
       {album && (
         <>
-          <div className="mb-[26px] flex flex-col items-center gap-[18px] text-center md:flex-row md:items-stretch md:gap-7 md:text-left">
+          <div className="mb-[var(--gap-section)] flex flex-col items-center gap-[18px] text-center md:flex-row md:items-stretch md:gap-7 md:text-left">
             <div className="aspect-square w-[min(260px,70vw)] shrink-0 overflow-hidden rounded-cover plate md:w-[250px]">
               {coverBig && (
                 <img

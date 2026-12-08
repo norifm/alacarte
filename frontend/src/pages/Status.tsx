@@ -54,7 +54,7 @@ export function StatusPage() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-[26px]">
+    <div className="flex w-full flex-col gap-[var(--gap-section)]">
       <PageTitle>{t('status.title')}</PageTitle>
 
       <section className="grid gap-3 md:grid-cols-3">
@@ -166,7 +166,7 @@ export function StatusPage() {
           </div>
 
           <section>
-            <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="mb-[var(--gap-row)] flex items-center justify-between gap-3">
               <h2 className="section-title !mb-0">{t('status.activityFeed')}</h2>
               <Badge
                 variant={feedItems[0]?.severity === 'error' ? 'bad' : 'accent'}

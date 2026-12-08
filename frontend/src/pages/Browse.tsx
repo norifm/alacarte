@@ -87,7 +87,7 @@ export function CuratorPage() {
     const { id } = useParams<{ id: string }>();
     const { data, error } = useBrowse(id, api.curator);
     return (
-        <div className="flex w-full flex-col gap-[26px]">
+        <div className="flex w-full flex-col gap-[var(--gap-section)]">
             {error && <Badge variant="bad">{error}</Badge>}
             {data && (
                 <>
@@ -146,7 +146,7 @@ export function LabelPage() {
     );
 
     return (
-        <div className="flex w-full flex-col gap-[26px]">
+        <div className="flex w-full flex-col gap-[var(--gap-section)]">
             <div className="messages">
             <AnimatePresence>
                 {(queuedStats.queued > 0 || queuedStats.skippedExisting > 0) && (

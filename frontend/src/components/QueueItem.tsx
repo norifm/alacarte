@@ -62,7 +62,7 @@ export function QueueItem({ job, onMoveTop, dragHandle }: Props) {
       : null
 
   return (
-    <div className="flex min-h-[68px] items-center gap-3 py-2.5 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+    <div className="flex min-h-[68px] items-center gap-3 rounded-[14px] py-2.5 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
       {dragHandle}
       <div className="plate h-12 w-12 shrink-0 overflow-hidden rounded-cover">
         {job.artworkUrl ? (

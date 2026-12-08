@@ -22,14 +22,15 @@ const p = (page: string, surface: string, ink: string, accent: string, on: strin
   on: hex(on),
 })
 
-// Spring (春霞, haze): usu-ai paper, imayō cherry red, asagi water. Summer (紫陽花): shiro-fuji rain grey,
-// ajisai hydrangea, koke moss. Autumn (柿): kinari, kaki persimmon, chitose-midori pine. Winter (雪):
-// yuki-shiro snow, ai indigo, ginnezumi grey.
+// Light and dark. Spring (春): nyūhaku / sumi paper, nakabeni / nadeshiko pink, heki / sora teal.
+// Summer (夏): pale mist / deep indigo-night, kakitsubata / fuji-nezu violet-blue, kō / kariyasu firefly gold.
+// Autumn (秋): kinari / shironeri, kabairo / kaki persimmon, tokiwa / wakamidori green.
+// Winter (冬): pale moon mist / shikkoku lacquer, koi-nezu / umekemuri ash-plum, romu / nuruishi stone.
 const PALETTES: Record<Season, [Palette, Palette]> = {
-  spring: [p('F3F2F6', 'FDFDFE', '26262A', 'B14C66', '2C7F8F'), p('101015', '1B1B20', 'ECEBEF', 'E9A0B1', '6FC3D1')],
-  summer: [p('EFF1F7', 'FDFDFE', '202229', '4B5BB0', '4F7F3A'), p('0A0C14', '15171F', 'E8EAF0', '9AA6EE', '8FBF74')],
-  autumn: [p('F6F0E6', 'FFFDF8', '241D16', 'B64D1D', '36563C'), p('110E0A', '1C1813', 'F3EDE3', 'E8743B', '7FA27F')],
-  winter: [p('F2F4F6', 'FDFDFE', '212326', '2E5C8A', '6B7077'), p('0B0D11', '16181C', 'EBEDEF', '7FB0E0', '9A9FA6')],
+  spring: [p('F3F3F3', 'FFFFFC', '1C1C1C', 'C93756', '2A6C6F'), p('0F0F0F', '1C1C1C', 'EBEBEB', 'F29BB3', '7EC7D8')],
+  summer: [p('EFEFF5', 'FFFFFC', '181B2A', '3E62AD', 'A16D3F'), p('090A11', '161828', 'EDEFFB', 'ADACD4', 'E2C044')],
+  autumn: [p('F6F2E6', 'FDFBF6', '242119', 'BD4A1D', '2E5C3F'), p('0D0D0D', '171412', 'F1EEE5', 'E06030', '7DBE7A')],
+  winter: [p('F1EFF3', 'F8F6FA', '241F27', '4F455C', '786B67'), p('0C0C0C', '17171D', 'EBEBEB', 'BEB6C4', 'A09890')],
 }
 
 /** The day of a 365-day year each season starts on: risshun, rikka, risshū and rittō. */
