@@ -12,6 +12,7 @@ import {
   getAlbumsByUpc,
   getPlaylist,
   getSong,
+  resolveSongTrack,
   getSongsByIsrc,
   iterateCatalogPlaylistTracks,
   normalizeAlbum,
@@ -1094,13 +1095,7 @@ async function enqueueLibraryPlaylist({ libraryId, storefront, quality }) {
   return jobPublic(job)
 }
 
-export async function enqueueSong(opts) {
-  if (!opts?.songId) throw new Error('songId required')
-  return coalesceEnqueue(`song:${opts.songId}`, () => createSongJob(opts))
-}
-
-async function createSongJob({ songId, albumId, storefront, quality, followedPlaylistId }) {
-
+function activeSongJob(songId) {
   for (const j of state.jobs.values()) {
     if (
       j.kind === 'song' &&
@@ -1110,49 +1105,32 @@ async function createSongJob({ songId, albumId, storefront, quality, followedPla
       return jobPublic(j)
     }
   }
+}
 
+export async function enqueueSong(opts) {
+  if (!opts?.songId) throw new Error('songId required')
+  const existing = activeSongJob(String(opts.songId))
+  if (existing) return existing
+  return coalesceEnqueue(`song:${opts.songId}`, () => createSongJob(opts))
+}
+
+async function createSongJob({ songId: requestedId, albumId, storefront, quality, followedPlaylistId }) {
   const id = crypto.randomUUID()
   const settings = await readSettings()
   const sf = storefront || settings.storefront
-  let resolvedAlbumId = albumId || null
-  if (!resolvedAlbumId) {
-    try {
-      const raw = await getSong({ storefront: sf, id: songId, language: settings.language })
-      const songData = raw?.data?.[0]
-      const albumRel = songData?.relationships?.albums?.data?.[0]?.id
-      if (albumRel) resolvedAlbumId = String(albumRel)
-    } catch (err) {
-      console.error('song catalog lookup failed', err.message)
-    }
-    if (!resolvedAlbumId) {
-      throw new Error('Could not resolve parent album for song')
-    }
-  }
+  const { album, track: trackMeta } = await resolveSongTrack({
+    storefront: sf, songId: requestedId, albumId, language: settings.language,
+  })
+  const resolvedAlbumId = String(album.id)
+  const songId = String(trackMeta.id)
+  const meta = normalizeAlbum(album)
+  if (!isReleasedTrack(trackMeta)) throw notReleasedError(meta.releaseDate)
 
-  let meta = null
-  let trackMeta = null
-  try {
-    const raw = await getAlbum({
-      storefront: sf,
-      id: resolvedAlbumId,
-      language: settings.language,
-    })
-    meta = normalizeAlbum(raw?.data?.[0])
-    const tracks = raw?.data?.[0]?.relationships?.tracks?.data || []
-    trackMeta = tracks.find((t) => t.id === songId) || null
-  } catch (err) {
-    console.error('song metadata lookup failed', err.message)
-  }
-
-  if (trackMeta && !isReleasedTrack(trackMeta)) throw notReleasedError(meta?.releaseDate)
-
-  const trackName = trackMeta?.attributes?.name || 'Unknown track'
-  const trackIsrc = trackMeta?.attributes?.isrc || null
+  const trackName = trackMeta.attributes.name
+  const trackIsrc = trackMeta.attributes.isrc || null
 
   if (
     meta?.artistName &&
-    trackName &&
-    trackName !== 'Unknown track' &&
     (await hasSongInLibrary(meta.artistName, trackName, null, trackIsrc))
   ) {
     throw alreadyInLibraryError('Already in library')
@@ -1206,6 +1184,9 @@ async function createSongJob({ songId, albumId, storefront, quality, followedPla
     upc: meta?.upc || null,
     stats: { total: 1, done: 0, failed: 0 },
   }
+  // Different library IDs can resolve to the same album track.
+  const existing = activeSongJob(songId)
+  if (existing) return existing
   state.jobs.set(id, job)
   state.queue.push(id)
   persistJob(job, true)

@@ -363,3 +363,17 @@ test('buildLibraryUrl clamps limit and offset and sets include=catalog', () => {
   assert.equal(parsed.searchParams.get('offset'), '0')
   assert.equal(parsed.searchParams.get('limit'), String(__test__.LIBRARY_PAGE_SIZE))
 })
+
+test('library songs use the storefront catalog song and its album as a pair', () => {
+  const song = {
+    id: 'i.old',
+    attributes: { playParams: { catalogId: '111111' } },
+    relationships: { catalog: { data: [{ id: '222222', type: 'songs' }] } },
+  }
+  const lookup = new Map([['111111', '333333'], ['222222', '444444']])
+  const item = normalizeLibrarySong(song, lookup)
+  assert.equal(item.catalogId, '222222')
+  assert.equal(item.catalogAlbumId, '444444')
+  song.relationships.catalog.data[0].relationships = { albums: { data: [{ id: '555555' }] } }
+  assert.equal(normalizeLibrarySong(song).catalogAlbumId, '555555')
+})

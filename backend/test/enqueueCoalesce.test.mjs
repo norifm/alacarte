@@ -5,6 +5,8 @@ import path from 'node:path'
 import fsp from 'node:fs/promises'
 import crypto from 'node:crypto'
 
+process.env.APPLE_GATEWAY_INTERVAL_MS = '0'
+process.env.APPLE_GATEWAY_MIN_INTERVAL_MS = '0'
 const tmpConfig = await fsp.mkdtemp(path.join(os.tmpdir(), 'alacarte-enqueue-'))
 process.env.AMDL_CONFIG_DIR = tmpConfig
 process.env.AMDL_MUSIC_PATH = await fsp.mkdtemp(path.join(os.tmpdir(), 'alacarte-enqueue-music-'))
@@ -22,13 +24,26 @@ globalThis.fetch = async (url) => {
   if (u.includes('/assets/index~')) return new Response('x="eyJa.eyJb.sig"')
   catalogCalls++
   const id = u.match(/\/(albums|songs|playlists)\/([^/?]+)/)?.[2]
+  if (id === '404') return new Response('', { status: 404 })
+  const track = (id, isrc) => ({
+    id, type: 'songs', attributes: { name: `Track ${id}`, isrc, playParams: { id } },
+  })
+  if (u.includes('/songs/')) {
+    const song = track(id === '301' ? '300' : id, id === '302' ? 'unique' : 'ambiguous')
+    song.relationships = { albums: { data: [{ id: '77' }] } }
+    return Response.json({ data: [song] })
+  }
+  if (u.includes('/albums/88/tracks')) return Response.json({ data: [track('500')] })
+  const tracks = id === '77'
+    ? [track('300', 'unique'), track('310', 'ambiguous'), track('311', 'ambiguous')]
+    : [track('99')]
   return Response.json({
     data: [
       {
         id,
         type: 'albums',
-        attributes: { name: `Item ${id}`, artistName: 'Someone', trackCount: 1, url: '' },
-        relationships: { tracks: { data: [] }, albums: { data: [{ id: '77' }] } },
+        attributes: { name: `Item ${id}`, artistName: 'Someone', trackCount: id === '88' ? 2 : tracks.length, url: '' },
+        relationships: { tracks: { data: tracks } },
       },
     ],
   })
@@ -84,4 +99,27 @@ test('a later request after the first finished still reuses the queued job', asy
   const first = await enqueueAlbum({ albumId: '400' })
   const second = await enqueueAlbum({ albumId: '400' })
   assert.equal(first.id, second.id)
+})
+
+test('redirected songs use the album track ID and title and reuse its job', async () => {
+  const job = await enqueueSong({ songId: '301', albumId: '66' })
+  assert.equal(job.albumId, '77')
+  assert.equal(job.songId, '300')
+  assert.equal(job.albumTitle, 'Track 300')
+  assert.equal(job.id, (await enqueueSong({ songId: '300' })).id)
+  const stale = await enqueueSong({ songId: '301', albumId: '404' })
+  assert.equal(stale.id, job.id)
+})
+
+test('only an unambiguous recording code can replace a missing track ID', async () => {
+  const job = await enqueueSong({ songId: '302' })
+  assert.equal(job.songId, '300')
+  await assert.rejects(enqueueSong({ songId: '303' }), /Could not match song/)
+  assert.equal(queuedFor(j => j.songId === '303').length, 0)
+})
+
+test('songs beyond the embedded album tracks keep their own ID', async () => {
+  const job = await enqueueSong({ songId: '500', albumId: '88' })
+  assert.equal(job.albumTitle, 'Track 500')
+  assert.equal(job.albumId, '88')
 })

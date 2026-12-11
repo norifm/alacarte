@@ -152,9 +152,11 @@ export function normalizeLibraryPlaylist(raw) {
 export function normalizeLibrarySong(raw, albumLookup) {
   if (!raw) return null
   const a = raw.attributes || {}
-  const catalogId = pickCatalogId(raw)
-  const catalogAlbumId =
-    catalogId && albumLookup ? albumLookup.get(catalogId) || null : null
+  // The library playback ID can refer to an older edition. Keep the
+  // storefront catalog song and its parent album together.
+  const song = raw.relationships?.catalog?.data?.[0]
+  const catalogId = song?.id ? String(song.id) : pickCatalogId(raw)
+  const catalogAlbumId = relationId(song, 'albums') || albumLookup?.get(catalogId) || null
   return {
     libraryId: raw.id,
     catalogId,

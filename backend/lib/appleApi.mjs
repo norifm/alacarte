@@ -1,3 +1,4 @@
+import { isMissingCatalogResource } from './appleErrors.mjs'
 import { getBearerToken, invalidateBearerCache } from './appleToken.mjs'
 import { AppleRateLimitedError, appleGateway, currentLane } from './appleGateway.mjs'
 
@@ -224,6 +225,56 @@ export async function getSong({ storefront, id, language = 'en-US' }) {
   })
   const url = `${BASE}/${encodeURIComponent(storefront)}/songs/${encodeURIComponent(id)}?${qs.toString()}`
   return apiGet(url, { language })
+}
+
+// The downloader selects a track by ID inside the album. A library ID
+// redirected by the catalog must be replaced in the download URL too.
+export async function resolveSongTrack({ storefront, songId, albumId, language = 'en-US' }) {
+  const loadAlbum = async (id, wanted) => {
+    const album = (await getAlbum({ storefront, id, language }))?.data?.[0]
+    const tracks = album?.relationships?.tracks
+    if (!tracks?.data) return album
+    const count = album.attributes?.trackCount
+    const truncated = tracks.next || tracks.data.length < count
+    if (truncated && !tracks.data.some((t) => String(t.id) === wanted)) {
+      const path = `${BASE}/${encodeURIComponent(storefront)}/albums/${encodeURIComponent(id)}/tracks`
+      const rest = await fetchRestOfList(path, {
+        from: tracks.data.length, limit: 100, maxItems: count || 10000, language,
+      })
+      if (!rest.complete) throw new Error('Could not load the remaining album tracks')
+      tracks.data.push(...rest.items)
+    }
+    return album
+  }
+
+  const requested = String(songId)
+  let album
+  if (albumId) {
+    try {
+      album = await loadAlbum(albumId, requested)
+    } catch (err) {
+      if (!isMissingCatalogResource(err)) throw err
+    }
+  }
+  let track = album && audioTracks(album).find((t) => String(t.id) === requested)
+  if (!track) {
+    const song = (await getSong({ storefront, id: requested, language }))?.data?.[0]
+    const parent = song?.relationships?.albums?.data?.[0]?.id
+    if (!parent && !album) throw new Error('Could not resolve parent album for song')
+    const canonical = String(song?.id || requested)
+    if (parent && String(parent) !== String(albumId)) album = await loadAlbum(parent, canonical)
+    const tracks = album ? audioTracks(album) : []
+    track = tracks.find((t) => String(t.id) === canonical)
+    const isrc = song?.attributes?.isrc
+    if (!track && isrc) {
+      const matches = tracks.filter((t) => t.attributes?.isrc === isrc)
+      if (matches.length === 1) track = matches[0]
+    }
+  }
+  if (!album?.id || !track?.id || !track.attributes?.name) {
+    throw new Error(`Could not match song ${requested} to a track on its Apple Music album`)
+  }
+  return { album, track }
 }
 
 export async function getArtist({ storefront, id, language = 'en-US' }) {
