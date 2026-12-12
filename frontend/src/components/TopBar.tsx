@@ -59,7 +59,7 @@ export function TopBar({ health, loading }: Props) {
                 aria-label={tab.label}
                 className={({ isActive }) =>
                   cx(
-                    'flex h-9 items-center gap-[7px] whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-quiet transition-colors duration-200 hover:bg-[var(--hover)] hover:text-white',
+                    'flex h-9 items-center gap-[7px] whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-idle-icon lg:text-quiet transition-colors duration-200 hover:bg-[var(--hover)] hover:text-white',
                     isActive && '!text-accent [&>span>span:last-child]:font-semibold',
                   )
                 }
@@ -94,7 +94,7 @@ export function TopBar({ health, loading }: Props) {
               end={tab.end}
               aria-label={tab.label}
               className={({ isActive }) =>
-                cx('grid h-full flex-1 place-items-center text-quiet transition-colors duration-200', isActive && '!text-accent')
+                cx('grid h-full flex-1 place-items-center text-idle-icon transition-colors duration-200', isActive && '!text-accent')
               }
             >
               <tab.icon className="h-[21px] w-[21px]" />
@@ -104,7 +104,7 @@ export function TopBar({ health, loading }: Props) {
             to="/settings"
             aria-label={t('nav.settings')}
             className={({ isActive }) =>
-              cx('grid h-full flex-1 place-items-center text-quiet transition-colors duration-200', isActive && '!text-accent')
+              cx('grid h-full flex-1 place-items-center text-idle-icon transition-colors duration-200', isActive && '!text-accent')
             }
           >
             <Settings2 className="h-[21px] w-[21px]" />

@@ -25,12 +25,12 @@ const p = (page: string, surface: string, ink: string, accent: string, on: strin
 // Light and dark. Spring (春): nyūhaku / sumi paper, nakabeni / nadeshiko pink, heki / sora teal.
 // Summer (夏): pale mist / deep indigo-night, kakitsubata / fuji-nezu violet-blue, kō / kariyasu firefly gold.
 // Autumn (秋): kinari / shironeri, kabairo / kaki persimmon, tokiwa / wakamidori green.
-// Winter (冬): pale moon mist / shikkoku lacquer, koi-nezu / umekemuri ash-plum, romu / nuruishi stone.
+// Winter (冬): pale moon mist / shikkoku lacquer, Fukafuji-nezumi / Fujishiro, romu / nuruishi stone.
 const PALETTES: Record<Season, [Palette, Palette]> = {
   spring: [p('F3F3F3', 'FFFFFC', '1C1C1C', 'C93756', '2A6C6F'), p('0F0F0F', '1C1C1C', 'EBEBEB', 'F29BB3', '7EC7D8')],
   summer: [p('EFEFF5', 'FFFFFC', '181B2A', '3E62AD', 'A16D3F'), p('090A11', '161828', 'EDEFFB', 'ADACD4', 'E2C044')],
   autumn: [p('F6F2E6', 'FDFBF6', '242119', 'BD4A1D', '2E5C3F'), p('0D0D0D', '171412', 'F1EEE5', 'E06030', '7DBE7A')],
-  winter: [p('F1EFF3', 'F8F6FA', '241F27', '4F455C', '786B67'), p('0C0C0C', '17171D', 'EBEBEB', 'BEB6C4', 'A09890')],
+  winter: [p('F1EFF3', 'F8F6FA', '241F27', '464050', '786B67'), p('0C0C0C', '17171D', 'EBEBEB', 'D8D0E8', 'A09890')],
 }
 
 /** The day of a 365-day year each season starts on: risshun, rikka, risshū and rittō. */
@@ -58,6 +58,18 @@ const luminance = (c: Rgb) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 *
 function contrast(a: Rgb, b: Rgb) {
   const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m)
   return (x + 0.05) / (y + 0.05)
+}
+
+/** Find the first 8-bit opacity that reads on this page, or use full ink. */
+function quietInk({ ink, page }: Palette, target: number): Rgb {
+  let low = 0
+  let high = 255
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (contrast(veil(ink, mid / 255, page), page) >= target) high = mid
+    else low = mid + 1
+  }
+  return veil(ink, low / 255, page)
 }
 
 function toHsl([r, g, b]: Rgb): [number, number, number] {
@@ -180,7 +192,6 @@ function palette(season: SeasonSetting, dark: boolean, midnight: boolean): Palet
 
 // ---- a cover's page ----
 
-const QUIET = 0.65
 const DARK_PAGE = 0.4
 
 /** `color` stepped in its own hue until it reads as text on `page`, trying the other way next, else `fallback`. */
@@ -218,7 +229,7 @@ function dyedPalette(cover: Rgb, light: Palette, dark: Palette, darkTheme: boole
   const deep = darkTheme || luminance(cover) < 0.18
   const season = deep ? dark : light
   const page = dyed(cover, season.page, deep)
-  const reads = (ink: Rgb) => contrast(ink, page) >= 9 && contrast(veil(ink, QUIET, page), page) >= 4.5
+  const reads = (ink: Rgb) => contrast(ink, page) >= 9
   const ink = reads(season.ink) ? season.ink : luminance(page) < 0.3 ? hex('F5F3F0') : hex('141210')
   const accent = textEitherWay(luminance(page) < DARK_PAGE ? dark.accent : light.accent, page, ink)
   return { page, surface: blend(page, season.surface, 0.5), ink, accent, on: season.on }
@@ -239,7 +250,8 @@ function vars(pl: Palette, dark: boolean): Record<string, string> {
     '--page': css(pl.page),
     '--surface': css(pl.surface),
     '--ink': css(pl.ink),
-    '--ink2': css(veil(pl.ink, QUIET, pl.page)),
+    '--ink2': css(quietInk(pl, 4.6)),
+    '--idle-icon': css(quietInk(pl, 3.3)),
     '--hair': css(veil(pl.ink, 0.14, pl.page)),
     '--outline': css(veil(pl.ink, 0.36, pl.page)),
     '--accent': css(pl.accent),
@@ -253,7 +265,7 @@ function vars(pl: Palette, dark: boolean): Record<string, string> {
 export type Look = { season: SeasonSetting; appearance: Appearance }
 
 const KEY = 'alacarte-look'
-const NAMES = ['--plate', '--plate-ink', '--page', '--surface', '--ink', '--ink2', '--hair', '--outline', '--accent', '--on', '--on-accent', '--error', '--warn']
+const NAMES = ['--plate', '--plate-ink', '--page', '--surface', '--ink', '--ink2', '--idle-icon', '--hair', '--outline', '--accent', '--on', '--on-accent', '--error', '--warn']
 
 let look: Look = { season: 'follow', appearance: 'system' }
 let tint: string | null = null

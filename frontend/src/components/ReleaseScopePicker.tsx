@@ -45,11 +45,11 @@ export function ReleaseScopePicker({ value, onChange, compact = false, disabled 
                 : 'flex w-full items-start gap-3 rounded-card border-hair px-3 py-2.5 text-left transition-colors disabled:opacity-60',
               selected
                 ? compact
-                  ? 'bg-[var(--chosen)] text-white'
-                  : 'border-[var(--hair)] bg-[var(--chosen)] text-white'
+                  ? 'bg-[var(--chosen)] text-accent'
+                  : 'border-[var(--hair)] bg-[var(--chosen)] text-accent'
                 : compact
                   ? 'text-quiet hover:text-white'
-                  : 'border-transparent text-white hover:bg-[var(--hover)]',
+                  : 'border-transparent text-quiet hover:bg-[var(--hover)]',
             )}
           >
             {compact ? (
@@ -60,7 +60,7 @@ export function ReleaseScopePicker({ value, onChange, compact = false, disabled 
                   className={cx(
                     'mt-0.5 h-4 w-4 shrink-0 rounded-full border-[1.5px]',
                     selected
-                      ? 'border-[var(--ink)] bg-[var(--ink)] shadow-[inset_0_0_0_3px_var(--surface)]'
+                      ? 'border-accent bg-accent shadow-[inset_0_0_0_3px_var(--surface)]'
                       : 'border-[var(--outline)]',
                   )}
                 />

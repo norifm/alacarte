@@ -32,15 +32,15 @@ export function QualityPicker({ value, onChange, className }: Props) {
             className={cx(
               'flex w-full items-start gap-3 rounded-card border-hair px-3 py-2.5 text-left transition-colors',
               selected
-                ? 'border-[var(--hair)] bg-[var(--chosen)] text-white'
-                : 'border-transparent text-white hover:bg-[var(--hover)]',
+                ? 'border-[var(--hair)] bg-[var(--chosen)] text-accent'
+                : 'border-transparent text-quiet hover:bg-[var(--hover)]',
             )}
           >
             <span
               className={cx(
                 'mt-0.5 h-4 w-4 shrink-0 rounded-full border-[1.5px]',
                 selected
-                  ? 'border-[var(--ink)] bg-[var(--ink)] shadow-[inset_0_0_0_3px_var(--surface)]'
+                  ? 'border-accent bg-accent shadow-[inset_0_0_0_3px_var(--surface)]'
                   : 'border-[var(--outline)]',
               )}
             />

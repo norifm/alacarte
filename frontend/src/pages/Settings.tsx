@@ -702,7 +702,7 @@ function AppearanceSection({
               role="radio"
               aria-checked={on}
               onClick={() => (!on || following) && set({ season: tile.season })}
-              className={cx('flex min-w-0 flex-1 flex-col items-center gap-1.5 text-quiet', on && '!text-white')}
+              className={cx('flex min-w-0 flex-1 flex-col items-center gap-1.5 text-quiet', on && '!text-accent')}
             >
               <span
                 className="grid h-[72px] self-stretch place-items-center rounded-tile"

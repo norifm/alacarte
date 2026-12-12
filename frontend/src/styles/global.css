@@ -25,6 +25,7 @@
 @property --surface { syntax: '<color>'; inherits: true; initial-value: #171412; }
 @property --ink { syntax: '<color>'; inherits: true; initial-value: #f1eee5; }
 @property --ink2 { syntax: '<color>'; inherits: true; initial-value: #a19f99; }
+@property --idle-icon { syntax: '<color>'; inherits: true; initial-value: #888888; }
 @property --hair { syntax: '<color>'; inherits: true; initial-value: #2d2d2b; }
 @property --outline { syntax: '<color>'; inherits: true; initial-value: #5f5e5b; }
 @property --accent { syntax: '<color>'; inherits: true; initial-value: #e06030; }
@@ -69,7 +70,7 @@
 /* A page about one cover fades into its colors and back out. */
 :root.tinting,
 :root.tinting body {
-  transition: --page 340ms, --surface 340ms, --ink 340ms, --ink2 340ms, --hair 340ms, --outline 340ms, --accent 340ms, --on-accent 340ms, --plate 340ms, --plate-ink 340ms;
+  transition: --page 340ms, --surface 340ms, --ink 340ms, --ink2 340ms, --idle-icon 340ms, --hair 340ms, --outline 340ms, --accent 340ms, --on-accent 340ms, --plate 340ms, --plate-ink 340ms;
 }
 
 /* The side margin every page shares: the top bar's on a wide window, so the column below it is its width. */
@@ -385,7 +386,7 @@ input[type='range']::-moz-range-thumb {
     pointer-events: none;
   }
 
-  /* A choice: the one chosen raised on the surface with a hairline edge and in ink, the others quiet words. */
+  /* A choice: the one chosen raised on the surface with a hairline edge and in accent, the others quiet words. */
   .chip {
     display: inline-flex;
     align-items: center;
@@ -401,14 +402,14 @@ input[type='range']::-moz-range-thumb {
     flex: none;
   }
 
-  .chip:hover:not(:disabled) {
+  .chip:not(.on):hover:not(:disabled) {
     color: var(--ink);
   }
 
   .chip.on {
     background: var(--surface);
     border-color: var(--hair);
-    color: var(--ink);
+    color: var(--accent);
   }
 
   /* The button a page is built around: a full pill in the ink with the page as its words. */
@@ -448,7 +449,7 @@ input[type='range']::-moz-range-thumb {
     cursor: default;
   }
 
-  /* A bare glyph that does something: a 48 px target, the glyph in ink, the accent while lit; pressed, a
+  /* A bare glyph that does something: a 48 px target, the glyph in idle ink, the accent while lit; pressed, a
      round ripple in the ink grows from half size. */
   .glyph {
     position: relative;
@@ -457,7 +458,7 @@ input[type='range']::-moz-range-thumb {
     width: 48px;
     height: 48px;
     border-radius: 50%;
-    color: var(--ink);
+    color: var(--idle-icon);
     flex: none;
   }
 
@@ -476,10 +477,6 @@ input[type='range']::-moz-range-thumb {
     opacity: 0.14;
     transform: scale(1);
     transition-duration: 90ms;
-  }
-
-  .glyph.quiet {
-    color: var(--ink2);
   }
 
   .glyph.on {
@@ -626,7 +623,7 @@ input[type='range']::-moz-range-thumb {
   }
 
   .message > button:last-child {
-    color: color-mix(in srgb, var(--ink2) 75%, transparent);
+    color: var(--idle-icon);
   }
 
   /* What a list holds, quiet under its title: "2019 · 8 songs · 36:28 · FLAC". */

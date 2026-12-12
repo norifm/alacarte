@@ -14,6 +14,7 @@ export default {
         white: share('--ink'),
         ink: share('--ink'),
         quiet: share('--ink2'),
+        'idle-icon': share('--idle-icon'),
         page: share('--page'),
         surface: share('--surface'),
         hair: share('--hair'),
