@@ -12,6 +12,7 @@
     "queueDownload": "加入下載佇列"
   },
   "nav": {
+    "back": "返回",
     "home": "首頁",
     "browse": "瀏覽",
     "search": "搜尋",

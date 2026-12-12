@@ -1,5 +1,3 @@
-// The top of a section's page. Its name is in the bar already, so it is there for screen readers only;
-// what shows is the page's own row: what it holds (`sub`) on the left, its controls on the right.
 export function PageTitle({
   children,
   sub,
@@ -9,12 +7,11 @@ export function PageTitle({
   sub?: React.ReactNode
   aside?: React.ReactNode
 }) {
-  if (!sub && !aside) return <h1 className="sr-only">{children}</h1>
   return (
-    <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <h1 className="sr-only">{children}</h1>
-      <div className="min-w-0">{sub}</div>
+    <header className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <h1 className="text-[31px] leading-10 md:text-[34px] md:leading-[42px]">{children}</h1>
       {aside && <div className="flex flex-wrap items-center gap-2">{aside}</div>}
+      {sub && <div className="min-w-0 basis-full">{sub}</div>}
     </header>
   )
 }

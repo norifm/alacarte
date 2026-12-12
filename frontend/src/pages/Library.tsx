@@ -244,7 +244,7 @@ export function LibraryPage() {
 
   return (
     <div className="flex w-full flex-col gap-[var(--gap-section)]">
-      <header className="flex flex-col gap-[var(--gap-section)]">
+      <div className="flex flex-col gap-[var(--gap-section)]">
         <PageTitle
           sub={
             <span className="caption">
@@ -300,7 +300,7 @@ export function LibraryPage() {
             </div>
           </div>
         </div>
-      </header>
+      </div>
 
       {error && (
         <Badge variant="bad">
@@ -335,7 +335,7 @@ export function LibraryPage() {
               ) : visibleAlbums.length === 0 ? (
                 <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noAlbumsMatch')}</p>
               ) : (
-                <StaggeredList className="rows [--row-text:60px]">
+                <StaggeredList className="rows">
                   <AnimatePresence initial={false}>
                     {visibleAlbums.map((a) => (
                       <motion.div
@@ -408,7 +408,7 @@ export function LibraryPage() {
               ) : visiblePlaylists.length === 0 ? (
                 <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noPlaylistsMatch')}</p>
               ) : (
-                <StaggeredList className="rows [--row-text:60px]">
+                <StaggeredList className="rows">
                   <AnimatePresence initial={false}>
                     {visiblePlaylists.map((p) => (
                       <motion.div
@@ -454,7 +454,7 @@ export function LibraryPage() {
               ) : visibleSingles.length === 0 ? (
                 <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noSinglesMatch')}</p>
               ) : (
-                <StaggeredList className="rows [--row-text:60px]">
+                <StaggeredList className="rows">
                   <AnimatePresence initial={false}>
                     {visibleSingles.map((s) => (
                       <motion.div

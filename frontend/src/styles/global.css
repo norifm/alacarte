@@ -31,8 +31,6 @@
 @property --accent { syntax: '<color>'; inherits: true; initial-value: #e06030; }
 @property --on { syntax: '<color>'; inherits: true; initial-value: #7dbe7a; }
 @property --on-accent { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
-@property --plate { syntax: '<color>'; inherits: true; initial-value: #282827; }
-@property --plate-ink { syntax: '<color>'; inherits: true; initial-value: #e06030; }
 
 :root {
   --scrim: rgb(0 0 0 / 0.32);
@@ -56,31 +54,35 @@
 /* Fixed shares of ink over the page, and the chrome: the page blurred inside an outline of ink. */
 :root {
   --line: color-mix(in srgb, var(--ink) 10%, transparent);
-  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 5%, transparent);
   --chosen: color-mix(in srgb, var(--ink) 10%, transparent);
   --veil: color-mix(in srgb, var(--ink) 6%, transparent);
   --field: color-mix(in srgb, var(--ink) 7%, transparent);
-  --plate: linear-gradient(135deg, color-mix(in srgb, var(--ink) 13%, var(--page)), color-mix(in srgb, var(--ink) 6%, var(--page)));
+  --placeholder: linear-gradient(135deg, color-mix(in srgb, var(--ink) 13%, var(--page)), color-mix(in srgb, var(--ink) 6%, var(--page)));
   --switch-off: color-mix(in srgb, var(--ink) 16%, var(--page));
   --seek-track: color-mix(in srgb, var(--ink) 22%, transparent);
-  --glass: color-mix(in srgb, var(--page) 55%, transparent);
+  --glass: color-mix(in srgb, var(--page) 92%, transparent);
   --chrome: color-mix(in srgb, var(--ink) 20%, transparent);
 }
 
 /* A page about one cover fades into its colors and back out. */
-:root.tinting,
-:root.tinting body {
-  transition: --page 340ms, --surface 340ms, --ink 340ms, --ink2 340ms, --idle-icon 340ms, --hair 340ms, --outline 340ms, --accent 340ms, --on-accent 340ms, --plate 340ms, --plate-ink 340ms;
+:root.tinting {
+  transition: --page 340ms, --surface 340ms, --ink 340ms, --ink2 340ms, --idle-icon 340ms, --hair 340ms, --outline 340ms, --accent 340ms, --on-accent 340ms;
 }
 
 /* The side margin every page shares: the top bar's on a wide window, so the column below it is its width. */
 :root {
+  --column: 1040px;
+  --top-h: 84px;
+  --back-height: 0px;
   --gutter: 16px;
 }
 
 @media (max-width: 767px) {
   :root {
     --gutter: 20px;
+    --top-h: calc(20px + env(safe-area-inset-top));
+    --back-height: 50px;
   }
 }
 
@@ -99,10 +101,13 @@ body,
   margin: 0;
   padding: 0;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  font-size: 15px;
-  line-height: 20px;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-size: 15px;
+  line-height: 20px;
 }
 
 html,
@@ -300,7 +305,57 @@ input[type='range']::-moz-range-thumb {
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .chrome {
-      background: color-mix(in srgb, var(--page) 88%, transparent);
+      background: var(--page);
+    }
+  }
+
+  .top-pill {
+    container: top / inline-size;
+    border: 1px solid var(--outline);
+  }
+
+  /* The page can scroll a bright cover under a dark bar and vice versa. */
+  .top-tab {
+    color: color-mix(in srgb, var(--ink2) 85%, var(--ink));
+  }
+
+  /* Reserve the bold label's width when a different tab is active. */
+  .top-tab > span {
+    display: grid;
+  }
+
+  .top-tab > span::after {
+    content: attr(data-label);
+    height: 0;
+    font-weight: 700;
+    visibility: hidden;
+  }
+
+  .top-search {
+    width: 180px;
+  }
+
+  .top-search:focus-within {
+    width: 280px;
+  }
+
+  @container top (max-width: 879px) {
+    .top-tab:not([aria-current]) > span {
+      display: none;
+    }
+
+    .top-tab:not([aria-current]):not(:hover) {
+      color: var(--idle-icon);
+    }
+
+    .top-search:not(:focus-within):not(.has-query) {
+      width: 36px;
+      padding-inline: 8px;
+      gap: 0;
+    }
+
+    .top-search:focus-within {
+      width: 220px;
     }
   }
 
@@ -368,22 +423,140 @@ input[type='range']::-moz-range-thumb {
     display: none;
   }
 
-  /* A list of rows on the page itself (tracks, downloads), as nori's: no card, a soft plate under the
-     pointer, a hairline from where the text starts, none after the last. */
   .rows > * {
     position: relative;
     border-radius: 14px;
   }
 
-  .rows > *:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    left: var(--row-text, 14px);
-    right: 8px;
-    bottom: 0;
-    height: 1px;
-    background: var(--line);
-    pointer-events: none;
+  @media (min-width: 768px) {
+    .rows > * {
+      border-radius: 7px;
+    }
+  }
+
+  .glyph.mobile-back {
+    height: calc(var(--back-height) - 2px);
+    margin-bottom: 2px;
+  }
+
+  .artist-page {
+    --banner-height: max(340px, 52vh);
+  }
+
+  @media (min-width: 768px) {
+    .artist-page {
+      --banner-height: max(280px, 40vh);
+    }
+  }
+
+  .artist-banner {
+    height: var(--banner-height);
+    mask-image: linear-gradient(black 40%, transparent calc(100% - 32px));
+  }
+
+  .artist-banner + .artist-head {
+    padding-top: calc(var(--banner-height) - var(--top-h) - var(--back-height) - 48px);
+  }
+
+  /* Keep controls legible over photographs of either brightness. */
+  #main:has(.artist-banner) .mobile-back {
+    background: var(--glass);
+  }
+
+  .release {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin-bottom: 28px;
+    text-align: center;
+  }
+
+  .release-cover {
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    width: min(260px, 70vw);
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--r-card);
+    margin-bottom: 14px;
+  }
+
+  .release-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  /* Completed downloads still convey the library status. */
+  .release-actions button:disabled {
+    background: var(--veil);
+    color: var(--ink);
+    opacity: 1;
+  }
+
+  .track-row, .track-columns {
+    --tracks: 30px minmax(0, 1fr) auto;
+    display: grid;
+    grid-template-columns: var(--tracks);
+    align-items: center;
+    column-gap: 12px;
+    padding-inline: 8px;
+  }
+
+  .track-row.with-download {
+    grid-template-columns: var(--tracks) 34px;
+  }
+
+  .track-row {
+    min-height: 56px;
+  }
+
+  .track-row:hover {
+    background: var(--hover);
+  }
+
+  @media (min-width: 768px) {
+    .release {
+      grid-template-columns: 270px minmax(0, 1fr);
+      grid-template-rows: 1fr auto auto;
+      column-gap: 28px;
+      row-gap: 0;
+      text-align: left;
+      margin-bottom: 26px;
+    }
+
+    .release-cover {
+      grid-row: 1 / 3;
+      width: 100%;
+      align-self: start;
+      margin: 0;
+      border-radius: var(--r-cover);
+    }
+
+    .release-actions {
+      grid-area: 2 / 2;
+      margin-top: 16px;
+    }
+
+    .release-caption {
+      grid-area: 3 / 1 / auto / -1;
+      display: flex;
+      align-items: center;
+      min-height: 49px;
+      margin-top: 26px;
+      border-bottom: 1px solid var(--hair);
+    }
+
+    .track-row, .track-columns {
+      --tracks: 24px minmax(0, 2fr) minmax(0, 1fr) 80px;
+    }
+
+    .track-row {
+      min-height: 44px;
+      font-size: 13px;
+    }
   }
 
   /* A choice: the one chosen raised on the surface with a hairline edge and in accent, the others quiet words. */
@@ -429,8 +602,8 @@ input[type='range']::-moz-range-thumb {
   }
 
   .pill.quiet {
-    background: var(--plate);
-    color: var(--plate-ink);
+    background: var(--veil);
+    color: var(--ink);
   }
 
   .pill.small {
@@ -449,7 +622,7 @@ input[type='range']::-moz-range-thumb {
     cursor: default;
   }
 
-  /* A bare glyph that does something: a 48 px target, the glyph in idle ink, the accent while lit; pressed, a
+  /* A bare glyph that does something: a 48 px target, the glyph in ink, the accent while lit; pressed, a
      round ripple in the ink grows from half size. */
   .glyph {
     position: relative;
@@ -458,7 +631,7 @@ input[type='range']::-moz-range-thumb {
     width: 48px;
     height: 48px;
     border-radius: 50%;
-    color: var(--idle-icon);
+    color: var(--ink);
     flex: none;
   }
 
@@ -477,6 +650,10 @@ input[type='range']::-moz-range-thumb {
     opacity: 0.14;
     transform: scale(1);
     transition-duration: 90ms;
+  }
+
+  .glyph.quiet {
+    color: var(--idle-icon);
   }
 
   .glyph.on {
@@ -635,7 +812,7 @@ input[type='range']::-moz-range-thumb {
 
   /* An image placeholder: a plate of ink with a note at 22 %. */
   .plate {
-    background: var(--plate);
+    background: var(--placeholder);
     color: color-mix(in srgb, var(--ink) 22%, transparent);
   }
 }

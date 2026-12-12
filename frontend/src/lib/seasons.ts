@@ -60,13 +60,14 @@ function contrast(a: Rgb, b: Rgb) {
   return (x + 0.05) / (y + 0.05)
 }
 
-/** Find the first 8-bit opacity that reads on this page, or use full ink. */
-function quietInk({ ink, page }: Palette, target: number): Rgb {
+/** Find the faintest ink that reads on both the page and raised surfaces. */
+function quietInk({ ink, page, surface }: Palette, target: number): Rgb {
   let low = 0
   let high = 255
   while (low < high) {
     const mid = Math.floor((low + high) / 2)
-    if (contrast(veil(ink, mid / 255, page), page) >= target) high = mid
+    const color = veil(ink, mid / 255, page)
+    if (contrast(color, page) >= target && contrast(color, surface) >= target) high = mid
     else low = mid + 1
   }
   return veil(ink, low / 255, page)
@@ -214,8 +215,6 @@ function textEitherWay(color: Rgb, page: Rgb, fallback: Rgb): Rgb {
   return step(light) ?? step(!light) ?? fallback
 }
 
-/** The season's paper dyed with a cover's color: a page about one cover wears it. Ink and accent stay the
- *  season's, moved only where they would not read on it. */
 /** `c` brought to the depth of the paper (dark or light), keeping its hue and some of its saturation, and
  *  mixed into it. A grey's hue is noise, so it gives no saturation. */
 function dyed(c: Rgb, paper: Rgb, dark: boolean): Rgb {
@@ -226,9 +225,8 @@ function dyed(c: Rgb, paper: Rgb, dark: boolean): Rgb {
 }
 
 function dyedPalette(cover: Rgb, light: Palette, dark: Palette, darkTheme: boolean): Palette {
-  const deep = darkTheme || luminance(cover) < 0.18
-  const season = deep ? dark : light
-  const page = dyed(cover, season.page, deep)
+  const season = darkTheme ? dark : light
+  const page = dyed(cover, season.page, darkTheme)
   const reads = (ink: Rgb) => contrast(ink, page) >= 9
   const ink = reads(season.ink) ? season.ink : luminance(page) < 0.3 ? hex('F5F3F0') : hex('141210')
   const accent = textEitherWay(luminance(page) < DARK_PAGE ? dark.accent : light.accent, page, ink)
@@ -241,12 +239,7 @@ const css = (c: Rgb) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('
 
 /** The CSS custom properties of a palette: its five roles and the shares of ink made from them. */
 function vars(pl: Palette, dark: boolean): Record<string, string> {
-  // A secondary button's plate and its ink, as nori dresses them: darker as the page gets paler, its ink
-  // the accent on a dark page and the ink on a pale one.
-  const paper = Math.min(1, Math.max(0, (luminance(pl.page) - 0.4) / 0.4))
   return {
-    '--plate': css(veil(pl.ink, 0.12 + 0.05 * paper, pl.page)),
-    '--plate-ink': css(blend(pl.accent, pl.ink, paper)),
     '--page': css(pl.page),
     '--surface': css(pl.surface),
     '--ink': css(pl.ink),
@@ -265,11 +258,9 @@ function vars(pl: Palette, dark: boolean): Record<string, string> {
 export type Look = { season: SeasonSetting; appearance: Appearance }
 
 const KEY = 'alacarte-look'
-const NAMES = ['--plate', '--plate-ink', '--page', '--surface', '--ink', '--ink2', '--idle-icon', '--hair', '--outline', '--accent', '--on', '--on-accent', '--error', '--warn']
 
 let look: Look = { season: 'follow', appearance: 'system' }
-let tint: string | null = null
-let release: ReturnType<typeof setTimeout> | null = null
+let tint: Rgb | null = null
 const listeners = new Set<() => void>()
 
 const systemDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
@@ -278,29 +269,28 @@ const isDark = (l: Look) => l.appearance === 'night' || l.appearance === 'midnig
 function wear(v: Record<string, string>, fade: boolean) {
   const root = document.documentElement
   root.classList.toggle('tinting', fade)
-  for (const name of NAMES) root.style.setProperty(name, v[name])
+  for (const [name, value] of Object.entries(v)) root.style.setProperty(name, value)
   root.style.colorScheme = isDark(look) ? 'dark' : 'light'
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', v['--page'])
 }
 
-function current(): Record<string, string> {
+export function themeColors(look: Look, tint: Rgb | null): Record<string, string> {
   const dark = isDark(look)
   const midnight = look.appearance === 'midnight'
   if (tint && !midnight) {
     const light = palette(look.season, false, false)
     const night = palette(look.season, true, false)
-    const dyed = dyedPalette(hex(tint), light, night, dark)
-    return vars(dyed, luminance(dyed.page) < DARK_PAGE)
+    return vars(dyedPalette(tint, light, night, dark), dark)
   }
   return vars(palette(look.season, dark, midnight), dark)
 }
 
 function apply(fade: boolean) {
-  const v = current()
+  const v = themeColors(look, tint)
   wear(v, fade)
   try {
     // The colors last worn, for the first paint of the next visit (index.html reads them).
-    if (!tint) localStorage.setItem(KEY, JSON.stringify({ look, vars: v }))
+    if (!fade) localStorage.setItem(KEY, JSON.stringify({ look, vars: tint ? themeColors(look, null) : v }))
   } catch {
     /* private window */
   }
@@ -333,14 +323,9 @@ export function getLook(): Look {
   return look
 }
 
-/** A page about one cover lends the page and the chrome its color (Apple's `bgColor`, `rrggbb`) while
- *  it is open; null gives the season's paper back. The colors cross-fade. */
-export function setCoverTint(color: string | null | undefined) {
-  if (release) clearTimeout(release)
-  release = null
-  const next = color && /^[0-9a-f]{6}$/i.test(color) ? color : null
-  if (next === tint) return
-  tint = next
+export function setCoverTint(color: Rgb | null) {
+  if (color === tint) return
+  tint = color
   apply(true)
 }
 
@@ -364,19 +349,15 @@ function pageOf(c: Rgb): Rgb {
   return fromHsl([h, sat, l - down <= up - l ? down : up])
 }
 
-/** A cover's colors, as nori works them out from its pixels (cover.rs's `derive`, at a cover `side` px
- *  square): the page it sits on (its frame, else the color its lower half and border hold most of, with no
- *  tint from noise), the edge the page is dyed with (the frame, else its bottom band mostly toward that
- *  page), and its wash (`wash_of`): the cover blurred, its lightness held near its page's and its
- *  saturation capped so text reads on it, then mostly mixed back into the page so its hues read as a glow. */
-export function coverColors(rgba: Uint8ClampedArray, side: number): { edge: string; wash: Uint8ClampedArray } {
-  let px: Rgb[] = []
+/** A cover lends the page its frame, or the color where its lower edge meets the paper. */
+export function coverEdge(rgba: Uint8ClampedArray, side: number): Rgb {
+  const px: Rgb[] = []
   for (let i = 0; i < side * side; i++) px.push([rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]])
   const ring: Rgb[] = []
   for (let i = 0; i < side; i++) ring.push(px[i], px[(side - 1) * side + i], px[i * side], px[i * side + side - 1])
   const ringMean = mean(ring)
   const ringNear = ring.filter((p) => near(p, ringMean))
-  const frame = ringNear.length >= ring.length * 0.85 ? mean(ringNear) : null
+  if (ringNear.length >= ring.length * 0.85) return mean(ringNear)
   const band = px.slice(Math.floor(side * 0.696) * side, Math.floor(side * 0.8955) * side)
   const seam = mean(band)
   const lower = [...px.slice((side / 2) * side), ...ring]
@@ -386,61 +367,10 @@ export function coverColors(rgba: Uint8ClampedArray, side: number): { edge: stri
     const w = lower.reduce((n, p) => n + (near(p, c) ? 1 : 0), 0)
     if (w > weight) [best, weight] = [c, w]
   }
-  const source = frame ?? mean(lower.filter((p) => near(p, best)))
-  const [sourceLight, sourceChroma] = oklab(source)
-  const paper = sourceChroma < 0.045 && sourceLight >= 0.79
-  const inky = sourceChroma < 0.015 && sourceLight < 0.21
+  const source = mean(lower.filter((p) => near(p, best)))
   const sh = toHsl(source)
-  sh[1] *= Math.min(1, Math.max(0, (sourceChroma - 0.006) / 0.01))
-  const bg = pageOf(fromHsl(sh))
-  const edge = frame ?? blend(seam, bg, 0.75)
-
-  const on = textOn(bg)
-  const dark = on === WHITE
-  // Five passes of a 3-tap blur: at three, strong central shapes still showed.
-  const at = (v: number) => Math.min(side - 1, Math.max(0, v))
-  for (let pass = 0; pass < 5; pass++) {
-    for (const across of [true, false]) {
-      const from = px
-      px = from.map((_, i) => {
-        const x = i % side
-        const y = Math.floor(i / side)
-        const sum = [0, 0, 0]
-        for (let d = -1; d <= 1; d++) {
-          const q = from[across ? y * side + at(x + d) : at(y + d) * side + x]
-          for (let k = 0; k < 3; k++) sum[k] += q[k]
-        }
-        return sum.map((v) => Math.floor(v / 3)) as Rgb
-      })
-    }
-  }
-  const page = toHsl(bg)
-  const meanL = px.reduce((t, p) => t + toHsl(p)[2], 0) / px.length
-  const spread = paper ? 0.04 : dark ? 0.11 : 0.055
-  const pull = dark && !paper ? 1 : 0.85
-  const maxSat = paper || inky ? 0.04 : dark ? 0.62 : 0.4
-  const mute = paper || inky ? 0.78 : 0.38
-  const wash = new Uint8ClampedArray(side * side * 4)
-  px.forEach((p, i) => {
-    const hsl = toHsl(p)
-    if (paper || inky) {
-      hsl[0] = page[0]
-      hsl[1] = page[1]
-    } else hsl[1] = Math.min(hsl[1] * pull, maxSat)
-    const floor = inky ? page[2] : page[2] - spread
-    hsl[2] = Math.min(1, Math.max(0, Math.min(page[2] + spread, Math.max(floor, page[2] + (hsl[2] - meanL) * spread * 2.5))))
-    let c = blend(fromHsl(hsl), bg, mute)
-    if (contrast(on, c) < 4.5) c = bg
-    wash.set([c[0], c[1], c[2], 255], i * 4)
-  })
-  return { edge: css(edge).slice(1), wash }
-}
-
-/** The page about a cover closed: the season's paper comes back unless the next page brings a cover of
- *  its own, so going from one album to another fades once. */
-export function releaseCoverTint() {
-  if (release) clearTimeout(release)
-  release = setTimeout(() => setCoverTint(null), 260)
+  sh[1] *= Math.min(1, Math.max(0, (chroma(source) - 0.006) / 0.01))
+  return blend(seam, pageOf(fromHsl(sh)), 0.75)
 }
 
 /** The four seasons' tiles in the appearance worn: each one's paper and accent. */

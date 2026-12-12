@@ -600,7 +600,7 @@ function SkeletonGrid() {
 
 function SongSkeletonList() {
   return (
-    <div className="rows [--row-text:60px]">
+    <div className="rows">
       {Array.from({ length: 12 }).map((_, i) => (
         <div key={i} className="flex min-h-[60px] items-center gap-3 py-2 pl-2 pr-1">
           <div className="plate h-10 w-10 shrink-0 rounded-cover" />
@@ -688,7 +688,7 @@ function PlaylistGrid({ items }: { items: CloudLibraryPlaylist[] }) {
 
 function SongList({ items }: { items: CloudLibrarySong[] }) {
   return (
-    <StaggeredList className="rows [--row-text:60px]">
+    <StaggeredList className="rows">
       {items.map((it) => (
         <StaggeredItem key={it.libraryId}>
           <CloudSongRow song={it} />

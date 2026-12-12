@@ -14,8 +14,6 @@ import { useTranslation } from 'react-i18next'
 
 import {
   api,
-  artworkSrcSet,
-  artworkUrl,
   type FollowedPlaylist,
   type LibraryPlaylistDetail,
   type PlaylistDetail,
@@ -29,7 +27,7 @@ import { AdmChip } from '../components/AdmChip'
 import { Badge } from '../components/Badge'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
 import { formatPercent } from '../lib/format'
-import { CoverWash } from '../components/CoverWash'
+import { ReleaseHeader } from '../components/ReleaseHeader'
 import { ProgressBar } from '../components/ProgressBar'
 import { Button } from '../components/Button'
 import { Modal } from '../components/Modal'
@@ -133,7 +131,6 @@ export function PlaylistPage() {
     }
   }, [catalogId, libraryId])
 
-  const coverBig = artworkUrl(playlist?.artworkTemplate, 600)
 
   const activePlaylistTrackJobs = useMemo(
     () =>
@@ -231,7 +228,6 @@ export function PlaylistPage() {
 
   return (
     <div className="w-full">
-      <CoverWash template={playlist?.artworkTemplate} />
       {error && <Badge variant="bad">{error}</Badge>}
 
       <div className="messages">
@@ -280,111 +276,96 @@ export function PlaylistPage() {
 
       {playlist && (
         <>
-          <div className="mb-[var(--gap-section)] flex flex-col items-center gap-[18px] text-center md:flex-row md:items-stretch md:gap-7 md:text-left">
-            <div className="plate aspect-square w-[min(260px,70vw)] shrink-0 overflow-hidden rounded-cover md:w-[250px]">
-              {coverBig ? (
-                <img
-                  src={coverBig}
-                  srcSet={artworkSrcSet(playlist.artworkTemplate)}
-                  sizes="(max-width: 768px) 70vw, 240px"
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-5xl">♫</div>
-              )}
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1 self-stretch md:pt-14">
-              <h1 className="text-[27px] leading-[1.15] md:text-[34px]">{playlist.name}</h1>
-              <div className="text-[17px] font-medium text-quiet md:text-xl">{playlist.curatorName}</div>
-              {playlist.description && (
-                <p className="mt-1 line-clamp-3 text-[13px] text-quiet">{playlist.description}</p>
-              )}
-              {(existingPlaylistJob?.status === 'queued' ||
-                existingPlaylistJob?.status === 'running') && (
-                <div className="mt-3">
-                  <ProgressBar
-                    value={existingPlaylistJob.progress}
-                    label={`${formatPercent(existingPlaylistJob.progress)} · ${existingPlaylistJob.message || existingPlaylistJob.status}`}
-                  />
-                </div>
-              )}
-              <div className="mt-[18px] flex flex-wrap justify-center gap-2.5 md:mt-auto md:justify-start md:pt-[18px]">
-                <Button
-                  variant="primary"
-                  onClick={onDownload}
-                  disabled={
-                    enqueueing ||
-                    !downloadable ||
-                    (existingPlaylistJob && existingPlaylistJob.status !== 'failed')
-                  }
-                  className="min-h-[46px] min-w-[150px] px-5 text-[15px]"
-                >
-                  <Download />
-                  {existingPlaylistJob?.status === 'done'
-                    ? t('playlist.alreadyImported')
-                    : existingPlaylistJob?.status === 'queued'
-                      ? t('playlist.queued')
-                      : existingPlaylistJob?.status === 'running'
-                        ? t('playlist.downloading')
-                        : !downloadable
-                          ? t('playlist.noDownloadableTracks')
-                          : t('playlist.downloadPlaylist')}
-                </Button>
-                {followed ? (
-                  <Button
-                    onClick={() => setUnfollowModalOpen(true)}
-                    disabled={followSubmitting}
-                    className="min-h-[46px] px-5 text-[15px]"
-                  >
-                    <ListX className="text-accent" />
-                    {t('playlist.unfollow')}
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={openFollowModal}
-                    disabled={followSubmitting}
-                    className="min-h-[46px] px-5 text-[15px]"
-                  >
-                    <ListPlus />
-                    {t('playlist.follow')}
-                  </Button>
+          <ReleaseHeader
+            artwork={playlist.artworkTemplate}
+            title={playlist.name}
+            by={playlist.curatorName}
+            details={playlist.description && (
+              <p className="mt-1 line-clamp-3 text-[13px] text-quiet">{playlist.description}</p>
+            )}
+            caption={
+              <span>
+                {[
+                  isUserCreated ? t('playlist.yourPlaylist') : t('playlist.playlist'),
+                  playlist.trackCount ? t('playlist.trackCount', { count: playlist.trackCount }) : null,
+                  playlist.hasHiRes ? t('playlist.hiResLossless') : playlist.hasLossless ? t('playlist.lossless') : null,
+                  playlist.hasAtmos ? t('playlist.dolbyAtmos') : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                {undownloadable > 0 && (
+                  <span className="text-amber-500">
+                    {' · '}
+                    {t('playlist.notOnAppleMusic', { count: undownloadable })}
+                  </span>
                 )}
+              </span>
+            }
+          >
+            {(existingPlaylistJob?.status === 'queued' ||
+              existingPlaylistJob?.status === 'running') && (
+              <div className="mt-3">
+                <ProgressBar
+                  value={existingPlaylistJob.progress}
+                  label={`${formatPercent(existingPlaylistJob.progress)} · ${existingPlaylistJob.message || existingPlaylistJob.status}`}
+                />
               </div>
-              {activePlaylistTrackJobs.length > 0 && (
-                <div className="mt-3 text-[13px] text-quiet">
-                  {t('playlist.tracksDownloading', { count: activePlaylistTrackJobs.length })}
-                </div>
+            )}
+            <div className="flex flex-wrap justify-center gap-2.5 md:justify-start md:gap-1.5">
+              <Button
+                variant="primary"
+                onClick={onDownload}
+                disabled={
+                  enqueueing ||
+                  !downloadable ||
+                  (existingPlaylistJob && existingPlaylistJob.status !== 'failed')
+                }
+                className="min-h-[46px] min-w-[180px] px-6 text-[15px]"
+              >
+                <Download />
+                {existingPlaylistJob?.status === 'done'
+                  ? t('playlist.alreadyImported')
+                  : existingPlaylistJob?.status === 'queued'
+                    ? t('playlist.queued')
+                    : existingPlaylistJob?.status === 'running'
+                      ? t('playlist.downloading')
+                      : !downloadable
+                        ? t('playlist.noDownloadableTracks')
+                        : t('playlist.downloadPlaylist')}
+              </Button>
+              {followed ? (
+                <Button
+                  onClick={() => setUnfollowModalOpen(true)}
+                  disabled={followSubmitting}
+                  className="min-h-[46px] px-5 text-[15px]"
+                >
+                  <ListX className="text-accent" />
+                  {t('playlist.unfollow')}
+                </Button>
+              ) : (
+                <Button
+                  onClick={openFollowModal}
+                  disabled={followSubmitting}
+                  className="min-h-[46px] px-5 text-[15px]"
+                >
+                  <ListPlus />
+                  {t('playlist.follow')}
+                </Button>
               )}
             </div>
-          </div>
-
-          {/* The list's head, as nori's: what it holds, a hairline under. */}
-          <div className="caption flex min-h-12 items-center border-b border-[var(--hair)] px-2">
-            <span>
-              {[
-                isUserCreated ? t('playlist.yourPlaylist') : t('playlist.playlist'),
-                playlist.trackCount ? t('playlist.trackCount', { count: playlist.trackCount }) : null,
-                playlist.hasHiRes ? t('playlist.hiResLossless') : playlist.hasLossless ? t('playlist.lossless') : null,
-                playlist.hasAtmos ? t('playlist.dolbyAtmos') : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              {undownloadable > 0 && (
-                <span className="text-amber-500">
-                  {' · '}
-                  {t('playlist.notOnAppleMusic', { count: undownloadable })}
-                </span>
-              )}
-            </span>
-          </div>
-          <div className="mt-1 grid min-h-7 grid-cols-[1.75rem_1fr_auto] items-center gap-x-3 px-2 text-xs font-semibold text-quiet md:grid-cols-[1.75rem_1fr_10rem_5rem]">
+            {activePlaylistTrackJobs.length > 0 && (
+              <div className="mt-3 text-[13px] text-quiet">
+                {t('playlist.tracksDownloading', { count: activePlaylistTrackJobs.length })}
+              </div>
+            )}
+          </ReleaseHeader>
+          <div className="track-columns min-h-7 text-xs font-semibold text-quiet">
             <div className="text-right">#</div>
             <div>{t('playlist.title')}</div>
             <div className="hidden md:block">{t('playlist.artist')}</div>
             <div className="text-right"><Clock3 className="inline h-3.5 w-3.5" /></div>
           </div>
-          <div className="rows [--row-text:48px]">
+          <div className="rows">
             {playlist.tracks.map((track, i) => {
               const matchingJob = jobs.find(
                 (j) => j.songId === track.id && (j.status === 'queued' || j.status === 'running'),
@@ -392,11 +373,11 @@ export function PlaylistPage() {
               return (
                 <div
                   key={track.id}
-                  className="grid min-h-[52px] grid-cols-[1.75rem_1fr_auto] items-center gap-x-3 px-2 py-1.5 transition-colors hover:bg-[var(--hover)] md:grid-cols-[1.75rem_1fr_10rem_5rem]"
+                  className="track-row"
                 >
                   <div className="text-right text-[13px] text-quiet tabular-nums">{i + 1}</div>
                   <div className="min-w-0">
-                    <div className="truncate text-base leading-[21px]">
+                    <div className="truncate text-base leading-[21px] md:text-[13px] md:leading-[17px]">
                       {track.name}
                       {track.hasHiRes && (
                         <BadgeIcon className="ml-1.5 inline h-3.5 w-3.5 text-quiet" aria-label={t('playlist.hiRes')} />

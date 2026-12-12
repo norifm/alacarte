@@ -12,6 +12,7 @@
     "queueDownload": "Mettre en file d'attente"
   },
   "nav": {
+    "back": "Retour",
     "home": "Accueil",
     "browse": "Explorer",
     "search": "Rechercher",

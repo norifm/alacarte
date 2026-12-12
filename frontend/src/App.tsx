@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft } from 'iconoir-react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
 
@@ -16,7 +15,7 @@ import { SettingsPage } from './pages/Settings'
 import { FollowingPage } from './pages/Following'
 import { ImportsPage } from './pages/Imports'
 import { CloudLibraryPage } from './pages/CloudLibrary'
-import { TopBar } from './components/TopBar'
+import { BackButton, TopBar } from './components/TopBar'
 import { PageWrapper } from './components/PageWrapper'
 import { AuthScreen } from './components/AuthScreen'
 import { useHealth } from './hooks/useHealth'
@@ -137,7 +136,6 @@ export default function App() {
 function AuthedApp() {
   const { health, loading } = useHealth()
   const location = useLocation()
-  const navigate = useNavigate()
   const settings = useAppSettings()
 
   // The UI-language setting lives in backend settings (so it follows the
@@ -179,24 +177,8 @@ function AuthedApp() {
       {/* The page scrolls inside here, under the chrome, as nori's does: the document itself never scrolls,
           so a phone's toolbars stay put and the dock never moves. The column is the top bar's width. */}
       <main ref={mainRef} id="main" className="fixed inset-0 isolate overflow-y-auto overscroll-contain">
-        {/* The way back, as nori's desktop has it: a disc beside what the page is about, left of the column
-            where there is room (over its corner where there is not). It stays where it is while a long list
-            scrolls under it. */}
-        {detail && (
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="glyph chrome fixed left-[max(8px,calc((100%-var(--scrollbar,0px)-1040px)/2-56px))] top-[max(20px,env(safe-area-inset-top))] z-20 !h-10 !w-10 md:top-[84px]"
-            aria-label="Back"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-        )}
-        <div
-          className={`mx-auto w-full max-w-[calc(1040px+2*var(--gutter))] px-[var(--gutter)] pb-[calc(140px+env(safe-area-inset-bottom))] md:pb-12 ${
-            'pt-[max(20px,env(safe-area-inset-top))] md:pt-[84px]'
-          }`}
-        >
+        <div className="mx-auto w-full max-w-[calc(var(--column)+2*var(--gutter))] px-[var(--gutter)] pt-[var(--top-h)] pb-[calc(140px+env(safe-area-inset-bottom))] md:pb-12">
+          {detail && <BackButton mobile />}
           <AnimatePresence mode="wait">
             <Routes location={location} key={location.pathname}>
               <Route path="/" element={<PageWrapper><HomePage /></PageWrapper>} />

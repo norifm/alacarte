@@ -12,6 +12,7 @@
     "queueDownload": "ダウンロードをキューに追加"
   },
   "nav": {
+    "back": "戻る",
     "home": "ホーム",
     "browse": "見つける",
     "search": "検索",

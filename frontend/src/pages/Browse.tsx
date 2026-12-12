@@ -17,7 +17,7 @@ import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { StaggeredList, StaggeredItem } from "../components/StaggeredList";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
-import { CoverWash } from "../components/CoverWash";
+import { useCoverTint } from "../hooks/useCoverTint";
 
 const GRID =
     "grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]";
@@ -50,11 +50,11 @@ function useBrowse<T>(
     return { data, error };
 }
 
-// A curator's or label's head: a page about one image, so the page wears its colors and its wash.
+// A curator's or label's head: the page takes its hue from the artwork.
 function Header({ kind, item, children }: { kind: string; item: BrowseHeader; children?: React.ReactNode }) {
+    useCoverTint(item.artworkTemplate);
     return (
         <header className="pb-1 pt-6">
-            <CoverWash template={item.artworkTemplate} />
             <div className="caption mb-1">{kind}</div>
             <h1 className="text-[31px] leading-10 md:text-[34px] md:leading-[42px]">
                 {item.name}

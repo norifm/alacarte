@@ -12,6 +12,7 @@
     "queueDownload": "Queue download"
   },
   "nav": {
+    "back": "Back",
     "home": "Home",
     "browse": "Browse",
     "search": "Search",

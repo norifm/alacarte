@@ -233,7 +233,7 @@ export function SearchPage() {
 
           {catSet.has('songs') && (
             <Section title={t('search.songs')} empty={results.songs.length === 0}>
-              <StaggeredList className="rows [--row-text:60px]">
+              <StaggeredList className="rows">
                 {results.songs
                   .slice(0, cats.length === 1 ? 50 : 10)
                   .map((s) => (

@@ -181,7 +181,7 @@ export function StatusPage() {
                 {t('status.noActivityYet')}
               </p>
             ) : (
-              <div className="rows [--row-text:26px]">
+              <div className="rows">
                 {feedItems.map((item) => (
                   <FeedCard key={item.id} item={item} />
                 ))}

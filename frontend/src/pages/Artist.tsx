@@ -28,7 +28,7 @@ import {
     ReleaseScopePicker,
     releaseScopeLabel,
 } from "../components/ReleaseScopePicker";
-import { CoverWash } from "../components/CoverWash";
+import { useCoverTint } from "../hooks/useCoverTint";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
 import { useActivityFeed } from "../hooks/useActivityFeed";
 import { useAppSettings } from "../hooks/useAppSettings";
@@ -37,6 +37,7 @@ export function ArtistPage() {
     const { t } = useTranslation();
     const { id } = useParams<{ id: string }>();
     const [artist, setArtist] = useState<ArtistT | null>(null);
+    useCoverTint(artist?.artworkTemplate);
     const [albums, setAlbums] = useState<Album[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
@@ -169,7 +170,7 @@ export function ArtistPage() {
     };
 
     return (
-        <div className="w-full">
+        <div className="artist-page w-full">
             <div className="messages">
             <AnimatePresence>
                 {(queuedCount > 0 || queuedSkipped > 0) && (
@@ -263,11 +264,10 @@ export function ArtistPage() {
             {error && <Badge variant="bad">{error}</Badge>}
             {artist && (
                 <>
-                    <CoverWash template={artist.artworkTemplate} />
-                    <ArtistBanner template={artist.artworkTemplate} />
-                    <header className="flex min-h-[calc(max(340px,52vh)-110px)] flex-col items-center justify-end gap-4 pb-2 text-center md:min-h-[calc(max(420px,64vh)-110px)]">
+                    {artist.artworkTemplate && <ArtistBanner template={artist.artworkTemplate} />}
+                    <header className="artist-head flex flex-col items-center justify-end gap-3 pb-2 text-center md:items-start md:text-left">
                         <div>
-                            <h1 className="text-[34px] font-extrabold leading-[1.1] tracking-[-1px] md:text-[44px]">
+                            <h1 className="break-words text-[34px] font-extrabold leading-[1.1] tracking-[-1px] md:text-[44px]">
                                 {artist.name}
                             </h1>
                             {artist.genreNames && artist.genreNames.length > 0 && (
@@ -276,7 +276,7 @@ export function ArtistPage() {
                                 </div>
                             )}
                         </div>
-                        <div className="flex w-full flex-wrap items-center justify-center gap-2.5 md:w-auto">
+                        <div className="flex w-full flex-wrap items-center justify-center gap-2.5 md:w-auto md:gap-1.5">
                             {following ? (
                                 <Button
                                     onClick={() => setUnfollowModalOpen(true)}
@@ -317,7 +317,11 @@ export function ArtistPage() {
                         ) : (
                             <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
                                 {albums.map((a) => (
-                                    <AlbumCard key={a.id} album={a} />
+                                    <AlbumCard
+                                        key={a.id}
+                                        album={a}
+                                        hideArtist={a.artistId ? a.artistId === artist.id : a.artistName === artist.name}
+                                    />
                                 ))}
                             </div>
                         )}
@@ -467,16 +471,17 @@ export function ArtistPage() {
 // than the page as the page scrolls and fades as it goes.
 function ArtistBanner({ template }: { template?: string | null }) {
     const [loaded, setLoaded] = useState(false);
-    const ref = useRef<HTMLDivElement | null>(null);
+    const ref = useRef<HTMLImageElement | null>(null);
     const src = artworkUrl(template, 1400);
     useEffect(() => {
         const b = ref.current;
         const page = document.getElementById("main");
-        if (!b || !page) return;
+        const banner = b?.parentElement;
+        if (!b || !banner || !page) return;
         const moved = () => {
             const top = page.scrollTop;
             b.style.transform = `translateY(${(top * 0.55).toFixed(1)}px)`;
-            b.style.opacity = String(1 + Math.max(-0.8, -top / b.offsetHeight));
+            banner.style.opacity = String(1 + Math.max(-0.8, -top / b.offsetHeight));
         };
         moved();
         page.addEventListener("scroll", moved, { passive: true });
@@ -484,25 +489,18 @@ function ArtistBanner({ template }: { template?: string | null }) {
     }, []);
     return (
         <div
-            ref={ref}
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[max(340px,52vh)] overflow-hidden will-change-transform md:h-[max(420px,64vh)]"
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 artist-banner overflow-hidden"
         >
             {src && (
                 <img
+                    ref={ref}
                     src={src}
                     alt=""
                     onLoad={() => setLoaded(true)}
-                    className={`absolute inset-0 h-full w-full object-cover object-[50%_30%] transition-opacity duration-[400ms] ease-out ${loaded ? "opacity-100" : "opacity-0"}`}
+                    className={`absolute inset-0 h-full w-full will-change-transform object-cover object-[50%_30%] transition-opacity duration-[400ms] ease-out ${loaded ? "opacity-100" : "opacity-0"}`}
                 />
             )}
-            <div
-                className="absolute inset-0"
-                style={{
-                    background:
-                        "linear-gradient(transparent 45%, color-mix(in srgb, var(--page) 70%, transparent) 78%, var(--page))",
-                }}
-            />
         </div>
     );
 }

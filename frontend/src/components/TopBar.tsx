@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  ArrowLeft,
   Cloud,
   PagePlus as FileUp,
   HomeSimple as HomeIcon,
@@ -21,7 +22,28 @@ type Props = {
   loading: boolean
 }
 
-type Tab = { to: string; end?: boolean; icon: React.ComponentType<{ className?: string }>; label: string; also?: string[] }
+type Tab = { to: string; end?: boolean; icon: React.ComponentType<{ className?: string }>; label: string }
+
+export function BackButton({ mobile = false }: { mobile?: boolean }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const home = useLocation().pathname === '/'
+  return (
+    <button
+      type="button"
+      aria-label={t('nav.back')}
+      title={t('nav.back')}
+      disabled={home}
+      onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true })}
+      className={cx(
+        'glyph hover:enabled:bg-[var(--hover)]',
+        mobile ? 'mobile-back z-10 -ml-3 md:hidden' : 'h-9 w-9 disabled:opacity-30',
+      )}
+    >
+      <ArrowLeft className={mobile ? 'h-[22px] w-[22px]' : 'h-[18px] w-[18px]'} />
+    </button>
+  )
+}
 
 // The chrome, as nori's: one outlined pill floating over the page, which scrolls under it and shows
 // blurred inside. On a wide window it runs along the top (the sections, the current one in the accent,
@@ -29,7 +51,6 @@ type Tab = { to: string; end?: boolean; icon: React.ComponentType<{ className?: 
 // the same outline.
 export function TopBar({ health, loading }: Props) {
   const { t } = useTranslation()
-
 
   const tabs: Tab[] = [
     { to: '/', end: true, icon: HomeIcon, label: t('nav.home') },
@@ -49,28 +70,25 @@ export function TopBar({ health, loading }: Props) {
   return (
     <>
       {/* A wide window: the bar along the top. */}
-      <header className="chrome fixed left-[calc(50%-var(--scrollbar,0px)/2)] top-3 z-30 hidden h-12 w-[min(1040px,calc(100%-32px-var(--scrollbar,0px)))] -translate-x-1/2 items-center gap-0.5 rounded-full px-1.5 md:flex">
-        <nav className="flex min-w-0 flex-1 items-center gap-0.5" aria-label={t('nav.browse')}>
+      <header className="chrome top-pill fixed left-[calc(50%-var(--scrollbar,0px)/2)] top-3 z-30 hidden h-12 w-[min(var(--column),calc(100%-32px-var(--scrollbar,0px)))] -translate-x-1/2 items-center gap-0.5 rounded-full px-2 md:flex">
+        <BackButton />
+        <nav className="flex min-w-max flex-1 items-center gap-0.5" aria-label={t('nav.browse')}>
           {tabs.map((tab, i) => (
             <span key={tab.to} className="contents">
               <NavLink
                 to={tab.to}
                 end={tab.end}
+                title={tab.label}
                 aria-label={tab.label}
                 className={({ isActive }) =>
                   cx(
-                    'flex h-9 items-center gap-[7px] whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-idle-icon lg:text-quiet transition-colors duration-200 hover:bg-[var(--hover)] hover:text-white',
-                    isActive && '!text-accent [&>span>span:last-child]:font-semibold',
+                    'top-tab flex h-9 items-center gap-[7px] whitespace-nowrap rounded-full px-3 text-[13px] hover:bg-[var(--hover)] hover:text-ink',
+                    isActive && '!text-accent font-bold',
                   )
                 }
               >
                 <tab.icon className="h-5 w-5 shrink-0" />
-                {/* Named while there is room, all of them or none; the bold name's width is kept for every
-                    tab, so lighting one moves nothing. */}
-                <span className="hidden lg:grid">
-                  <span aria-hidden className="invisible col-start-1 row-start-1 font-semibold">{tab.label}</span>
-                  <span className="col-start-1 row-start-1">{tab.label}</span>
-                </span>
+                <span data-label={tab.label}>{tab.label}</span>
               </NavLink>
               {i === 0 && <span className="mx-1 h-5 w-px shrink-0 bg-[var(--hair)]" />}
             </span>
@@ -141,7 +159,8 @@ function SearchPill() {
   return (
     <label
       className={cx(
-        'group/search mx-1 flex h-9 w-44 shrink-0 cursor-text items-center gap-2 rounded-full border border-[var(--hair)] bg-surface px-3 text-quiet transition-[width,background-color] duration-200 ease-out hover:bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface))] focus-within:w-56 focus-within:border-accent focus-within:!bg-surface lg:w-48 lg:focus-within:w-72',
+        'top-search group/search mx-1 flex h-9 min-w-[36px] cursor-text items-center gap-[7px] rounded-full border border-[var(--hair)] bg-surface pl-2.5 pr-3 text-quiet transition-[width] duration-200 ease-out focus-within:border-accent',
+        q && 'has-query',
       )}
     >
       <SearchIcon className={cx('h-[18px] w-[18px] shrink-0 group-focus-within/search:text-accent', onSearch && 'text-accent')} />
@@ -160,7 +179,7 @@ function SearchPill() {
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-quiet [&::-webkit-search-cancel-button]:hidden"
+        className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-quiet [&::-webkit-search-cancel-button]:hidden"
       />
       {q && (
         <button type="button" onClick={() => change('')} className="-mr-1.5 grid h-6 w-6 place-items-center rounded-full hover:text-white" aria-label={t('search.clearAriaLabel')}>

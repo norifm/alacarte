@@ -303,7 +303,7 @@ function ImportedFileCard({
                                 type="button"
                                 onClick={onRerun}
                                 disabled={running || removing}
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--plate)] px-3 text-[13px] font-medium text-[var(--plate-ink)] transition-opacity hover:opacity-85 disabled:opacity-40"
+                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--veil)] px-3 text-[13px] font-medium text-ink transition-opacity hover:opacity-85 disabled:opacity-40"
                             >
                                 <RefreshCw
                                     className={

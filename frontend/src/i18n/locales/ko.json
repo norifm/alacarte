@@ -12,6 +12,7 @@
     "queueDownload": "다운로드 대기열에 추가"
   },
   "nav": {
+    "back": "뒤로",
     "home": "홈",
     "browse": "둘러보기",
     "search": "검색",

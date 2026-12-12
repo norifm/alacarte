@@ -17,9 +17,10 @@ type Props = {
   album: Album
   size?: 'sm' | 'md'
   alreadyInLibrary?: boolean
+  hideArtist?: boolean
 }
 
-export function AlbumCard({ album, size = 'md', alreadyInLibrary = false }: Props) {
+export function AlbumCard({ album, size = 'md', alreadyInLibrary = false, hideArtist = false }: Props) {
   const { t } = useTranslation()
   const { jobs } = useQueue()
   const { ready, isAlbumInLibrary, verifyAlbumPresence, getAlbumTrackPresence } = useLibraryPresence()
@@ -145,15 +146,17 @@ export function AlbumCard({ album, size = 'md', alreadyInLibrary = false }: Prop
           </Link>
         </div>
         <div className="truncate text-[12.5px] leading-4 text-quiet">
-          <ResolvedMediaLink
-            kind="artist"
-            artistId={album.artistId}
-            artistName={album.artistName}
-            className="transition-colors hover:text-white"
-          >
-            {album.artistName}
-          </ResolvedMediaLink>
-          {album.year ? ` · ${album.year}` : ''}
+          {!hideArtist && (
+            <ResolvedMediaLink
+              kind="artist"
+              artistId={album.artistId}
+              artistName={album.artistName}
+              className="transition-colors hover:text-white"
+            >
+              {album.artistName}
+            </ResolvedMediaLink>
+          )}
+          {album.year ? (hideArtist ? album.year : ` · ${album.year}`) : ''}
         </div>
       </div>
     </div>

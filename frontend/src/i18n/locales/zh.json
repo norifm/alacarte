@@ -12,6 +12,7 @@
     "queueDownload": "加入下载队列"
   },
   "nav": {
+    "back": "返回",
     "home": "主页",
     "browse": "浏览",
     "search": "搜索",

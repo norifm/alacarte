@@ -78,11 +78,11 @@ export function QueuePage() {
         {active.length === 0 ? (
           <p className="px-2 py-2 text-[15px] text-quiet">{t('queue.nothingActive')}</p>
         ) : (
-          <div className="rows [--row-text:68px]">
+          <div className="rows">
             {running.map((j) => (
               <QueueItem key={j.id} job={j} />
             ))}
-            <Reorder.Group axis="y" values={order} onReorder={setOrder} className="rows [--row-text:74px]">
+            <Reorder.Group axis="y" values={order} onReorder={setOrder} className="rows">
               {order
                 .filter((id) => byId.has(id))
                 .map((id, i) => (
@@ -107,7 +107,7 @@ export function QueuePage() {
             {t('queue.noCompletedDownloads')}
           </p>
         ) : (
-          <div className="rows [--row-text:68px]">
+          <div className="rows">
             {recent.slice(0, 50).map((j) => (
               <QueueItem key={j.id} job={j} />
             ))}

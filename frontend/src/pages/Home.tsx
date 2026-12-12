@@ -49,7 +49,7 @@ export function HomePage() {
                 {t('home.noActiveDownloads')}
               </p>
             ) : (
-              <div className="rows [--row-text:68px]">
+              <div className="rows">
                 {active.map((j) => (
                   <QueueItem key={j.id} job={j} />
                 ))}
@@ -67,7 +67,7 @@ export function HomePage() {
                 {t('home.noRecentDownloads')}
               </p>
             ) : (
-              <div className="rows [--row-text:68px]">
+              <div className="rows">
                 {recentList.map((j) => (
                   <QueueItem key={j.id} job={j} />
                 ))}

@@ -12,6 +12,7 @@
     "queueDownload": "Añadir descarga a la cola"
   },
   "nav": {
+    "back": "Atrás",
     "home": "Inicio",
     "browse": "Explorar",
     "search": "Buscar",
