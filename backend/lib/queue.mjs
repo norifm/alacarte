@@ -53,7 +53,7 @@ import { normalizeIsrc, normalizeUpc, readAudioMetaTags, readTrackTags, writeAlb
 import { probeWrapperPorts } from './wrapperHealth.mjs'
 import { resolveMetadataName } from './metadataLanguage.mjs'
 import { getOriginalAlbumMeta, getOriginalPlaylistMeta } from './originalMetadataCache.mjs'
-import { wakeWrapper } from './wrapperLogin.mjs'
+import { restartWrapper, wakeWrapper } from './wrapperLogin.mjs'
 
 const MUSIC_ROOT = process.env.AMDL_MUSIC_PATH || '/music'
 const STAGING_ROOT_OUTSIDE = '/tmp/alacarte-staging'
@@ -604,6 +604,8 @@ function jobPublic(j) {
     quality: j.quality,
     variant: j.variant || null,
     unavailable: Boolean(j.unavailable),
+    // Finished, but some tracks are missing.
+    partial: j.status === 'done' && (j.stats?.failedTracks || 0) > 0,
     queueSeq: queueSeq(j),
   }
 }
@@ -1789,6 +1791,7 @@ async function runJob(job) {
       combined = `${downloadResult.stdout}\n${downloadResult.stderr}`
     }
     const partial = assertAmdpResult(downloadResult, combined)
+    if (partial) job.stats.failedTracks = partial.failed
     const partialSuffix = failedTracksSuffix(partial?.failed, partial?.reason)
     await syncTtmlLyricsInDir(jobStaging, { writeLrc: settings.lyricsFormat === 'both' })
 
@@ -2193,6 +2196,10 @@ const WRAPPER_WAKE_TIMEOUT_MS = 20_000
 // playback lease); start it now, since this download needs it.
 async function wakeAndWaitForWrapper(job) {
   await wakeWrapper()
+  return waitForWrapper(job)
+}
+
+async function waitForWrapper(job) {
   const deadline = Date.now() + WRAPPER_WAKE_TIMEOUT_MS
   let health = await probeWrapperPorts()
   while (!health.ok && Date.now() < deadline) {
@@ -2201,6 +2208,46 @@ async function wakeAndWaitForWrapper(job) {
     health = await probeWrapperPorts()
   }
   return health
+}
+
+// The wrapper keeps running and its ports stay open when its FairPlay session
+// goes bad (Apple error -42786), but from then on it drops every decrypt
+// connection until the process is replaced. #60
+const WRAPPER_RESTART_COOLDOWN_MS = Math.max(
+  0,
+  Number(process.env.AMDL_WRAPPER_RESTART_COOLDOWN_MS || 10 * 60_000),
+)
+let lastWrapperRestartAt = 0
+
+const WRAPPER_FAILURE_PATTERNS = [
+  // connecting to the decrypt port; CDN errors start with 'Get "https://…'
+  /Failed to run v\d+: dial tcp/i,
+  /Failed to run v\d+: decryptFragment.*(EOF|connection reset|broken pipe|timeout)/i,
+  /invalid CKC|failed to get CKC/i,
+]
+
+function isWrapperFailure(output) {
+  return WRAPPER_FAILURE_PATTERNS.some((re) => re.test(output || ''))
+}
+
+// Restarts the wrapper at most once per cooldown, so a track Apple will never
+// decrypt does not restart it over and over. True when it is worth retrying.
+async function recoverWrapper(job) {
+  if (Date.now() - lastWrapperRestartAt < WRAPPER_RESTART_COOLDOWN_MS) return false
+  lastWrapperRestartAt = Date.now()
+  console.error(`[job ${job.id}] the wrapper stopped decrypting, restarting it`)
+  updateJob(job.id, { message: 'Restarting the wrapper' })
+  if (!(await restartWrapper())) return false
+  return (await waitForWrapper(job)).ok
+}
+
+// amdp skips files that already exist when it runs again. It tags a track last,
+// so audio without a title is a cut-off download and has to go first.
+async function removeUnfinishedAudio(dir) {
+  for (const { path: file } of await collectAudioFiles(dir)) {
+    const { title } = await readAudioMetaTags(file)
+    if (!title) await fsp.rm(file, { force: true })
+  }
 }
 
 async function runPartialAlbumFill({
@@ -2477,11 +2524,7 @@ async function runLibraryPlaylistFill({
       continue
     }
     if (!albumCatalogId) {
-      job.stats.failed = (job.stats.failed || 0) + 1
-      progressState.downloadDone = i + 1
-      applyProgress(job, progressState, {
-        message: `Skipped ${track.name || track.catalogId} (no album)`,
-      })
+      recordSkippedTrack(job, progressState, i, track.name || track.catalogId, new Error('no album found on Apple Music'))
       continue
     }
 
@@ -2750,7 +2793,32 @@ function buildAmdpArgs({ isSong, quality, url }) {
   return args
 }
 
-async function runAmdpDownload({ job, jobStaging, url, quality, isSong, progressState }) {
+// One amdp run, repeated once with a fresh wrapper when decryption broke down.
+async function runAmdpDownload(opts) {
+  const { job, jobStaging, progressState } = opts
+  const { downloadDone } = progressState
+  let result = null
+  let error = null
+  try {
+    result = await runAmdpPass(opts)
+  } catch (err) {
+    error = err
+  }
+  const wrapperFailed = error
+    ? error.code === 'DOWNLOAD_FATAL' && isWrapperFailure(error.message)
+    : result.code !== 0 && isWrapperFailure(`${result.stdout}\n${result.stderr}`)
+  if (wrapperFailed && (await recoverWrapper(job))) {
+    throwIfCancelled(job)
+    await removeUnfinishedAudio(jobStaging)
+    progressState.downloadDone = downloadDone
+    progressState.downloadPartial = 0
+    return runAmdpPass(opts)
+  }
+  if (error) throw error
+  return result
+}
+
+async function runAmdpPass({ job, jobStaging, url, quality, isSong, progressState }) {
   throwIfCancelled(job)
   const ctl = new AbortController()
   state.running.set(job.id, ctl)
@@ -2769,6 +2837,8 @@ async function runAmdpDownload({ job, jobStaging, url, quality, isSong, progress
   let stallReason = null
   let fatalErrorCount = 0
   let fatalAbortReason = null
+  // Jobs with one run per track share the counter; judge this run alone.
+  const errorLinesBefore = job.stats.failed || 0
   const watchdog = setInterval(() => {
     if (stallReason) return
     const idleMs = Date.now() - lastLineAt
@@ -2808,7 +2878,7 @@ async function runAmdpDownload({ job, jobStaging, url, quality, isSong, progress
       }
       return
     }
-    const errorLines = job.stats.failed || 0
+    const errorLines = (job.stats.failed || 0) - errorLinesBefore
     if (errorLines >= MAX_DOWNLOAD_ERRORS * 10 && !stallReason && !fatalAbortReason) {
       fatalAbortReason = `download produced ${errorLines} error lines — likely stuck in a retry loop`
       try {
@@ -2925,6 +2995,9 @@ function parseAmdpSummary(output) {
   return m ? { completed: Number(m[1]), total: Number(m[2]), errors: Number(m[3]) } : null
 }
 
+// Missing lyrics never fail a track, so they are not why a run failed.
+const LYRICS_WARNING_RE = /failed to (get|write) lyrics/i
+
 function amdpFailureLine(output) {
   const lines = String(output || '')
     .split(/\r?\n|\r/)
@@ -2932,7 +3005,10 @@ function amdpFailureLine(output) {
   for (let i = lines.length - 1; i >= 0; i--) {
     // amdp logs this harmless line on every run
     if (/decrypt secret: secret key not initialized/i.test(lines[i])) continue
-    if (/^(Failed to|Error:|Error while)/i.test(lines[i])) return lines[i].slice(0, 260)
+    if (LYRICS_WARNING_RE.test(lines[i])) continue
+    // The error can share its line with the progress bar it interrupted.
+    const m = /^(?:\W*|.*%.*?)((?:Failed to|Error:|Error while).*)$/i.exec(lines[i])
+    if (m) return m[1].slice(0, 260)
   }
   return null
 }

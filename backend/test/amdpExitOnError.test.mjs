@@ -84,6 +84,21 @@ test('a silent track failure names the track count instead of the noise line', (
   assert.throws(() => assertAmdpResult(...run(1, out)), /^Error: amdp exited 1: 1 of 1 track\(s\) failed to download$/)
 })
 
+test('a lyrics warning is not reported as the reason a track failed', () => {
+  // As amdp prints it: the error lands on the line of the decrypt progress bar.
+  const out = [
+    'Track 1 of 1: songs',
+    'failed to get lyrics',
+    'Downloaded',
+    '\rDecrypting...   3% (1.2/40 MB, 9 MB/s)Failed to run v2: decryptFragment: EOF',
+    '=======  [✔ ] Completed: 0/1  |  [⚠ ] Warnings: 0  |  [✖ ] Errors: 1  =======',
+    'Error detected, exiting...',
+  ]
+  assert.throws(() => assertAmdpResult(...run(1, out.join('\n'))), /^Error: amdp exited 1: Failed to run v2: decryptFragment: EOF$/)
+  out.splice(3, 1)
+  assert.throws(() => assertAmdpResult(...run(1, out.join('\n'))), /^Error: amdp exited 1: 1 of 1 track\(s\) failed to download$/)
+})
+
 test('a non-zero exit without a summary still fails', () => {
   assert.throws(() => assertAmdpResult(...run(2, 'panic: boom', 'boom')), /amdp exited 2: boom/)
 })

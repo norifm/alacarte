@@ -131,6 +131,23 @@ export async function wakeWrapper() {
   }
 }
 
+// Replaces the running wrapper process. The supervisor answers once the old
+// one is gone and the new one was started; its ports open a little later.
+export async function restartWrapper() {
+  try {
+    const res = await fetch(`${getSupervisorUrl()}/restart`, {
+      method: 'POST',
+      headers: supervisorAuthHeaders(),
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (res.ok) return true
+    console.error(`[wrapper] restart refused by the supervisor: ${res.status}`)
+  } catch (err) {
+    console.error(`[wrapper] restart failed: ${err.message}`)
+  }
+  return false
+}
+
 async function checkAppleReachability() {
   try {
     const res = await fetch('https://buy.itunes.apple.com/', {

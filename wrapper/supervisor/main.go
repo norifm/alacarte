@@ -59,10 +59,13 @@ type Supervisor struct {
 	normal         *proc
 	loginCancel    context.CancelFunc
 	stopping       bool
-	cleanExits     int
-	restartReason  string
-	restartAt      time.Time
-	wake           chan struct{}
+	// Held while the running wrapper is being stopped, so a sign-in that
+	// arrives during a restart waits until the wrapper ports are free.
+	stopMu        sync.Mutex
+	cleanExits    int
+	restartReason string
+	restartAt     time.Time
+	wake          chan struct{}
 	// Required in the X-Supervisor-Token header on the control endpoints;
 	// empty disables the check.
 	controlToken     string
@@ -336,6 +339,8 @@ func (s *Supervisor) StartNormal() {
 // stopNormal stops the normal wrapper without scheduling a restart and waits
 // for it to exit. Callers must not hold s.mu.
 func (s *Supervisor) stopNormal() {
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
 	s.mu.Lock()
 	p := s.normal
 	s.normal = nil
@@ -613,12 +618,39 @@ func (s *Supervisor) handleWake(w http.ResponseWriter, r *http.Request) {
 	s.handleHealth(w, r)
 }
 
+// handleRestart replaces a wrapper that still runs but no longer decrypts: its
+// FairPlay session can go bad after long use, which only a new process fixes.
+func (s *Supervisor) handleRestart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	busy := s.stopping || s.mode == ModeLoggingIn
+	s.mu.Unlock()
+	if busy {
+		http.Error(w, "A sign-in is in progress", http.StatusConflict)
+		return
+	}
+	log.Printf("[supervisor] restart requested")
+	s.stopNormal()
+	s.mu.Lock()
+	// A sign-in that started meanwhile owns the mode and starts the wrapper
+	// itself when it ends.
+	if s.mode == ModeNormal && s.normal == nil {
+		s.mode = ModeIdle
+	}
+	s.mu.Unlock()
+	s.handleWake(w, r)
+}
+
 func (s *Supervisor) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", s.handleHealth)
 	mux.HandleFunc("/login", s.requireControlToken(s.handleLogin))
 	mux.HandleFunc("/login/2fa", s.requireControlToken(s.handle2FA))
 	mux.HandleFunc("/wake", s.requireControlToken(s.handleWake))
+	mux.HandleFunc("/restart", s.requireControlToken(s.handleRestart))
 	return mux
 }
 
