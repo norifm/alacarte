@@ -2,8 +2,8 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 
 import { emitEvent, onEvent } from './eventBus.mjs'
-import { getMusicRoot, invalidateLibraryCache, makeSongKey, scanLibraryOnce } from './libraryIndex.mjs'
-import { normalizeForMatchKey } from './libraryMatchKey.mjs'
+import { getMusicRoot, invalidateLibraryCache, scanLibraryOnce } from './libraryIndex.mjs'
+import { findRecording } from './recordingMatch.mjs'
 import { sanitizeSegment } from './folderLayout.mjs'
 import { groupOf } from './qualityGroups.mjs'
 import { writePlaylistM3U } from './playlistExport.mjs'
@@ -98,11 +98,14 @@ export async function createFollowedPlaylist(record) {
     })
 }
 
-export async function updateFollowedPlaylist(id, patch) {
+// `patch` may be a function of the current record, for changes that build on
+// what a concurrent sync or finished download just stored.
+export async function updateFollowedPlaylist(id, patchOrFn) {
     return serialize(async () => {
         const store = await readPlaylistsStore()
         const current = store.playlists[id]
         if (!current) return null
+        const patch = typeof patchOrFn === 'function' ? patchOrFn(current) : patchOrFn
         store.playlists[id] = normalizePlaylistRecord({
             ...current,
             ...patch,
@@ -138,24 +141,6 @@ export async function unfollowPlaylist(id) {
     })
 }
 
-// Serialized read-modify-write so concurrent job-done events can't lose
-// decrements.
-export async function decrementFollowedPlaylistMissing(id) {
-    return serialize(async () => {
-        const store = await readPlaylistsStore()
-        const record = store.playlists[id]
-        if (!record || record.missingTrackCount <= 0) return null
-        const nextMissing = Math.max(0, record.missingTrackCount - 1)
-        store.playlists[id] = normalizePlaylistRecord({
-            ...record,
-            missingTrackCount: nextMissing,
-            updatedAt: Date.now(),
-        })
-        await writePlaylistsStore(store)
-        return store.playlists[id]
-    })
-}
-
 export function projectPlaylist(playlist) {
     const total = playlist.totalTrackCount || 0
     const missing = playlist.missingTrackCount || 0
@@ -188,46 +173,8 @@ export async function rebuildFollowedPlaylistM3u(record) {
     const musicRoot = getMusicRoot()
     const absPaths = []
     for (const track of record.trackIndex) {
-        if (!track?.name) continue
-        const wanted = track.version || null
-        const key = track.artistName
-            ? makeSongKey(track.artistName, track.name)
-            : null
-
-        // Candidate files across version folders, exact artist key first,
-        // then a normalized song title match for compilation/soundtrack
-        // tracks that import under a different artist folder.
-        let candidates = key
-            ? (index.songVersionPaths?.get(key) || []).slice()
-            : []
-        if (candidates.length === 0) {
-            const suffix = `::${normalizeForMatchKey(track.name).toLowerCase()}`
-            for (const [songKey, versions] of index.songVersionPaths || []) {
-                if (!songKey.endsWith(suffix)) continue
-                for (const v of versions) candidates.push(v)
-            }
-        }
-        const seen = new Set()
-        candidates = candidates.filter((c) => {
-            if (seen.has(c.rel)) return false
-            seen.add(c.rel)
-            return true
-        })
-        if (candidates.length === 0) continue
-
-        // Pick the version this playlist fetched, else lossless, else
-        // the library's canonical copy.
-        let rel = null
-        if (wanted) {
-            const match = candidates.find((c) => c.group === wanted)
-            if (match) rel = match.rel
-        }
-        if (!rel) {
-            const lossless = candidates.find((c) => c.group === 'lossless')
-            const primary = candidates.find((c) => c.group === 'primary')
-            rel = (lossless || primary || candidates[0]).rel
-        }
-        absPaths.push(path.join(musicRoot, rel))
+        const { file } = findRecording(index, track)
+        if (file) absPaths.push(path.join(musicRoot, file.rel))
     }
     if (absPaths.length === 0) {
         const base = sanitizeSegment(record.name || 'Playlist')
@@ -243,6 +190,35 @@ export async function rebuildFollowedPlaylistM3u(record) {
         artworkTemplate: record.artworkTemplate,
         reuseArtwork: true,
     })
+}
+
+// Brings the missing count and the m3u8 export of a playlist in line with the
+// library. Both come from the same lookup: a track is either in the export or
+// counted as missing.
+export async function refreshFollowedPlaylist(id) {
+    const index = await scanLibraryOnce()
+    let ambiguous = 0
+    const record = await updateFollowedPlaylist(id, (current) => {
+        let missing = 0
+        ambiguous = 0
+        for (const track of current.trackIndex) {
+            const match = findRecording(index, track)
+            if (match.file || !track.downloadable) continue
+            missing += 1
+            if (match.ambiguous) ambiguous += 1
+        }
+        // Records from before tracks carried `downloadable` count them all.
+        const downloadable = current.totalTrackCount - current.undownloadableTrackCount
+        return { missingTrackCount: Math.min(missing, Math.max(0, downloadable)) }
+    })
+    if (!record) return null
+    if (ambiguous > 0) {
+        console.log(
+            `[playlist ${record.name}] ${ambiguous} missing track(s) share a title with files by other artists, which are not linked`,
+        )
+    }
+    const playlistPath = await rebuildFollowedPlaylistM3u(record)
+    return { record, playlistPath }
 }
 
 function normalizeStore(parsed) {
@@ -289,6 +265,12 @@ function normalizePlaylistRecord(playlist) {
             .slice(0, 5000)
             .map((t) => ({
                 id: String(t?.id || ''),
+                catalogId: String(t?.catalogId || ''),
+                isrc: String(t?.isrc || ''),
+                // Library file the download of this song wrote, relative to
+                // the music folder.
+                file: String(t?.file || ''),
+                downloadable: t?.downloadable !== false,
                 name: String(t?.name || ''),
                 artistName: String(t?.artistName || ''),
                 version: String(t?.version || ''),
@@ -303,54 +285,43 @@ function normalizePlaylistRecord(playlist) {
     }
 }
 
-// Song jobs enqueued by the playlist sync carry followedPlaylistId; use their
-// completion to keep missingTrackCount fresh between sync passes and to
-// refresh the playlist m3u8 export as tracks land in the library. Songs that
-// appear in several followed playlists refresh all of them.
+// A finished song job refreshes every followed playlist with that song: the
+// file it wrote is stored on the track, then the missing count and the m3u8
+// export are brought up to date between sync passes.
 onEvent(async (evt) => {
     if (!evt || evt.type !== 'job.update') return
     const job = evt.data
-    if (
-        !job ||
-        job.status !== 'done' ||
-        job.kind !== 'song' ||
-        !job.followedPlaylistId
-    )
-        return
+    if (!job || job.status !== 'done' || job.kind !== 'song') return
     try {
-        invalidateLibraryCache()
+        // Apple can resolve the requested song to another id on its album.
+        const songIds = new Set([job.songId, job.requestedSongId].filter(Boolean))
+        const isJobSong = (t) => songIds.has(t.catalogId) || songIds.has(t.id)
         const store = await readPlaylistsStore()
         const affected = Object.values(store.playlists).filter(
             (record) =>
-                record.id === job.followedPlaylistId ||
-                (Array.isArray(record.trackIndex) &&
-                    job.songId &&
-                    record.trackIndex.some((t) => t.id === job.songId)),
+                record.id === job.followedPlaylistId || record.trackIndex.some(isJobSong),
         )
-        const qualityGroup = groupOf(job.quality)
-        for (const record of affected) {
-            const tracks = Array.isArray(record.trackIndex) ? record.trackIndex : []
-            let touched = false
-            for (const t of tracks) {
-                if (job.songId && t.id === job.songId && t.version !== qualityGroup) {
-                    t.version = qualityGroup
-                    touched = true
-                }
-            }
-            if (touched) {
-                await updateFollowedPlaylist(record.id, { trackIndex: tracks })
-            }
-            if (record.id === job.followedPlaylistId && record.missingTrackCount > 0) {
-                const updated = await decrementFollowedPlaylistMissing(record.id)
-                if (updated) {
-                    emitEvent('playlist-following.updated', {
-                        playlistId: record.id,
-                        missingTrackCount: updated.missingTrackCount,
-                        totalTrackCount: updated.totalTrackCount,
-                    })
-                }
-            }
-            await rebuildFollowedPlaylistM3u(record)
+        if (affected.length) invalidateLibraryCache()
+        for (const { id } of affected) {
+            await updateFollowedPlaylist(id, (current) => ({
+                trackIndex: current.trackIndex.map((t) =>
+                    isJobSong(t)
+                        ? {
+                              ...t,
+                              version: groupOf(job.quality),
+                              file: job.file || t.file,
+                              isrc: t.isrc || job.isrc || '',
+                          }
+                        : t,
+                ),
+            }))
+            const refreshed = await refreshFollowedPlaylist(id)
+            if (!refreshed) continue
+            emitEvent('playlist-following.updated', {
+                playlistId: id,
+                missingTrackCount: refreshed.record.missingTrackCount,
+                totalTrackCount: refreshed.record.totalTrackCount,
+            })
         }
     } catch (err) {
         console.error(
