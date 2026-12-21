@@ -24,7 +24,7 @@ export function normalizeUpc(value) {
 }
 
 /**
- * Read ISRC / UPC / BARCODE (and the album name, as `album`, when tagged) from a FLAC Vorbis comment block, the comment
+ * Read ISRC / UPC / BARCODE (and `album` and `artist`, when tagged) from a FLAC Vorbis comment block, the comment
  * packet of an Ogg file, or the iTunes freeform atoms amdp writes into .m4a
  * files. Walks the FLAC
  * metadata block chain with seeks, so comment blocks after large PICTURE
@@ -192,10 +192,11 @@ export function parseMp4MoovIdentity(moov) {
   const ilst = findMp4Box(moov, meta.start + 4, meta.end, 'ilst')
   if (!ilst) return out
   for (const item of mp4Boxes(moov, ilst.start, ilst.end)) {
-    if (item.type === '\xa9alb' && !out.album) {
+    const textKey = item.type === '\xa9alb' ? 'album' : item.type === '\xa9ART' ? 'artist' : null
+    if (textKey) {
       const data = findMp4Box(moov, item.start, item.end, 'data')
-      const album = data ? moov.toString('utf8', data.start + 8, data.end).trim() : ''
-      if (album) out.album = album
+      const text = data ? moov.toString('utf8', data.start + 8, data.end).trim() : ''
+      if (text && !out[textKey]) out[textKey] = text
       continue
     }
     if (item.type !== '----') continue
@@ -251,6 +252,7 @@ function extractVorbisIdentity(block) {
     let isrc = ''
     let upc = ''
     let album = ''
+    let artist = ''
     for (let i = 0; i < commentCount; i++) {
       if (o + 4 > block.length) break
       const len = block.readUInt32LE(o)
@@ -266,9 +268,10 @@ function extractVorbisIdentity(block) {
       if (key === 'ISRC' && !isrc) isrc = normalizeIsrc(val)
       else if ((key === 'UPC' || key === 'BARCODE') && !upc) upc = normalizeUpc(val)
       else if (key === 'ALBUM' && !album) album = val
+      else if (key === 'ARTIST' && !artist) artist = val
     }
-    // album only when tagged, so callers comparing { isrc, upc } keep working
-    return album ? { isrc, upc, album } : { isrc, upc }
+    // only when tagged, so callers comparing { isrc, upc } keep working
+    return { isrc, upc, ...(album ? { album } : {}), ...(artist ? { artist } : {}) }
   } catch {
     return empty
   }

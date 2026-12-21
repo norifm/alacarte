@@ -49,6 +49,7 @@ import { inferFilePattern, isLegacyFileStem, parsePathTemplate, primaryFolderArt
 import { writePlaylistM3U } from './playlistExport.mjs'
 import { getDb, getMeta, setMeta } from './db.mjs'
 import { amdpNameCharLimit, normalizeForMatchKey, restoreTruncatedName } from './libraryMatchKey.mjs'
+import { findRecording } from './recordingMatch.mjs'
 import { normalizeIsrc, normalizeUpc, readAudioMetaTags, readTrackTags, writeAlbumArtistTag, writeAudioIdentityTags } from './audioTags.mjs'
 import { probeWrapperPorts } from './wrapperHealth.mjs'
 import { resolveMetadataName } from './metadataLanguage.mjs'
@@ -586,6 +587,9 @@ function jobPublic(j) {
     progress: j.progress,
     albumId: j.albumId,
     songId: j.songId || null,
+    requestedSongId: j.requestedSongId || null,
+    isrc: j.isrc || null,
+    file: j.file || null,
     followedPlaylistId: j.followedPlaylistId || null,
     playlistId: j.playlistId || null,
     libraryPlaylistId: j.libraryPlaylistId || null,
@@ -1131,7 +1135,16 @@ async function createSongJob({ songId: requestedId, albumId, storefront, quality
   const trackName = trackMeta.attributes.name
   const trackIsrc = trackMeta.attributes.isrc || null
 
-  if (
+  if (followedPlaylistId) {
+    // Decided like the playlist decides that the track is missing; the album
+    // artist's own check would take any "Various Artists" song of that title.
+    const { file } = findRecording(await scanLibraryOnce(), {
+      name: trackName,
+      artistName: trackMeta.attributes.artistName || meta?.artistName,
+      isrc: trackIsrc,
+    })
+    if (file) throw Object.assign(alreadyInLibraryError('Already in library'), { file: file.rel })
+  } else if (
     meta?.artistName &&
     (await hasSongInLibrary(meta.artistName, trackName, null, trackIsrc))
   ) {
@@ -1153,6 +1166,7 @@ async function createSongJob({ songId: requestedId, albumId, storefront, quality
     progress: 0,
     albumId: resolvedAlbumId,
     songId,
+    requestedSongId: String(requestedId),
     followedPlaylistId: followedPlaylistId || null,
     albumTitle: trackOverride?.resolvedName || trackName,
     resolvedAlbumTitle: naming.albumTitle,
@@ -1966,6 +1980,7 @@ async function runJob(job) {
         await moveLyricsSidecars(srcAudioPath, destAudioPath)
         destAudioPaths.push(destAudioPath)
       }
+      job.file = path.relative(MUSIC_ROOT, destAudioPaths[0]).split(path.sep).join('/')
       await copyFolderArtIfAny(albumPath, finalDir)
       const songExtra = {}
       if (job.originalTrackTitle) songExtra.ORIGINAL_TITLE = job.originalTrackTitle

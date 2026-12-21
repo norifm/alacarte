@@ -6,7 +6,8 @@ import {
     iterateCatalogPlaylistTracks,
 } from './appleApi.mjs'
 import { getLibraryPlaylistDetail } from './appleLibraryApi.mjs'
-import { hasSongInLibrary, invalidateLibraryCache, scanLibraryOnce } from './libraryIndex.mjs'
+import { invalidateLibraryCache, scanLibraryOnce } from './libraryIndex.mjs'
+import { findRecording } from './recordingMatch.mjs'
 import { enqueueSong, isQueueHeld } from './queue.mjs'
 import { readSettings, readAppleCreds } from './settingsStore.mjs'
 import { resolveIntervalMs } from './checkInterval.mjs'
@@ -16,6 +17,7 @@ import {
     createFollowedPlaylist,
     updateFollowedPlaylist,
     rebuildFollowedPlaylistM3u,
+    refreshFollowedPlaylist,
     projectPlaylist,
 } from './followedPlaylistsStore.mjs'
 
@@ -32,11 +34,12 @@ let timer = null
 let running = false
 const syncingIds = new Set()
 
-const defaultDeps = {
+export const defaultDeps = {
     fetchSource,
     scanLibrary: scanLibraryOnce,
-    hasSong: (artistName, songName, libIndex, isrc) =>
-        hasSongInLibrary(artistName, songName, libIndex, isrc),
+    hasSong: async (_artistName, _songName, libIndex, _isrc, track) =>
+        Boolean(findRecording(libIndex, track).file),
+    refresh: refreshFollowedPlaylist,
     enqueue: async ({ songId, albumId, storefront, quality, followedPlaylistId }) =>
         enqueueSong({ songId, albumId, storefront, quality, followedPlaylistId }),
 }
@@ -286,6 +289,10 @@ async function runSyncPass(
     const known = new Set(record.knownTrackIds || [])
     const currentIds = tracks.map((track) => track.id).filter(Boolean)
 
+    // What earlier downloads recorded on these tracks, and the files found
+    // while queueing below.
+    const stored = new Map(record.trackIndex.map((t) => [t.id, t]))
+    const ownedFiles = new Map()
     const presentCache = new Map()
     const isPresent = async (track) => {
         if (!track.artistName || !track.name) return false
@@ -297,6 +304,11 @@ async function runSyncPass(
                     track.name,
                     libIndex,
                     track.isrc,
+                    {
+                        ...track,
+                        isrc: track.isrc || stored.get(track.id)?.isrc,
+                        file: stored.get(track.id)?.file,
+                    },
                 ),
             )
         }
@@ -353,6 +365,7 @@ async function runSyncPass(
         } catch (err) {
             if (err?.code === 'ALREADY_IN_LIBRARY') {
                 handled.add(track.id)
+                if (err.file) ownedFiles.set(track.id, err.file)
             } else {
                 failed.push({
                     trackId: track.id,
@@ -385,7 +398,7 @@ async function runSyncPass(
         ? currentIds
         : currentIds.filter((id) => known.has(id) || handled.has(id))
 
-    const updated = await updateFollowedPlaylist(record.id, {
+    let updated = await updateFollowedPlaylist(record.id, (current) => ({
         libraryId: record.libraryId,
         catalogId: meta.catalogId || record.catalogId,
         name: meta.name || record.name,
@@ -395,17 +408,7 @@ async function runSyncPass(
         artworkColor: meta.artworkColor || record.artworkColor,
         isUserCreated: meta.isUserCreated ?? record.isUserCreated,
         knownTrackIds: nextKnown,
-        trackIndex: tracks.map((track) => {
-            const existing = record.trackIndex.find(
-                (t) => t.id === track.id && t.version,
-            )
-            return {
-                id: track.id,
-                name: track.name,
-                artistName: track.artistName,
-                version: existing?.version || '',
-            }
-        }),
+        trackIndex: indexTracks(tracks, current.trackIndex, ownedFiles),
         totalTrackCount: tracks.length,
         missingTrackCount: missingCount,
         undownloadableTrackCount: undownloadableCount,
@@ -413,7 +416,7 @@ async function runSyncPass(
         lastError: failed.length
             ? `${failed.length} track${failed.length === 1 ? '' : 's'} could not be queued`
             : null,
-    })
+    }))
 
     // The record can vanish if the user unfollows mid-pass; don't emit
     // updates for a record that no longer exists.
@@ -421,20 +424,27 @@ async function runSyncPass(
         return { ok: false, error: 'playlist unfollowed during sync' }
     }
 
-    const projected = projectPlaylist(updated)
     let playlistPath = null
     try {
         // Refresh the m3u8 export so music servers see tracks that landed
         // since the last pass (including the just-queued ones, once done).
         invalidateLibraryCache()
-        playlistPath = await rebuildFollowedPlaylistM3u(updated)
+        if (deps.refresh) {
+            const refreshed = await deps.refresh(record.id)
+            if (refreshed) {
+                updated = refreshed.record
+                playlistPath = refreshed.playlistPath
+            }
+        } else {
+            playlistPath = await rebuildFollowedPlaylistM3u(updated)
+        }
     } catch (err) {
         console.error('followed playlist m3u rebuild failed:', err.message)
     }
     emitEvent('playlist-following.updated', {
         playlistId: record.id,
         totalTrackCount: tracks.length,
-        missingTrackCount: missingCount,
+        missingTrackCount: updated.missingTrackCount,
         undownloadableTrackCount: undownloadableCount,
         queued,
         lastError: failed.length ? failed[0].error : null,
@@ -450,12 +460,31 @@ async function runSyncPass(
 
     return {
         ok: true,
-        playlist: projected,
+        playlist: projectPlaylist(updated),
         queued,
         discovered: candidates.length,
         failed,
         playlistPath,
     }
+}
+
+// The stored copy of the track list. What downloads recorded on a track
+// (file, version, ISRC of a library track) carries over to the new list.
+function indexTracks(tracks, previous, ownedFiles) {
+    const stored = new Map(previous.map((t) => [t.id, t]))
+    return tracks.map((track) => {
+        const existing = stored.get(track.id)
+        return {
+            id: track.id,
+            catalogId: track.catalogId,
+            isrc: track.isrc || existing?.isrc,
+            file: ownedFiles.get(track.id) || existing?.file,
+            downloadable: track.downloadable,
+            name: track.name,
+            artistName: track.artistName,
+            version: existing?.version,
+        }
+    })
 }
 
 async function fetchSource(record, settings) {

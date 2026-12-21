@@ -24,7 +24,7 @@ const SCAN_TTL_MS = 30_000
 // edits (re-tagged files, mtime-preserving moves) are eventually picked up.
 // Bump when readAudioIdentityTags learns a new format, so cached rows are
 // re-read by one full scan instead of waiting for files to change.
-const IDENTITY_TAGS_VERSION = '4'
+const IDENTITY_TAGS_VERSION = '5'
 const FULL_RESCAN_MS =
   Math.max(1, Number(process.env.AMDL_FULL_RESCAN_HOURS) || 24) *
   60 *
@@ -93,7 +93,11 @@ function emptyIndex() {
     songPaths: new Map(),
     songCandidates: new Map(),
     isrcPaths: new Map(),
-    songVersionPaths: new Map(),
+    // Every audio file by rel path, and the same entries by title and ISRC.
+    // findRecording picks from these.
+    files: new Map(),
+    titleFiles: new Map(),
+    isrcFiles: new Map(),
     albumVersionGroups: new Map(),
     // Album folders by rel path, and which folders hold a given UPC or ISRC.
     // findExistingReleaseDir picks from these.
@@ -337,6 +341,7 @@ async function scanAudioDir(dirPath, kind, artistName, ctx, acc) {
           hasLyrics,
           ...(dirGroup ? { version: dirGroup } : {}),
           ...(tags.album ? { album: tags.album } : {}),
+          ...(tags.artist ? { artist: tags.artist } : {}),
         },
       })
       if (ctx.persist) upsertFileRow(ctx.db, row)
@@ -462,16 +467,14 @@ function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedA
         acc.songPaths.set(row.song_key, toRel(row.path))
       }
     }
-    if (row.song_key && !acc.songVersionPaths.has(row.song_key)) {
-      acc.songVersionPaths.set(row.song_key, [])
-    }
-    if (row.song_key) {
-      const rel = toRel(row.path)
-      const versions = acc.songVersionPaths.get(row.song_key)
-      if (!versions.some((v) => v.rel === rel)) {
-        versions.push({ rel, group: versionGroup || 'primary' })
-      }
-    }
+    noteFile(acc, {
+      rel: toRel(row.path),
+      group: versionGroup || 'primary',
+      isrc: row.isrc || '',
+      artist: row.metaParsed.artist || '',
+      folderArtist: artistName,
+      songKey: row.song_key || '',
+    })
     if (row.isrc) {
       acc.isrcs.add(row.isrc)
       if (!acc.isrcPaths.has(row.isrc)) acc.isrcPaths.set(row.isrc, toRel(row.path))
@@ -479,6 +482,18 @@ function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedA
     if (row.upc) acc.upcs.add(row.upc)
     if (kind === 'album') noteAlbumDirTrack(acc, rel, row)
   }
+}
+
+function noteFile(acc, file) {
+  if (acc.files.has(file.rel)) return
+  acc.files.set(file.rel, file)
+  const add = (map, key) => {
+    if (!key) return
+    if (!map.has(key)) map.set(key, [])
+    map.get(key).push(file)
+  }
+  add(acc.titleFiles, file.songKey.slice(file.songKey.lastIndexOf('::') + 2))
+  add(acc.isrcFiles, file.isrc)
 }
 
 function mostCommon(values) {
