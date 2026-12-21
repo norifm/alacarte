@@ -296,6 +296,55 @@ func TestLeaseLossStaysIdleUntilWake(t *testing.T) {
 	}
 }
 
+// A wrapper whose FairPlay session went bad keeps running, so /restart has to
+// replace the whole process group and be done with the old one when it answers.
+func TestRestartReplacesTheRunningWrapper(t *testing.T) {
+	sup, srv := newTestSupervisor(t, "")
+	sup.StartNormal()
+	waitForMode(t, srv, ModeNormal)
+	old := childPid(t, sup, "normal")
+	_ = os.Remove(filepath.Join(filepath.Dir(sup.wrapperBin), "normal.child"))
+
+	res, err := http.Post(srv.URL+"/restart", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("restart = %d", res.StatusCode)
+	}
+	assertChildGone(t, "old normal", old)
+	if h := health(t, srv); h.Mode != string(ModeNormal) || !h.Running {
+		t.Fatalf("health after restart = %+v", h)
+	}
+	if now := childPid(t, sup, "normal"); now == old {
+		t.Fatal("the wrapper was not replaced")
+	}
+}
+
+func TestRestartIsRefusedDuringSignIn(t *testing.T) {
+	_, srv := newTestSupervisor(t, "")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	res, err := postLogin(ctx, srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	waitForMode(t, srv, ModeLoggingIn)
+	r, err := http.Post(srv.URL+"/restart", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if r.StatusCode != http.StatusConflict {
+		t.Fatalf("restart during sign-in = %d", r.StatusCode)
+	}
+	if h := health(t, srv); h.Mode != string(ModeLoggingIn) {
+		t.Fatalf("the sign-in was interrupted: %+v", h)
+	}
+}
+
 func TestControlEndpointsNeedTheToken(t *testing.T) {
 	sup, srv := newTestSupervisor(t, "")
 	sup.controlToken = "s3cret"
@@ -312,7 +361,7 @@ func TestControlEndpointsNeedTheToken(t *testing.T) {
 		res.Body.Close()
 		return res.StatusCode
 	}
-	for _, path := range []string{"/login", "/login/2fa", "/wake"} {
+	for _, path := range []string{"/login", "/login/2fa", "/wake", "/restart"} {
 		if got := post(path, ""); got != http.StatusUnauthorized {
 			t.Errorf("%s without token = %d", path, got)
 		}

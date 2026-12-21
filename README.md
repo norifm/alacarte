@@ -154,6 +154,7 @@ The "original" name is what Apple shows in your storefront's own language, so th
 | "Wrapper supervisor not reachable" | Wrapper container down or still starting | Verify the wrapper container is healthy via `docker compose ps` and `docker compose logs wrapper` |
 | Downloads stuck at 0% | Apple token expired or wrapper down | Wait a moment; it will auto-retry. If still stuck, restart the stack |
 | Tracks show "failed" | Temporary Apple/server hiccup | Re-queue the album; transient failures usually clear |
+| Every download fails after hours of use, wrapper log shows FairPlay error `-42786` | The wrapper's decryption session went bad | alacarte restarts the wrapper and retries the download by itself, at most once every 10 minutes (`AMDL_WRAPPER_RESTART_COOLDOWN_MS`). If downloads still fail, check `docker compose logs wrapper` |
 | FLAC files are truncated | MP4Box runtime issue | Rebuild the container image and redeploy |
 
 ## Architecture

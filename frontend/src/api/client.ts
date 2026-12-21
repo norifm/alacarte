@@ -160,6 +160,7 @@ export type Job = {
   stats?: { total?: number; done?: number; failed?: number; converted?: number }
   queueSeq?: number
   unavailable?: boolean
+  partial?: boolean
 }
 
 export type QualityPreference = 'flac' | 'alac' | 'atmos' | 'aac'
