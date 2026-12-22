@@ -182,6 +182,18 @@ function serialize(operation) {
   return run
 }
 
+let settingsCache = null // { mtimeNs, size, ino, normalized }
+
+function cacheMatches(st, cache) {
+  return Boolean(
+    cache &&
+      st &&
+      st.mtimeNs === cache.mtimeNs &&
+      st.size === cache.size &&
+      st.ino === cache.ino,
+  )
+}
+
 // A missing file means defaults. A file that is not valid JSON is moved
 // aside so the encrypted credentials in it are kept for recovery; any
 // other read error is thrown so a write never commits defaults over a
@@ -191,12 +203,16 @@ async function loadSettingsFile() {
   try {
     raw = await fsp.readFile(SETTINGS_FILE, 'utf8')
   } catch (err) {
-    if (err?.code === 'ENOENT') return {}
+    if (err?.code === 'ENOENT') {
+      settingsCache = null
+      return {}
+    }
     throw err
   }
   try {
     return JSON.parse(raw)
   } catch (err) {
+    settingsCache = null
     console.error('settings.json unreadable:', err.message)
     await fsp
       .rename(SETTINGS_FILE, `${SETTINGS_FILE}.corrupt-${Date.now()}`)
@@ -207,7 +223,36 @@ async function loadSettingsFile() {
 
 export async function readSettings() {
   try {
-    return normalizeSettings(await loadSettingsFile())
+    const st = await fsp.stat(SETTINGS_FILE, { bigint: true }).catch((err) => {
+      if (err?.code === 'ENOENT') return null
+      throw err
+    })
+    if (!st) {
+      settingsCache = null
+      return normalizeSettings({})
+    }
+    if (cacheMatches(st, settingsCache)) {
+      return {
+        ...settingsCache.normalized,
+        acceptedLanguages: [...settingsCache.normalized.acceptedLanguages],
+        versionOptions: [...settingsCache.normalized.versionOptions],
+      }
+    }
+    const normalized = normalizeSettings(await loadSettingsFile())
+    const stAfter = await fsp.stat(SETTINGS_FILE, { bigint: true }).catch(() => null)
+    if (stAfter) {
+      settingsCache = {
+        mtimeNs: stAfter.mtimeNs,
+        size: stAfter.size,
+        ino: stAfter.ino,
+        normalized,
+      }
+    }
+    return {
+      ...normalized,
+      acceptedLanguages: [...normalized.acceptedLanguages],
+      versionOptions: [...normalized.versionOptions],
+    }
   } catch (err) {
     console.error('settings.json read failed:', err.message)
     return normalizeSettings({})
@@ -230,6 +275,10 @@ export function writeSettings(patch) {
     const tmpFile = `${SETTINGS_FILE}.tmp`
     await fsp.writeFile(tmpFile, JSON.stringify(next, null, 2), { mode: 0o600 })
     await fsp.rename(tmpFile, SETTINGS_FILE)
+    const st = await fsp.stat(SETTINGS_FILE, { bigint: true }).catch(() => null)
+    settingsCache = st
+      ? { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, normalized: next }
+      : null
     return next
   })
 }

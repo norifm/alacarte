@@ -29,17 +29,36 @@ export function isValidUsername(name) {
   return typeof name === 'string' && USERNAME_PATTERN.test(name)
 }
 
+let authCache = null // { mtimeNs, size, ino, data }
+
 async function readFileSafe() {
   try {
+    const st = await fsp.stat(AUTH_FILE, { bigint: true })
+    if (
+      authCache &&
+      st.mtimeNs === authCache.mtimeNs &&
+      st.size === authCache.size &&
+      st.ino === authCache.ino
+    ) {
+      return { ...authCache.data }
+    }
     const raw = await fsp.readFile(AUTH_FILE, 'utf8')
     const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return null
+    if (!parsed || typeof parsed !== 'object') {
+      authCache = null
+      return null
+    }
     if (!Number.isInteger(parsed.sv) || parsed.sv < 1) {
       parsed.sv = 1
     }
-    return parsed
+    authCache = { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, data: parsed }
+    return { ...parsed }
   } catch (err) {
-    if (err.code === 'ENOENT') return null
+    if (err.code === 'ENOENT') {
+      authCache = null
+      return null
+    }
+    authCache = null
     throwStorageFailure(err)
   }
 }
@@ -49,7 +68,12 @@ async function writeFileAtomic(payload) {
   try {
     await fsp.writeFile(tmp, JSON.stringify(payload, null, 2), { mode: 0o600 })
     await fsp.rename(tmp, AUTH_FILE)
+    const st = await fsp.stat(AUTH_FILE, { bigint: true }).catch(() => null)
+    authCache = st
+      ? { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, data: { ...payload } }
+      : null
   } catch (err) {
+    authCache = null
     throwStorageFailure(err)
   }
 }
@@ -291,6 +315,7 @@ export async function bumpSessionVersion() {
 }
 
 export async function clearPassword() {
+  authCache = null
   try {
     await fsp.unlink(AUTH_FILE)
   } catch (err) {

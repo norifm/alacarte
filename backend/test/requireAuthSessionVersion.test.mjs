@@ -49,13 +49,12 @@ test.after(() => new Promise((resolve) => server.close(resolve)))
 const ping = (token) =>
   fetch(`${base}/api/ping`, { headers: { cookie: `${SESSION_COOKIE_NAME}=${token}` } }).then((r) => r.status)
 
-test('the session version is read from disk once, not on every request', async () => {
+test('auth.json is cached across requests instead of being re-read on every call', async () => {
   const token = issueToken({ user: 'owner', sv: 1 })
   assert.equal(await ping(token), 200)
   authReads = 0
   for (let i = 0; i < 10; i++) assert.equal(await ping(token), 200)
-  // isPasswordSet still reads auth.json once per request
-  assert.equal(authReads, 10)
+  assert.equal(authReads, 0)
 })
 
 test('revoked sessions are still rejected and new ones accepted', async () => {

@@ -25,6 +25,7 @@ import { ensureConfigDir } from './lib/settingsStore.mjs'
 import { loadSecretsAtBoot } from './lib/secretKey.mjs'
 import { originGuard } from './lib/originGuard.mjs'
 import { errorHandler } from './lib/errorHandler.mjs'
+import { compressionMiddleware } from './lib/compression.mjs'
 import { integrationRouter } from './routes/integration.mjs'
 import { isPasswordSet } from './lib/authStore.mjs'
 import { generateSetupToken } from './lib/setupToken.mjs'
@@ -96,6 +97,7 @@ app.use('/api/library/upgrades', express.json({ limit: '2mb' }))
 app.use('/api/download/bulk', express.json({ limit: '2mb' }))
 app.use(express.json({ limit: '64kb' }))
 app.use(cookieParser())
+app.use(compressionMiddleware())
 app.use(originGuard())
 
 if (isAuthDisabled()) {
@@ -155,8 +157,23 @@ startPlaylistBackfill()
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const publicDir = path.join(__dirname, 'public')
 if (fs.existsSync(publicDir)) {
-  app.use(express.static(publicDir, { index: false, maxAge: '1h' }))
+  const assetsDir = path.join(publicDir, 'assets')
+  const fontsDir = path.join(publicDir, 'fonts')
+  app.use(
+    express.static(publicDir, {
+      index: false,
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        if (filePath.startsWith(`${assetsDir}${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        } else if (filePath.startsWith(`${fontsDir}${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800')
+        }
+      },
+    }),
+  )
   app.get(/^\/(?!api\/).*/, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache')
     res.sendFile(path.join(publicDir, 'index.html'))
   })
 } else {
