@@ -56,3 +56,13 @@ test('a broken MP4Box is reported the same way by downloads and the health page'
   assert.equal(probe.ok, false)
   assert.deepEqual(await healthMp4Box(), probe)
 })
+
+test('a working MP4Box probe is cached while the binary is unchanged', async () => {
+  const counter = path.join(bin, 'runs')
+  fakeMp4Box(`echo x >> "${counter}"\necho "MP4Box - GPAC version 2.4"`)
+  assert.equal((await probeMp4Box()).ok, true)
+  assert.equal((await probeMp4Box()).ok, true)
+  assert.equal((await healthMp4Box()).ok, true)
+  const runs = fs.readFileSync(counter, 'utf8').trim().split('\n').filter(Boolean)
+  assert.equal(runs.length, 1)
+})

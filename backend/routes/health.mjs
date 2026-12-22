@@ -5,6 +5,7 @@ import path from 'node:path'
 
 import { probeMp4Box } from '../lib/amdpRunner.mjs'
 import { getBearerToken } from '../lib/appleToken.mjs'
+import { onEvent } from '../lib/eventBus.mjs'
 import {
   getWrapperEventState,
   getWrapperPorts,
@@ -23,6 +24,15 @@ const WRAPPER_PORTS = {
 }
 const MUSIC_PATH = process.env.AMDL_MUSIC_PATH || '/music'
 const RECOVERED_SHOW_MS = 2 * 60_000
+const ARTIST_DIRS_CACHE_TTL_MS = 60_000
+const ARTIST_DIRS_CONCURRENCY = 32
+
+let artistDirsCache = null // { musicPath, mtimeNs, at, value }
+let inFlightHealth = null
+
+onEvent((ev) => {
+  if (ev?.type === 'library.changed') artistDirsCache = null
+})
 
 function humanize(probe, supervisor) {
   if (probe.ok) return probe
@@ -41,13 +51,15 @@ function humanize(probe, supervisor) {
   return probe
 }
 
-healthRouter.get('/', async (_req, res) => {
-  const [decrypt, m3u8, account, mp4box, supervisor] = await Promise.all([
+async function buildHealthReport() {
+  const [decrypt, m3u8, account, mp4box, supervisor, musicWritable, artistDirs] = await Promise.all([
     probeTcp(WRAPPER_HOST, WRAPPER_PORTS.decrypt),
     probeTcp(WRAPPER_HOST, WRAPPER_PORTS.m3u8),
     probeTcp(WRAPPER_HOST, WRAPPER_PORTS.account),
     probeMp4Box(),
     getSupervisorHealth(),
+    checkWritable(MUSIC_PATH),
+    checkArtistDirsWritable(MUSIC_PATH),
   ])
   let tokenOk = false
   let tokenError = null
@@ -57,8 +69,6 @@ healthRouter.get('/', async (_req, res) => {
   } catch (err) {
     tokenError = err.message
   }
-  const musicWritable = await checkWritable(MUSIC_PATH)
-  const artistDirs = await checkArtistDirsWritable(MUSIC_PATH)
   const musicOk = musicWritable.ok && artistDirs.count === 0
   let musicError = musicWritable.ok ? null : musicWritable.error
   if (musicWritable.ok && artistDirs.count > 0) {
@@ -73,7 +83,7 @@ healthRouter.get('/', async (_req, res) => {
     !stallActive &&
     events.stallEndedAt &&
     Date.now() - events.stallEndedAt < RECOVERED_SHOW_MS
-  res.json({
+  return {
     ok: wrapperUp && tokenOk && musicOk && mp4box.ok,
     wrapper: {
       host: WRAPPER_HOST,
@@ -104,7 +114,16 @@ healthRouter.get('/', async (_req, res) => {
       error: musicError,
       unwritableArtistDirs: artistDirs.count,
     },
-  })
+  }
+}
+
+healthRouter.get('/', async (_req, res) => {
+  if (!inFlightHealth) {
+    inFlightHealth = buildHealthReport().finally(() => {
+      inFlightHealth = null
+    })
+  }
+  res.json(await inFlightHealth)
 })
 
 // First-level artist folders must be writable too: the root can pass the
@@ -112,17 +131,38 @@ healthRouter.get('/', async (_req, res) => {
 // download into them fail with EACCES at finalize time.
 async function checkArtistDirsWritable(musicPath) {
   try {
-    const entries = await fsp.readdir(musicPath, { withFileTypes: true })
-    const unwritable = []
-    for (const e of entries) {
-      if (!e.isDirectory() || e.name.startsWith('.')) continue
-      try {
-        await fsp.access(path.join(musicPath, e.name), fs.constants.W_OK)
-      } catch {
-        unwritable.push(e.name)
-      }
+    const rootStat = await fsp.stat(musicPath, { bigint: true })
+    const now = Date.now()
+    if (
+      artistDirsCache &&
+      artistDirsCache.musicPath === musicPath &&
+      artistDirsCache.mtimeNs === rootStat.mtimeNs &&
+      now - artistDirsCache.at < ARTIST_DIRS_CACHE_TTL_MS
+    ) {
+      return artistDirsCache.value
     }
-    return { count: unwritable.length, examples: unwritable.slice(0, 5) }
+    const entries = (await fsp.readdir(musicPath, { withFileTypes: true })).filter(
+      (e) => e.isDirectory() && !e.name.startsWith('.'),
+    )
+    const unwritable = []
+    let next = 0
+    await Promise.all(
+      Array.from({ length: Math.min(ARTIST_DIRS_CONCURRENCY, entries.length) }, async () => {
+        while (true) {
+          const idx = next++
+          if (idx >= entries.length) return
+          const name = entries[idx].name
+          try {
+            await fsp.access(path.join(musicPath, name), fs.constants.W_OK)
+          } catch {
+            unwritable.push(name)
+          }
+        }
+      }),
+    )
+    const value = { count: unwritable.length, examples: unwritable.slice(0, 5) }
+    artistDirsCache = { musicPath, mtimeNs: rootStat.mtimeNs, at: now, value }
+    return value
   } catch {
     return { count: 0, examples: [] } // unreadable root is already reported
   }

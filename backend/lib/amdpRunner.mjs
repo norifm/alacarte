@@ -176,20 +176,70 @@ export const AMDP_CONFIG_PATH = AMDP_CONFIG
 
 const execFileAsync = promisify(execFile)
 
-// amdp needs MP4Box to finalize files. Shared by the job preflight and the
-// health page so both judge it the same way.
-export async function probeMp4Box() {
-  try {
-    const { stdout, stderr } = await execFileAsync('MP4Box', ['-version'], { timeout: 2500 })
-    if (/GPAC version/i.test(`${stdout}\n${stderr}`)) return { ok: true, error: null }
-    return { ok: false, error: 'unexpected MP4Box -version output' }
-  } catch (err) {
-    if (err.code === 'ENOENT') return { ok: false, error: 'executable not found in PATH' }
-    // MP4Box -version exits non-zero on some builds while still printing it
-    if (/GPAC version/i.test(`${err.stdout || ''}\n${err.stderr || ''}`)) return { ok: true, error: null }
-    return {
-      ok: false,
-      error: `exit ${err.code ?? 'unknown'}${err.signal ? ` (${err.signal})` : ''}`,
-    }
+const MP4BOX_CACHE_TTL_MS = 10 * 60 * 1000
+let mp4BoxCache = null // { binPath, mtimeNs, size, ino, at, result }
+let mp4BoxInFlight = null
+
+async function locateMp4Box() {
+  const dirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean)
+  for (const dir of dirs) {
+    const candidate = path.join(dir, 'MP4Box')
+    try {
+      const st = await fsp.stat(candidate, { bigint: true })
+      if (!st.isFile()) continue
+      await fsp.access(candidate, 0o1) // X_OK
+      return { binPath: candidate, mtimeNs: st.mtimeNs, size: st.size, ino: st.ino }
+    } catch {}
   }
+  return null
+}
+
+// amdp needs MP4Box to finalize files. Shared by the job preflight and the
+// health page so both judge it the same way. Positive probes are cached
+// against the executable's stat metadata so health polls do not spawn a
+// subprocess every 15 seconds while binary replacements are seen at once.
+export async function probeMp4Box() {
+  const located = await locateMp4Box()
+  if (
+    located &&
+    mp4BoxCache &&
+    mp4BoxCache.result.ok &&
+    mp4BoxCache.binPath === located.binPath &&
+    mp4BoxCache.mtimeNs === located.mtimeNs &&
+    mp4BoxCache.size === located.size &&
+    mp4BoxCache.ino === located.ino &&
+    Date.now() - mp4BoxCache.at < MP4BOX_CACHE_TTL_MS
+  ) {
+    return mp4BoxCache.result
+  }
+  if (mp4BoxInFlight) return mp4BoxInFlight
+  const run = (async () => {
+    let result
+    try {
+      const { stdout, stderr } = await execFileAsync('MP4Box', ['-version'], { timeout: 2500 })
+      if (/GPAC version/i.test(`${stdout}\n${stderr}`)) result = { ok: true, error: null }
+      else result = { ok: false, error: 'unexpected MP4Box -version output' }
+    } catch (err) {
+      if (err.code === 'ENOENT') result = { ok: false, error: 'executable not found in PATH' }
+      // MP4Box -version exits non-zero on some builds while still printing it
+      else if (/GPAC version/i.test(`${err.stdout || ''}\n${err.stderr || ''}`)) {
+        result = { ok: true, error: null }
+      } else {
+        result = {
+          ok: false,
+          error: `exit ${err.code ?? 'unknown'}${err.signal ? ` (${err.signal})` : ''}`,
+        }
+      }
+    }
+    if (result.ok && located) {
+      mp4BoxCache = { ...located, at: Date.now(), result }
+    } else {
+      mp4BoxCache = null
+    }
+    return result
+  })().finally(() => {
+    if (mp4BoxInFlight === run) mp4BoxInFlight = null
+  })
+  mp4BoxInFlight = run
+  return run
 }
