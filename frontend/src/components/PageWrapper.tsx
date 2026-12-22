@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { cx } from '../lib/cx'
 
 type Props = {
@@ -6,17 +5,7 @@ type Props = {
   className?: string
 }
 
-// A page change cross-fades; nothing slides.
+// Pages mount immediately without waiting on an exit fade.
 export function PageWrapper({ children, className }: Props) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.14, ease: 'easeOut' }}
-      className={cx('w-full', className)}
-    >
-      {children}
-    </motion.div>
-  )
+  return <div className={cx('w-full', className)}>{children}</div>
 }

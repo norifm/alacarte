@@ -1,29 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
 
 import { HomePage } from './pages/Home'
-import { SearchPage } from './pages/Search'
-import { LibraryPage } from './pages/Library'
-import { AlbumPage } from './pages/Album'
-import { ArtistPage } from './pages/Artist'
-import { PlaylistPage } from './pages/Playlist'
-import { CuratorPage, LabelPage } from './pages/Browse'
-import { StatusPage } from './pages/Status'
-import { SettingsPage } from './pages/Settings'
-import { FollowingPage } from './pages/Following'
-import { ImportsPage } from './pages/Imports'
-import { CloudLibraryPage } from './pages/CloudLibrary'
 import { BackButton, TopBar } from './components/TopBar'
 import { PageWrapper } from './components/PageWrapper'
 import { AuthScreen } from './components/AuthScreen'
 import { useHealth } from './hooks/useHealth'
 import { useAppSettings } from './hooks/useAppSettings'
+import { LibraryPresenceProvider } from './hooks/useLibraryPresence'
+import { QueueProvider } from './hooks/useQueue'
 import { applyUiLanguage } from './i18n'
 import { setLook } from './lib/seasons'
 import { Dots } from './components/Dots'
 import { api, type AuthState, setUnauthorizedHandler } from './api/client'
+
+const SearchPage = lazy(() => import('./pages/Search').then((m) => ({ default: m.SearchPage })))
+const LibraryPage = lazy(() => import('./pages/Library').then((m) => ({ default: m.LibraryPage })))
+const AlbumPage = lazy(() => import('./pages/Album').then((m) => ({ default: m.AlbumPage })))
+const ArtistPage = lazy(() => import('./pages/Artist').then((m) => ({ default: m.ArtistPage })))
+const PlaylistPage = lazy(() => import('./pages/Playlist').then((m) => ({ default: m.PlaylistPage })))
+const CuratorPage = lazy(() => import('./pages/Browse').then((m) => ({ default: m.CuratorPage })))
+const LabelPage = lazy(() => import('./pages/Browse').then((m) => ({ default: m.LabelPage })))
+const StatusPage = lazy(() => import('./pages/Status').then((m) => ({ default: m.StatusPage })))
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
+const FollowingPage = lazy(() => import('./pages/Following').then((m) => ({ default: m.FollowingPage })))
+const ImportsPage = lazy(() => import('./pages/Imports').then((m) => ({ default: m.ImportsPage })))
+const CloudLibraryPage = lazy(() => import('./pages/CloudLibrary').then((m) => ({ default: m.CloudLibraryPage })))
 
 type AuthLimits = {
   minPasswordLength: number
@@ -130,8 +134,20 @@ export default function App() {
     )
   }
 
-  return <AuthedApp />
+  return (
+    <LibraryPresenceProvider>
+      <QueueProvider>
+        <AuthedApp />
+      </QueueProvider>
+    </LibraryPresenceProvider>
+  )
 }
+
+const routeFallback = (
+  <div className="flex justify-center py-16">
+    <Dots />
+  </div>
+)
 
 function AuthedApp() {
   const { health, loading } = useHealth()
@@ -179,8 +195,8 @@ function AuthedApp() {
       <main ref={mainRef} id="main" className="fixed inset-0 isolate overflow-y-auto overscroll-contain">
         <div className="mx-auto w-full max-w-[calc(var(--column)+2*var(--gutter))] px-[var(--gutter)] pt-[var(--top-h)] pb-[calc(140px+env(safe-area-inset-bottom))] md:pb-12">
           {detail && <BackButton mobile />}
-          <AnimatePresence mode="wait">
-            <Routes location={location} key={location.pathname}>
+          <Suspense fallback={routeFallback}>
+            <Routes location={location}>
               <Route path="/" element={<PageWrapper><HomePage /></PageWrapper>} />
               <Route path="/search" element={<PageWrapper><SearchPage /></PageWrapper>} />
               <Route path="/library" element={<PageWrapper><LibraryPage /></PageWrapper>} />
@@ -196,7 +212,7 @@ function AuthedApp() {
               <Route path="/status" element={<PageWrapper><StatusPage /></PageWrapper>} />
               <Route path="/settings" element={<PageWrapper><SettingsPage /></PageWrapper>} />
             </Routes>
-          </AnimatePresence>
+          </Suspense>
         </div>
       </main>
     </>
@@ -205,4 +221,3 @@ function AuthedApp() {
 
 /** Pages reached from another one, which offer a way back; the sections in the chrome do not. */
 const DETAIL = /^\/(album|artist|playlist|curator|label)\//
-
