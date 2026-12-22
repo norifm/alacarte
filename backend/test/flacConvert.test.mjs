@@ -76,3 +76,24 @@ test('a killed conversion leaves no partial flac behind', async () => {
   })
   assert.deepEqual(await fsp.readdir(dir), ['01. A.m4a'])
 })
+
+test('convertDirToFlac runs tracks in parallel and reports monotonic progress', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'alacarte-convert-par-'))
+  for (let i = 1; i <= 4; i++) {
+    await fsp.writeFile(path.join(dir, `0${i}. Track.m4a`), 'x')
+  }
+  const body = 'sleep 0.15\nfor last; do :; done\nprintf ok > "$last"'
+  const seen = []
+  await withFakeFfmpeg(body, async () => {
+    const started = Date.now()
+    const r = await convertDirToFlac(dir, {
+      concurrency: 4,
+      onProgress: ({ index, total }) => seen.push([index, total]),
+    })
+    const elapsed = Date.now() - started
+    assert.deepEqual(r, { converted: 4, failed: 0, total: 4 })
+    assert.deepEqual(seen, [[1, 4], [2, 4], [3, 4], [4, 4]])
+    // 4 x 150ms serially would take >= 600ms; in parallel it finishes well under 450ms.
+    assert.ok(elapsed < 450, `expected parallel conversion < 450ms, got ${elapsed}ms`)
+  })
+})

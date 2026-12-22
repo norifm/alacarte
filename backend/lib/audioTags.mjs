@@ -455,25 +455,13 @@ async function stampIdentityTags(filePath, { isrc, upc, extra } = {}) {
       ? Object.entries(extra).filter(([, v]) => v != null && String(v).trim())
       : []
   if (!isrcNorm && !upcNorm && extraEntries.length === 0) return false
-  const tmp = path.join(
-    path.dirname(filePath),
-    `.${path.basename(filePath)}.stamp-tmp.flac`,
-  )
-  const args = ['-y', '-nostdin', '-v', 'error', '-i', filePath, '-map_metadata', '0', '-c', 'copy']
-  if (isrcNorm) args.push('-metadata', `ISRC=${isrcNorm}`)
-  if (upcNorm) args.push('-metadata', `BARCODE=${upcNorm}`)
+  const fields = {}
+  if (isrcNorm) fields.ISRC = [isrcNorm]
+  if (upcNorm) fields.BARCODE = [upcNorm]
   for (const [key, value] of extraEntries) {
-    args.push('-metadata', `${key}=${String(value).trim()}`)
+    fields[key] = [String(value).trim()]
   }
-  args.push(tmp)
-  try {
-    await execFileAsync('ffmpeg', args, { timeout: 60_000 })
-    await fsp.rename(tmp, filePath)
-    return true
-  } catch {
-    await fsp.rm(tmp, { force: true }).catch(() => {})
-    return false
-  }
+  return rewriteFlacComments(filePath, fields)
 }
 
 /**
@@ -632,6 +620,20 @@ export function writeFlacComments(filePath, fields) {
   return run
 }
 
+const FLAC_REWRITE_PADDING_BYTES = 4096
+const MAX_FLAC_BLOCK_LEN = 0xffffff
+
+function serializeFlacHeader(blocks) {
+  const parts = [Buffer.from('fLaC', 'ascii')]
+  blocks.forEach((b, i) => {
+    const h = Buffer.alloc(4)
+    h[0] = (i === blocks.length - 1 ? 0x80 : 0) | b.type
+    h.writeUIntBE(b.data.length, 1, 3)
+    parts.push(h, b.data)
+  })
+  return Buffer.concat(parts)
+}
+
 async function rewriteFlacComments(filePath, fields) {
   const tmp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.tags-tmp.flac`)
   try {
@@ -644,17 +646,35 @@ async function rewriteFlacComments(filePath, fields) {
     for (const [k, values] of Object.entries(fields)) {
       for (const v of values || []) vorbis.comments.push([k.toUpperCase(), String(v)])
     }
+    const vorbisData = buildVorbisBlock(vorbis)
+    if (vorbisData.length > MAX_FLAC_BLOCK_LEN) return false
+
     const blocks = meta.blocks.filter((b) => b.type !== 4 && b.type !== 1)
-    blocks.splice(1, 0, { type: 4, data: buildVorbisBlock(vorbis) })
-    const header = [Buffer.from('fLaC', 'ascii')]
-    blocks.forEach((b, i) => {
-      const h = Buffer.alloc(4)
-      h[0] = (i === blocks.length - 1 ? 0x80 : 0) | b.type
-      h.writeUIntBE(b.data.length, 1, 3)
-      header.push(h, b.data)
-    })
+    blocks.splice(1, 0, { type: 4, data: vorbisData })
+
+    // Fast path: if the updated metadata fits inside the existing metadata +
+    // padding region before audioOffset, patch the header in place without
+    // copying tens of megabytes of audio frames.
+    const neededBytes = 4 + blocks.reduce((sum, b) => sum + 4 + b.data.length, 0)
+    const slack = meta.audioOffset - neededBytes
+    if (slack === 0 || (slack >= 4 && slack - 4 <= MAX_FLAC_BLOCK_LEN)) {
+      const inPlaceBlocks =
+        slack >= 4 ? [...blocks, { type: 1, data: Buffer.alloc(slack - 4) }] : blocks
+      const headerBuf = serializeFlacHeader(inPlaceBlocks)
+      const fh = await fsp.open(filePath, 'r+')
+      try {
+        await fh.write(headerBuf, 0, headerBuf.length, 0)
+      } finally {
+        await fh.close()
+      }
+      return true
+    }
+
+    // Slow path: metadata grew past existing padding; rewrite once with a
+    // fresh 4 KB padding block so subsequent tag updates patch in place.
+    const rewriteBlocks = [...blocks, { type: 1, data: Buffer.alloc(FLAC_REWRITE_PADDING_BYTES) }]
     const out = fs.createWriteStream(tmp)
-    out.write(Buffer.concat(header))
+    out.write(serializeFlacHeader(rewriteBlocks))
     await pipeline(fs.createReadStream(filePath, { start: meta.audioOffset }), out)
     await fsp.rename(tmp, filePath)
     return true

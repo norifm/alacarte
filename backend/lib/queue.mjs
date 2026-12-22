@@ -1579,27 +1579,34 @@ async function stampPrimaryAlbumArtistInDir(dir, opts) {
 
 async function stampAlbumIdentityTags(dir, upc, tracks, { originalAlbum, originalArtist } = {}) {
   try {
-    const entries = await fsp.readdir(dir)
-    for (const name of entries) {
-      if (!/\.flac$/i.test(name)) continue
-      const track = matchTrackForFile(name, tracks)
-      const isrc = track?.isrc || null
-      const extra = {}
-      // track.originalName is only present when tracks === job.trackNameOverrides
-      // (naming mode 'original-if-accepted'/'dual'); plain job.trackIsrcs
-      // entries don't carry it, so this is a no-op in 'display' mode.
-      if (track?.originalName && track.originalName !== track.name) {
-        extra.ORIGINAL_TITLE = track.originalName
-      }
-      if (originalAlbum) extra.ORIGINAL_ALBUM = originalAlbum
-      if (originalArtist) extra.ORIGINAL_ARTIST = originalArtist
-      if (!isrc && !upc && Object.keys(extra).length === 0) continue
-      await writeAudioIdentityTags(path.join(dir, name), {
-        isrc,
-        upc,
-        extra: Object.keys(extra).length ? extra : undefined,
-      })
-    }
+    const flacs = (await fsp.readdir(dir)).filter((name) => /\.flac$/i.test(name))
+    let next = 0
+    await Promise.all(
+      Array.from({ length: Math.min(8, flacs.length) }, async () => {
+        while (true) {
+          const idx = next++
+          if (idx >= flacs.length) return
+          const name = flacs[idx]
+          const track = matchTrackForFile(name, tracks)
+          const isrc = track?.isrc || null
+          const extra = {}
+          // track.originalName is only present when tracks === job.trackNameOverrides
+          // (naming mode 'original-if-accepted'/'dual'); plain job.trackIsrcs
+          // entries don't carry it, so this is a no-op in 'display' mode.
+          if (track?.originalName && track.originalName !== track.name) {
+            extra.ORIGINAL_TITLE = track.originalName
+          }
+          if (originalAlbum) extra.ORIGINAL_ALBUM = originalAlbum
+          if (originalArtist) extra.ORIGINAL_ARTIST = originalArtist
+          if (!isrc && !upc && Object.keys(extra).length === 0) continue
+          await writeAudioIdentityTags(path.join(dir, name), {
+            isrc,
+            upc,
+            extra: Object.keys(extra).length ? extra : undefined,
+          })
+        }
+      }),
+    )
   } catch (err) {
     console.error('identity tag stamping failed:', err.message)
   }

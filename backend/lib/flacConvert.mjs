@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 
 // A single track converts in seconds; a hung ffmpeg would otherwise hold
@@ -9,6 +10,17 @@ const FFMPEG_TIMEOUT_MS = Math.max(
   10_000,
   Number(process.env.AMDL_FFMPEG_TIMEOUT_MS) || 15 * 60_000,
 )
+// Standard FLAC level 5 is ~3-4x faster than level 8 with <0.5% size difference.
+const FLAC_COMPRESSION_LEVEL = (() => {
+  const n = Number(process.env.AMDL_FLAC_COMPRESSION_LEVEL)
+  return Number.isInteger(n) && n >= 0 && n <= 8 ? String(n) : '5'
+})()
+const DEFAULT_FLAC_CONCURRENCY = (() => {
+  const env = Number(process.env.AMDL_FLAC_CONCURRENCY)
+  if (Number.isInteger(env) && env >= 1) return Math.min(8, env)
+  const cores = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length
+  return Math.max(1, Math.min(4, Math.floor((cores || 2) / 2) || 2))
+})()
 
 function runFfmpeg(args, { signal, timeoutMs = FFMPEG_TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
@@ -55,7 +67,7 @@ export async function convertToFlac(inputPath, { deleteOriginal = true, signal, 
       '-c:a',
       'flac',
       '-compression_level',
-      '8',
+      FLAC_COMPRESSION_LEVEL,
       '-c:v',
       'copy',
       '-disposition:v:0',
@@ -93,29 +105,48 @@ async function collectInputFiles(dir) {
 }
 
 export async function convertDirToFlac(dir, opts = {}) {
-  const { onProgress, ...convertOpts } = opts
+  const { onProgress, concurrency = DEFAULT_FLAC_CONCURRENCY, ...convertOpts } = opts
   const files = await collectInputFiles(dir)
   const total = files.length
   let converted = 0
   let failed = 0
-  for (let i = 0; i < files.length; i++) {
-    const p = files[i]
-    // A cancelled job stops converting instead of counting the rest as failed.
-    convertOpts.signal?.throwIfAborted()
-    try {
-      await convertToFlac(p, convertOpts)
-      converted++
-    } catch (err) {
-      convertOpts.signal?.throwIfAborted()
-      console.error(`FLAC convert failed for ${p}: ${err.message}`)
-      failed++
-    }
-    if (typeof onProgress === 'function') {
-      try {
-        onProgress({ file: p, index: i + 1, total })
-      } catch {}
-    }
-  }
+  let completed = 0
+  let nextIndex = 0
+  let abortErr = null
+
+  const workerCount = Math.max(1, Math.min(Number(concurrency) || 1, total))
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (!abortErr) {
+        if (convertOpts.signal?.aborted) {
+          abortErr = convertOpts.signal.reason || Object.assign(new Error('Aborted'), { name: 'AbortError' })
+          return
+        }
+        const i = nextIndex++
+        if (i >= total) return
+        const p = files[i]
+        try {
+          await convertToFlac(p, convertOpts)
+          converted++
+        } catch (err) {
+          if (convertOpts.signal?.aborted || err?.name === 'AbortError') {
+            abortErr = convertOpts.signal?.reason || err
+            return
+          }
+          console.error(`FLAC convert failed for ${p}: ${err.message}`)
+          failed++
+        }
+        completed++
+        if (typeof onProgress === 'function') {
+          try {
+            onProgress({ file: p, index: completed, total })
+          } catch {}
+        }
+      }
+    }),
+  )
+  if (abortErr) throw abortErr
+  convertOpts.signal?.throwIfAborted()
   return { converted, failed, total }
 }
 

@@ -112,3 +112,50 @@ test('matchTrackForFile matches by track number then title', () => {
     assert.equal(matchTrackForFile('99. Unknown.flac', tracks), null)
     assert.equal(matchTrackForFile('anything.flac', null), null)
 })
+
+test('writeAudioIdentityTags patches FLAC padding in place without rewriting inode or audio', async (t) => {
+    if (!hasFfmpeg) {
+        t.skip('ffmpeg not available on this host')
+        return
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alacarte-inplace-'))
+    const file = makeRealFlac(dir, '01. InPlace.flac', { title: 'InPlace' })
+    const before = fs.statSync(file)
+
+    assert.equal(
+        await writeAudioIdentityTags(file, {
+            isrc: 'USUM72500427',
+            upc: '00888072804555',
+            extra: { ORIGINAL_TITLE: 'Original' },
+        }),
+        true,
+    )
+    const after = fs.statSync(file)
+    // ffmpeg writes an 8 KB padding block by default, so small tag writes patch
+    // in place without replacing the file or changing its size.
+    assert.equal(after.ino, before.ino)
+    assert.equal(after.size, before.size)
+
+    // Verify ffmpeg decodes the patched FLAC cleanly with zero errors.
+    const check = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-'], {
+        encoding: 'utf8',
+    })
+    assert.equal(check.status, 0, check.stderr)
+
+    // A write larger than existing padding falls back to rewrite with fresh padding,
+    // and a follow-up write patches in place again.
+    assert.equal(
+        await writeAudioIdentityTags(file, {
+            extra: { BIG_TAG: 'x'.repeat(16384) },
+        }),
+        true,
+    )
+    const afterGrow = fs.statSync(file)
+    assert.equal(
+        await writeAudioIdentityTags(file, { isrc: 'GBAAA2500001' }),
+        true,
+    )
+    const afterFollowUp = fs.statSync(file)
+    assert.equal(afterFollowUp.ino, afterGrow.ino)
+    assert.equal(readAudioIdentityTagsSync(file).isrc, 'GBAAA2500001')
+})
