@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import { useQueue } from '../hooks/useQueue'
 import { QueueItem } from '../components/QueueItem'
+import { QueuePausedNotice } from '../components/QueuePausedNotice'
 import { PageTitle } from '../components/PageTitle'
 import { Dots } from '../components/Dots'
 import { Button } from '../components/Button'
@@ -17,7 +18,8 @@ import { Modal } from '../components/Modal'
 
 export function HomePage() {
   const { t } = useTranslation()
-  const { active, recent, loading } = useQueue()
+  const { active, recent, loading, backfill } = useQueue()
+  const pending = active.length + backfill.waiting
   const recentList = recent.slice(0, 50)
   const [confirmAbortAll, setConfirmAbortAll] = useState(false)
   const [abortingAll, setAbortingAll] = useState(false)
@@ -32,19 +34,20 @@ export function HomePage() {
         </div>
       ) : (
         <div className="flex flex-col gap-[var(--gap-section)]">
+          <QueuePausedNotice />
           <section>
             <div className="mb-[var(--gap-row)] flex min-h-11 items-center justify-between gap-3">
               <h2 className="section-title !mb-0">
                 <Loader2 /> {t('home.active')}
               </h2>
-              {active.length > 0 && (
+              {pending > 0 && (
                 <Button variant="ghost" onClick={() => setConfirmAbortAll(true)} className="!text-rose-500">
                   <XCircle />
                   {t('home.abortAll')}
                 </Button>
               )}
             </div>
-            {active.length === 0 ? (
+            {pending === 0 ? (
               <p className="px-2 py-2 text-[15px] text-quiet">
                 {t('home.noActiveDownloads')}
               </p>
@@ -53,6 +56,11 @@ export function HomePage() {
                 {active.map((j) => (
                   <QueueItem key={j.id} job={j} />
                 ))}
+                {backfill.waiting > 0 && (
+                  <p className="px-2 py-2 text-[13px] text-quiet">
+                    {t('home.backfillWaiting', { count: backfill.waiting })}
+                  </p>
+                )}
               </div>
             )}
           </section>
@@ -92,7 +100,7 @@ export function HomePage() {
             {t('home.abortDownloadsBadge')}
           </div>
           <h3 className="text-lg font-semibold leading-tight text-white">
-            {t('home.abortConfirmTitle', { count: active.length })}
+            {t('home.abortConfirmTitle', { count: pending })}
           </h3>
           <p className="text-sm text-quiet">
             {t('home.abortConfirmBody')}
@@ -111,7 +119,7 @@ export function HomePage() {
                   setAbortingAll(false)
                 }
               }}
-              disabled={abortingAll || active.length === 0}
+              disabled={abortingAll || pending === 0}
               variant="ghost" className="!text-rose-500"
             >
               {abortingAll ? t('home.aborting') : t('home.abortAll')}

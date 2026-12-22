@@ -5,13 +5,15 @@ import {
   listHistory,
   getQueueState,
   setQueuePaused,
+  retryFailedAndResume,
   reorderQueue,
 } from '../lib/queue.mjs'
+import { backfillState } from '../lib/playlistBackfill.mjs'
 
 export const queueRouter = express.Router()
 
 queueRouter.get('/', (_req, res) => {
-  res.json({ jobs: listJobs(), ...getQueueState() })
+  res.json({ jobs: listJobs(), ...getQueueState(), backfill: backfillState() })
 })
 
 queueRouter.get('/history', (req, res) => {
@@ -29,4 +31,8 @@ queueRouter.post('/pause', (_req, res) => {
 
 queueRouter.post('/resume', (_req, res) => {
   res.json(setQueuePaused(false))
+})
+
+queueRouter.post('/retry-failed', (_req, res) => {
+  res.json(retryFailedAndResume())
 })

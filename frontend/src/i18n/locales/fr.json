@@ -532,7 +532,8 @@
     "abortConfirmTitle_other": "Annuler {{count}} téléchargements actifs ?",
     "abortConfirmBody": "Cela annule tous les téléchargements en file d'attente et en cours. L'historique des téléchargements terminés est conservé.",
     "cancel": "Annuler",
-    "aborting": "Annulation…"
+    "aborting": "Annulation…",
+    "backfillWaiting": "{{count}} autres pistes de listes rejoindront la file à mesure qu'elle se vide."
   },
   "library": {
     "loadFailed": "Échec du chargement de la bibliothèque",
@@ -590,7 +591,14 @@
     "noCompletedDownloads": "Aucun téléchargement terminé pour le moment.",
     "pause": "Mettre la file en pause",
     "resume": "Reprendre la file",
-    "pausedNotice": "File en pause. Le téléchargement en cours se termine, rien de nouveau ne démarre tant que vous ne reprenez pas."
+    "pausedNotice": "File en pause. Le téléchargement en cours se termine, rien de nouveau ne démarre tant que vous ne reprenez pas.",
+    "interrupted": {
+      "wrapper": "File en pause : le service de téléchargement ne fonctionne plus",
+      "apple": "File en pause : Apple Music est injoignable"
+    },
+    "failedCount": "{{count}} en échec",
+    "waitingCount": "{{count}} en attente, dans l'ordre",
+    "retryFailed": "Réessayer les échecs et reprendre"
   },
   "cloudLibrary": {
     "albumsLower": "albums",
@@ -679,8 +687,6 @@
     "notOnAppleMusic": "{{count}} absentes d'Apple Music",
     "syncedAt": "Synchronisé {{time}}",
     "waitingFirstSync": "En attente de la première synchronisation",
-    "tracksDownloading_one": "{{count}} piste en cours de téléchargement…",
-    "tracksDownloading_other": "{{count}} pistes en cours de téléchargement…",
     "syncNow": "Synchroniser maintenant",
     "unfollow": "Se désabonner",
     "complete": "Terminé",
@@ -693,7 +699,30 @@
     "relativeSecondsAgo": "il y a {{count}} s",
     "relativeMinutesAgo": "il y a {{count}} min",
     "relativeHoursAgo": "il y a {{count}} h",
-    "relativeDaysAgo": "il y a {{count}} j"
+    "relativeDaysAgo": "il y a {{count}} j",
+    "viewCards": "Cartes",
+    "viewList": "Liste",
+    "missingOnly": "Incomplètes seulement",
+    "nothingMissing": "Il ne manque de pistes à aucune liste.",
+    "selectAll": "Tout sélectionner ({{count}})",
+    "selectedCount": "{{count}} sélectionnées",
+    "selectPlaylist": "Sélectionner {{name}}",
+    "inQueue": "{{count}} dans la file",
+    "bulkCounting": "Décompte des pistes manquantes…",
+    "bulkDownloadTitle_one": "Télécharger {{count}} piste manquante ?",
+    "bulkDownloadTitle_other": "Télécharger {{count}} pistes manquantes ?",
+    "bulkDownloadBody_one": "Depuis {{count}} liste. Les pistes ajoutées plus tard continueront de se télécharger seules.",
+    "bulkDownloadBody_other": "Depuis {{count}} listes. Une piste présente dans plusieurs listes est téléchargée une fois, et celles ajoutées plus tard continueront de se télécharger seules.",
+    "bulkAlreadyQueued_one": "{{count}} autre est déjà dans la file.",
+    "bulkAlreadyQueued_other": "{{count}} autres sont déjà dans la file.",
+    "bulkNotSynced_one": "{{count}} liste n'est pas encore entièrement synchronisée, certaines de ses pistes ne sont pas comptées.",
+    "bulkNotSynced_other": "{{count}} listes ne sont pas encore entièrement synchronisées, certaines de leurs pistes ne sont pas comptées.",
+    "futureOnly": "Ajouts futurs seulement",
+    "futureOnlyTitle_one": "Télécharger seulement les ajouts futurs de {{count}} liste ?",
+    "futureOnlyTitle_other": "Télécharger seulement les ajouts futurs de {{count}} listes ?",
+    "futureOnlyBody": "Les pistes déjà présentes sont laissées telles quelles, y compris les manquantes qui attendent encore d'entrer dans la file. Les téléchargements déjà dans la file se terminent.",
+    "futureOnlyDone_one": "{{count}} liste télécharge désormais seulement les ajouts futurs.",
+    "futureOnlyDone_other": "{{count}} listes téléchargent désormais seulement les ajouts futurs."
   },
   "search": {
     "searchFailed": "Échec de la recherche",

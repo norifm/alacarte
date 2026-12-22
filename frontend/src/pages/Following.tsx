@@ -12,6 +12,8 @@ import {
   RefreshDouble as Loader2,
   Download,
   WarningTriangle as AlertTriangle,
+  List,
+  ViewGrid,
 } from "iconoir-react";
 
 import {
@@ -25,24 +27,27 @@ import {
 } from "../api/client";
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
+import { FollowedPlaylistTable } from "../components/FollowedPlaylistTable";
 import { Card } from "../components/Card";
 import { PageTitle } from "../components/PageTitle";
 import { StaggeredItem, StaggeredList } from "../components/StaggeredList";
 import {
     useActivityFeed,
     type FollowingArtistState,
-    type PlaylistFollowingState,
 } from "../hooks/useActivityFeed";
 import { useDownloadQualityPrompt } from "../hooks/useDownloadQualityPrompt";
+import { useQueue } from "../hooks/useQueue";
 import { ReleaseScopePicker } from "../components/ReleaseScopePicker";
 import { cx } from "../lib/cx";
-import i18n from "../i18n";
+import { formatRelativeTime } from "../lib/format";
 
 type FollowTab = "artists" | "playlists";
 
 function isFollowTab(value: string | null): value is FollowTab {
     return value === "artists" || value === "playlists";
 }
+
+const VIEW_KEY = "alacarte-following-view";
 
 export function FollowingPage() {
     const { t } = useTranslation();
@@ -57,7 +62,13 @@ export function FollowingPage() {
     };
 
     const { jobs, followingState, playlistFollowingState } = useActivityFeed();
+    const { backfill } = useQueue();
     const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt();
+    const [listView, setListView] = useState(
+        () => localStorage.getItem(VIEW_KEY) === "list",
+    );
+    const [missingOnly, setMissingOnly] = useState(false);
+    const [futureOnlyCount, setFutureOnlyCount] = useState(0);
     const [artists, setArtists] = useState<FollowedArtist[]>([]);
     const [playlists, setPlaylists] = useState<FollowedPlaylist[]>([]);
     const [loading, setLoading] = useState(true);
@@ -71,8 +82,9 @@ export function FollowingPage() {
     const activeJobsTotal = jobs.filter(
         (j) => j.status === "queued" || j.status === "running",
     ).length;
-    const activePlaylistJobCounts = useMemo(() => {
-        const counts: Record<string, number> = {};
+    // Tracks per playlist that are queued, downloading or waiting for the queue.
+    const inQueue = useMemo(() => {
+        const counts: Record<string, number> = { ...backfill.playlists };
         for (const j of jobs) {
             if (
                 j.followedPlaylistId &&
@@ -83,7 +95,31 @@ export function FollowingPage() {
             }
         }
         return counts;
-    }, [jobs]);
+    }, [jobs, backfill]);
+    const livePlaylists = useMemo(
+        () =>
+            playlists.map((playlist) => {
+                const live = playlistFollowingState[playlist.id];
+                if (!live) return playlist;
+                const missingTrackCount =
+                    live.missingTrackCount ?? playlist.missingTrackCount;
+                return {
+                    ...playlist,
+                    missingTrackCount,
+                    totalTrackCount:
+                        live.totalTrackCount ?? playlist.totalTrackCount,
+                    undownloadableTrackCount:
+                        live.undownloadableTrackCount ??
+                        playlist.undownloadableTrackCount,
+                    fullyDownloaded:
+                        missingTrackCount === 0 &&
+                        playlist.downloadableTrackCount > 0,
+                };
+            }),
+        [playlists, playlistFollowingState],
+    );
+    const missingPlaylists = livePlaylists.filter((p) => p.missingTrackCount > 0);
+    const shownPlaylists = missingOnly ? missingPlaylists : livePlaylists;
     const anyArtistMissing = artists.some((a) => {
         const live = followingState[a.id];
         const missing =
@@ -193,6 +229,11 @@ export function FollowingPage() {
         }
     };
 
+    const showListView = (list: boolean) => {
+        setListView(list);
+        localStorage.setItem(VIEW_KEY, list ? "list" : "cards");
+    };
+
     const updateScope = async (id: string, releaseScope: ReleaseScope) => {
         const previous = artists;
         setUpdatingScopeId(id);
@@ -262,6 +303,26 @@ export function FollowingPage() {
                         <button
                             type="button"
                             onClick={() => setQueuedCount(0)}
+                            aria-label={t("following.dismiss")}
+                            className="glyph h-9 w-9"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    </motion.div>
+                )}
+                {futureOnlyCount > 0 && (
+                    <motion.div
+                        key="future-only-banner"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 8 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="message"
+                    >
+                        {t("following.futureOnlyDone", { count: futureOnlyCount })}
+                        <button
+                            type="button"
+                            onClick={() => setFutureOnlyCount(0)}
                             aria-label={t("following.dismiss")}
                             className="glyph h-9 w-9"
                         >
@@ -355,6 +416,32 @@ export function FollowingPage() {
 
             {error && <Badge variant="bad">{error}</Badge>}
 
+            {activeTab === "playlists" && playlists.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <FollowTabPill
+                        label={t("following.missingOnly")}
+                        icon={Download}
+                        active={missingOnly}
+                        onClick={() => setMissingOnly(!missingOnly)}
+                        count={missingPlaylists.length}
+                    />
+                    <div className="flex gap-1">
+                        <FollowTabPill
+                            label={t("following.viewCards")}
+                            icon={ViewGrid}
+                            active={!listView}
+                            onClick={() => showListView(false)}
+                        />
+                        <FollowTabPill
+                            label={t("following.viewList")}
+                            icon={List}
+                            active={listView}
+                            onClick={() => showListView(true)}
+                        />
+                    </div>
+                </div>
+            )}
+
             {loading ? (
                 <p className="px-2 py-2 text-[15px] text-quiet">
                     {activeTab === "artists"
@@ -399,17 +486,25 @@ export function FollowingPage() {
                     linkLabel={t("following.emptyPlaylistsLink")}
                     linkHref="/cloud-library?tab=playlists"
                 />
+            ) : shownPlaylists.length === 0 ? (
+                <p className="px-2 py-2 text-[15px] text-quiet">
+                    {t("following.nothingMissing")}
+                </p>
+            ) : listView ? (
+                <FollowedPlaylistTable
+                    playlists={shownPlaylists}
+                    inQueue={inQueue}
+                    onQueued={setQueuedCount}
+                    onFutureOnly={setFutureOnlyCount}
+                />
             ) : (
                 <StaggeredList className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     <AnimatePresence initial={false}>
-                        {playlists.map((playlist) => (
+                        {shownPlaylists.map((playlist) => (
                             <StaggeredItem key={playlist.id}>
                                 <PlaylistFollowCard
                                     playlist={playlist}
-                                    liveState={playlistFollowingState[playlist.id]}
-                                    activeJobCount={
-                                        activePlaylistJobCounts[playlist.id] || 0
-                                    }
+                                    activeJobCount={inQueue[playlist.id] || 0}
                                     syncing={syncingPlaylistId === playlist.id}
                                     onSync={() => syncPlaylist(playlist.id)}
                                     onDownloadMissing={(quality) =>
@@ -437,13 +532,13 @@ function FollowTabPill({
     icon: Icon,
     active,
     onClick,
-    count,
+    count = 0,
 }: {
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     active: boolean;
     onClick: () => void;
-    count: number;
+    count?: number;
 }) {
     return (
         <button
@@ -500,7 +595,6 @@ function EmptyState({
 
 function PlaylistFollowCard({
     playlist,
-    liveState,
     activeJobCount,
     syncing,
     onSync,
@@ -508,7 +602,6 @@ function PlaylistFollowCard({
     onUnfollow,
 }: {
     playlist: FollowedPlaylist;
-    liveState?: PlaylistFollowingState;
     activeJobCount: number;
     syncing: boolean;
     onSync: () => void;
@@ -520,18 +613,9 @@ function PlaylistFollowCard({
     const href = playlist.libraryId
         ? `/playlist/library/${playlist.libraryId}`
         : `/playlist/${playlist.catalogId}`;
-    const total =
-        typeof liveState?.totalTrackCount === "number"
-            ? liveState.totalTrackCount
-            : playlist.totalTrackCount;
-    const missing =
-        typeof liveState?.missingTrackCount === "number"
-            ? liveState.missingTrackCount
-            : playlist.missingTrackCount;
-    const undownloadable =
-        typeof liveState?.undownloadableTrackCount === "number"
-            ? liveState.undownloadableTrackCount
-            : playlist.undownloadableTrackCount;
+    const total = playlist.totalTrackCount;
+    const missing = playlist.missingTrackCount;
+    const undownloadable = playlist.undownloadableTrackCount;
     const lastError = playlist.lastError;
     const complete = missing === 0 && total > 0;
     const art = artworkUrl(playlist.artworkTemplate, 300);
@@ -617,7 +701,7 @@ function PlaylistFollowCard({
                             </div>
                             {activeJobCount > 0 && (
                                 <div className="mt-1 text-white">
-                                    {t("following.tracksDownloading", { count: activeJobCount })}
+                                    {t("following.inQueue", { count: activeJobCount })}
                                 </div>
                             )}
                         </div>
@@ -856,13 +940,4 @@ function ArtistFollowCard({
             </Card>
         </motion.div>
     );
-}
-
-function formatRelativeTime(ts: number) {
-    const diff = Date.now() - ts;
-    if (diff < 10_000) return i18n.t("following.relativeJustNow");
-    if (diff < 60_000) return i18n.t("following.relativeSecondsAgo", { count: Math.round(diff / 1000) });
-    if (diff < 3_600_000) return i18n.t("following.relativeMinutesAgo", { count: Math.round(diff / 60_000) });
-    if (diff < 86_400_000) return i18n.t("following.relativeHoursAgo", { count: Math.round(diff / 3_600_000) });
-    return i18n.t("following.relativeDaysAgo", { count: Math.round(diff / 86_400_000) });
 }

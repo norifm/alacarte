@@ -10,6 +10,7 @@ import {
     syncFollowedPlaylist,
     runPlaylistSyncCheck,
 } from '../lib/playlistSync.mjs'
+import { keepFutureOnly, previewBackfill, startBackfill } from '../lib/playlistBackfill.mjs'
 
 export const playlistFollowingRouter = express.Router()
 
@@ -28,6 +29,25 @@ playlistFollowingRouter.post('/sync/run', async (_req, res) => {
         res.status(500).json({ error: err.message })
     }
 })
+
+// Actions on many playlists at once: { ids: [...] }.
+function bulkRoute(path, run) {
+    playlistFollowingRouter.post(path, async (req, res) => {
+        const ids = req.body?.ids
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({ error: 'ids required' })
+        }
+        try {
+            res.json(await run(ids.map(String), req.body))
+        } catch (err) {
+            res.status(500).json({ error: err.message })
+        }
+    })
+}
+
+bulkRoute('/backfill/preview', (ids) => previewBackfill(ids))
+bulkRoute('/backfill', (ids, { quality }) => startBackfill(ids, { quality }))
+bulkRoute('/future-only', (ids) => keepFutureOnly(ids))
 
 playlistFollowingRouter.post('/library/:libraryId', async (req, res) => {
     try {

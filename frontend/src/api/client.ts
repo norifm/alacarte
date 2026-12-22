@@ -302,6 +302,24 @@ export type FollowedPlaylist = {
   fullyDownloaded: boolean
 }
 
+// Missing playlist tracks waiting for room in the download queue.
+export type PlaylistBackfill = {
+  waiting: number
+  playlists: Record<string, number>
+}
+
+export type BackfillPreview = {
+  tracks: number
+  alreadyQueued: number
+  notSynced: number
+}
+
+export type QueueState = {
+  paused: boolean
+  // Set while the queue is paused because a service failed.
+  interruption: { service: 'wrapper' | 'apple'; error: string; at: number; failed: number } | null
+}
+
 export type PlaylistFollowResult = {
   playlist: FollowedPlaylist | null
   queued: number
@@ -871,6 +889,21 @@ export const api = {
       `/api/playlist-following/${encodeURIComponent(id)}/download-missing`,
       { method: 'POST', body: JSON.stringify({ quality }) },
     ),
+  previewPlaylistBackfill: (ids: string[]) =>
+    http<BackfillPreview>('/api/playlist-following/backfill/preview', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+  startPlaylistBackfill: (ids: string[], quality?: QualityPreference) =>
+    http<BackfillPreview>('/api/playlist-following/backfill', {
+      method: 'POST',
+      body: JSON.stringify({ ids, quality }),
+    }),
+  keepFutureAdditionsOnly: (ids: string[]) =>
+    http<{ playlists: number }>('/api/playlist-following/future-only', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
   importFiles: () =>
     http<{ files: ImportedFile[] }>('/api/imports'),
   importFilesAdd: (
@@ -888,11 +921,13 @@ export const api = {
     ),
   importFilesRemove: (id: string) =>
     http<{ ok: boolean }>(`/api/imports/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  queue: () => http<{ jobs: Job[]; paused: boolean }>('/api/queue'),
+  queue: () => http<QueueState & { jobs: Job[]; backfill: PlaylistBackfill }>('/api/queue'),
   reorderQueue: (ids: string[]) =>
     http<{ order: string[] }>('/api/queue/order', { method: 'PUT', body: JSON.stringify({ ids }) }),
-  pauseQueue: () => http<{ paused: boolean }>('/api/queue/pause', { method: 'POST' }),
-  resumeQueue: () => http<{ paused: boolean }>('/api/queue/resume', { method: 'POST' }),
+  pauseQueue: () => http<QueueState>('/api/queue/pause', { method: 'POST' }),
+  resumeQueue: () => http<QueueState>('/api/queue/resume', { method: 'POST' }),
+  retryFailedAndResume: () =>
+    http<QueueState & { retried: number }>('/api/queue/retry-failed', { method: 'POST' }),
   library: () =>
     http<{
       albums: LibraryAlbum[]

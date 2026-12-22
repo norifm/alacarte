@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { api, type Job } from '../api/client'
+import { api, type Job, type PlaylistBackfill, type QueueState } from '../api/client'
 import { useEventStream } from './useEventStream'
 
 type QueueContextValue = {
@@ -16,15 +16,16 @@ type QueueContextValue = {
   active: Job[]
   recent: Job[]
   loading: boolean
-  paused: boolean
-}
+  backfill: PlaylistBackfill
+} & QueueState
 
 const QueueContext = createContext<QueueContextValue | null>(null)
 
 export function QueueProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Record<string, Job>>({})
   const [loading, setLoading] = useState(true)
-  const [paused, setPaused] = useState(false)
+  const [queueState, setQueueState] = useState<QueueState>({ paused: false, interruption: null })
+  const [backfill, setBackfill] = useState<PlaylistBackfill>({ waiting: 0, playlists: {} })
   const requestIdRef = useRef(0)
   const wasOpenRef = useRef(false)
 
@@ -34,7 +35,8 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       .queue()
       .then((r) => {
         if (requestId !== requestIdRef.current) return
-        setPaused(Boolean(r.paused))
+        setQueueState({ paused: r.paused, interruption: r.interruption })
+        setBackfill(r.backfill)
         setJobs((prev) => {
           const next: Record<string, Job> = {}
           for (const j of r.jobs) next[j.id] = j
@@ -59,7 +61,9 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       if (type === 'job.created' || type === 'job.update') {
         setJobs((prev) => ({ ...prev, [data.id]: { ...prev[data.id], ...data } }))
       } else if (type === 'queue.state') {
-        setPaused(Boolean(data.paused))
+        setQueueState({ paused: data.paused, interruption: data.interruption })
+      } else if (type === 'playlist-following.backfill') {
+        setBackfill(data)
       }
     },
     {
@@ -87,9 +91,10 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       active,
       recent: list.filter((j) => j.status === 'done' || j.status === 'failed'),
       loading,
-      paused,
+      backfill,
+      ...queueState,
     }
-  }, [jobs, loading, paused])
+  }, [jobs, loading, backfill, queueState])
 
   return <QueueContext.Provider value={value}>{children}</QueueContext.Provider>
 }

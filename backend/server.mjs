@@ -34,6 +34,7 @@ import { applyAppleGatewaySettings } from './lib/appleGatewaySettings.mjs'
 import { detectAndApplyStorefront } from './lib/storefrontAuto.mjs'
 import { startAutoDownloadScheduler } from './lib/autoDownloads.mjs'
 import { startPlaylistSyncScheduler } from './lib/playlistSync.mjs'
+import { startPlaylistBackfill } from './lib/playlistBackfill.mjs'
 import { initQueue } from './lib/queue.mjs'
 import { initLibraryMove } from './lib/libraryMove.mjs'
 
@@ -145,6 +146,7 @@ applyAppleGatewaySettings({ resetPace: false }).catch(() => {})
 detectAndApplyStorefront().catch(() => {})
 startAutoDownloadScheduler()
 startPlaylistSyncScheduler()
+startPlaylistBackfill()
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const publicDir = path.join(__dirname, 'public')

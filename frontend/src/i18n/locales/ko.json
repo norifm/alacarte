@@ -531,7 +531,8 @@
     "abortConfirmTitle_other": "진행 중인 다운로드 {{count}}개를 중단할까요?",
     "abortConfirmBody": "대기 중이거나 실행 중인 모든 다운로드가 취소됩니다. 완료된 기록은 유지됩니다.",
     "cancel": "취소",
-    "aborting": "중단 중…"
+    "aborting": "중단 중…",
+    "backfillWaiting": "대기열에 자리가 나면 플레이리스트 트랙 {{count}}개가 더 추가됩니다."
   },
   "library": {
     "loadFailed": "라이브러리를 불러오지 못했습니다",
@@ -589,7 +590,14 @@
     "noCompletedDownloads": "아직 완료된 다운로드가 없습니다.",
     "pause": "대기열 일시정지",
     "resume": "대기열 재개",
-    "pausedNotice": "대기열이 일시정지되었습니다. 현재 다운로드는 끝까지 진행되고, 재개할 때까지 새 다운로드는 시작되지 않습니다."
+    "pausedNotice": "대기열이 일시정지되었습니다. 현재 다운로드는 끝까지 진행되고, 재개할 때까지 새 다운로드는 시작되지 않습니다.",
+    "interrupted": {
+      "wrapper": "대기열 일시정지: 다운로드 서비스가 작동을 멈췄습니다",
+      "apple": "대기열 일시정지: Apple Music에 연결할 수 없습니다"
+    },
+    "failedCount": "{{count}}개 실패",
+    "waitingCount": "{{count}}개가 순서대로 대기 중",
+    "retryFailed": "실패 항목 재시도 후 재개"
   },
   "cloudLibrary": {
     "albumsLower": "앨범",
@@ -678,8 +686,6 @@
     "notOnAppleMusic": "{{count}}개는 Apple Music에 없음",
     "syncedAt": "{{time}} 동기화됨",
     "waitingFirstSync": "첫 동기화 대기 중",
-    "tracksDownloading_one": "트랙 {{count}}개 다운로드 중…",
-    "tracksDownloading_other": "트랙 {{count}}개 다운로드 중…",
     "syncNow": "지금 동기화",
     "unfollow": "언팔로우",
     "complete": "완료",
@@ -692,7 +698,25 @@
     "relativeSecondsAgo": "{{count}}초 전",
     "relativeMinutesAgo": "{{count}}분 전",
     "relativeHoursAgo": "{{count}}시간 전",
-    "relativeDaysAgo": "{{count}}일 전"
+    "relativeDaysAgo": "{{count}}일 전",
+    "viewCards": "카드",
+    "viewList": "목록",
+    "missingOnly": "누락 있는 항목만",
+    "nothingMissing": "트랙이 누락된 플레이리스트가 없습니다.",
+    "selectAll": "모두 선택 ({{count}})",
+    "selectedCount": "{{count}}개 선택됨",
+    "selectPlaylist": "{{name}} 선택",
+    "inQueue": "대기열에 {{count}}개",
+    "bulkCounting": "누락된 트랙을 세는 중…",
+    "bulkDownloadTitle_one": "누락된 트랙 {{count}}개를 다운로드할까요?",
+    "bulkDownloadTitle_other": "누락된 트랙 {{count}}개를 다운로드할까요?",
+    "bulkDownloadBody": "플레이리스트 {{count}}개에서 가져옵니다. 여러 목록에 있는 트랙은 한 번만 다운로드되고, 이후 추가되는 트랙은 계속 자동으로 다운로드됩니다.",
+    "bulkAlreadyQueued": "{{count}}개는 이미 대기열에 있습니다.",
+    "bulkNotSynced": "플레이리스트 {{count}}개는 아직 완전히 동기화되지 않아 일부 트랙이 빠져 있습니다.",
+    "futureOnly": "이후 추가분만",
+    "futureOnlyTitle": "플레이리스트 {{count}}개에서 이후 추가분만 다운로드할까요?",
+    "futureOnlyBody": "지금 목록에 있는 트랙은 대기열을 기다리는 누락 트랙까지 그대로 둡니다. 이미 대기열에 있는 다운로드는 완료됩니다.",
+    "futureOnlyDone": "이제 플레이리스트 {{count}}개는 이후 추가분만 다운로드합니다."
   },
   "search": {
     "searchFailed": "검색 실패",
