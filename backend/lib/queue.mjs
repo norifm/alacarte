@@ -548,6 +548,10 @@ export function listJobs() {
   return all
 }
 
+export function listPublicJobs() {
+  return listJobs().map(jobPublic)
+}
+
 export function getJob(id) {
   return state.jobs.get(id) || null
 }

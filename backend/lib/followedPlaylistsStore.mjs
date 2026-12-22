@@ -28,11 +28,36 @@ function serialize(operation) {
     return run
 }
 
+let playlistsCache = null // { mtimeNs, size, ino, store }
+
+function clonePlaylistsStore(store) {
+    const playlists = {}
+    for (const [k, v] of Object.entries(store.playlists)) {
+        playlists[k] = {
+            ...v,
+            knownTrackIds: [...v.knownTrackIds],
+        }
+    }
+    return { ...store, playlists }
+}
+
 export async function readPlaylistsStore() {
     try {
+        const st = await fsp.stat(PLAYLISTS_FILE, { bigint: true })
+        if (
+            playlistsCache &&
+            st.mtimeNs === playlistsCache.mtimeNs &&
+            st.size === playlistsCache.size &&
+            st.ino === playlistsCache.ino
+        ) {
+            return clonePlaylistsStore(playlistsCache.store)
+        }
         const raw = await fsp.readFile(PLAYLISTS_FILE, 'utf8')
-        return normalizeStore(JSON.parse(raw))
+        const normalized = normalizeStore(JSON.parse(raw))
+        playlistsCache = { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, store: normalized }
+        return clonePlaylistsStore(normalized)
     } catch (err) {
+        playlistsCache = null
         if (err?.code !== 'ENOENT') {
             // Keep the corrupt file around for inspection instead of letting
             // the next write silently commit an empty store over it.
@@ -55,6 +80,10 @@ async function writePlaylistsStore(next) {
         mode: 0o600,
     })
     await fsp.rename(tmpFile, PLAYLISTS_FILE)
+    const st = await fsp.stat(PLAYLISTS_FILE, { bigint: true }).catch(() => null)
+    playlistsCache = st
+        ? { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, store: normalized }
+        : null
     return normalized
 }
 

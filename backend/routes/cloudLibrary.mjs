@@ -16,6 +16,16 @@ const KINDS = new Set(['albums', 'playlists', 'songs'])
 let healthCache = { value: null, expiresAt: 0 }
 const HEALTH_TTL_MS = 60_000
 
+const PAGE_CACHE_TTL_MS = 5 * 60_000
+const PAGE_CACHE_MAX = 60
+const pageCache = new Map()
+const pageInFlight = new Map()
+
+function clearCloudCaches() {
+  healthCache = { value: null, expiresAt: 0 }
+  pageCache.clear()
+}
+
 async function readCloudCreds() {
   const settings = await readSettings()
   const creds = await readAppleCreds()
@@ -73,21 +83,47 @@ async function listKind(req, res, kind) {
       return res.status(412).json({ error: 'media-user-token not configured' })
     }
     const { offset, limit } = parsePaging(req)
-    const page = await fetchLibraryPage(kind, {
+    const force = req.query?.refresh === '1' || req.query?.refresh === 'true'
+    const key = `${kind}|${settings.storefront}|${settings.language}|${offset}|${limit}`
+    const now = Date.now()
+    if (!force) {
+      const hit = pageCache.get(key)
+      if (hit && hit.expiresAt > now) {
+        return res.json(hit.payload)
+      }
+      const pending = pageInFlight.get(key)
+      if (pending) {
+        return res.json(await pending)
+      }
+    }
+    const run = fetchLibraryPage(kind, {
       mediaUserToken,
       language: settings.language,
       storefront: settings.storefront,
       offset,
       limit,
     })
-    res.json({
-      items: page.items,
-      next: page.next ? offset + page.items.length : null,
-      total: page.total,
-    })
+      .then((page) => {
+        const payload = {
+          items: page.items,
+          next: page.next ? offset + page.items.length : null,
+          total: page.total,
+        }
+        if (pageCache.has(key)) pageCache.delete(key)
+        pageCache.set(key, { expiresAt: Date.now() + PAGE_CACHE_TTL_MS, payload })
+        if (pageCache.size > PAGE_CACHE_MAX) {
+          pageCache.delete(pageCache.keys().next().value)
+        }
+        return payload
+      })
+      .finally(() => {
+        if (pageInFlight.get(key) === run) pageInFlight.delete(key)
+      })
+    pageInFlight.set(key, run)
+    res.json(await run)
   } catch (err) {
     if (err.code === 'NO_MEDIA_USER_TOKEN' || err.code === 'MEDIA_USER_TOKEN_REJECTED') {
-      healthCache = { value: null, expiresAt: 0 }
+      clearCloudCaches()
       return res.status(err.statusCode || 412).json({ error: err.message })
     }
     res.status(500).json({ error: err.message })

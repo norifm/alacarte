@@ -4,7 +4,7 @@ const MIN_BYTES = 1024
 const COMPRESSIBLE_RE =
   /^(?:text\/(?!event-stream\b)|application\/(?:json|javascript|manifest\+json|xml|x-javascript)\b|image\/svg\+xml\b|font\/(?:ttf|otf)\b|application\/(?:font-sfnt|x-font-ttf)\b)/i
 
-function pickEncoding(acceptHeader) {
+export function pickEncoding(acceptHeader) {
   const raw = String(acceptHeader || '')
   if (!raw) return null
   let brQ = 0

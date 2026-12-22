@@ -1,15 +1,19 @@
+import crypto from 'node:crypto'
 import express from 'express'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import zlib from 'node:zlib'
 
 import { getAppleCooldownMs, searchCatalog } from '../lib/appleApi.mjs'
 import { runInLane } from '../lib/appleGateway.mjs'
 import {
+  getArtistIdsVersion,
   normalizeArtistName,
   readStoredArtistIds,
   storeArtistId,
 } from '../lib/artistIdCache.mjs'
 import { normalizeIsrc, normalizeUpc } from '../lib/audioTags.mjs'
+import { pickEncoding } from '../lib/compression.mjs'
 import { emitEvent } from '../lib/eventBus.mjs'
 import {
   AUDIO_RE,
@@ -35,32 +39,45 @@ const MUSIC_ROOT = process.env.AMDL_MUSIC_PATH || '/music'
 // library.db so a restart or a page load costs no Apple calls.
 const ARTIST_RESOLVE_INTERVAL_MS = Math.max(0, Number(process.env.AMDL_ARTIST_RESOLVE_INTERVAL_MS ?? 4000))
 
-libraryRouter.get('/', async (req, res) => {
-  try {
-    const force = req.query?.refresh === '1' || req.query?.refresh === 'true'
-    const index = force ? await scanLibrary() : await scanLibraryOnce()
-    const settings = await readSettings()
-    const storefront = settings?.storefront || 'us'
-    const language = settings?.language || 'en-US'
-    const artistIdsByName = readStoredArtistIds(storefront)
-    const unresolved = new Map()
-    for (const { artistName } of [...index.albums, ...index.singles]) {
-      const name = String(artistName || '').trim()
-      const key = normalizeArtistName(name)
-      if (key && artistIdsByName && !artistIdsByName.has(key)) unresolved.set(key, name)
-    }
-    queueArtistResolution(storefront, language, unresolved)
+// Cached pre-serialized + pre-compressed /api/library response. Invalidated
+// automatically whenever the index object, storefront, or artist_ids change.
+let libraryResponseCache = null
 
-    const singles = index.singles.map((s) => ({
-      ...s,
-      artistId: artistIdsByName?.get(normalizeArtistName(s.artistName)) || null,
-    }))
-    const albums = index.albums.map((a) => ({
-      ...a,
-      artistId: artistIdsByName?.get(normalizeArtistName(a.artistName)) || null,
-    }))
+function getOrBuildLibraryResponse(index, storefront, artistIdsByName, artistIdsVersion) {
+  if (
+    libraryResponseCache &&
+    libraryResponseCache.index === index &&
+    libraryResponseCache.storefront === storefront &&
+    libraryResponseCache.artistIdsVersion === artistIdsVersion &&
+    libraryResponseCache.artistIdsMap === artistIdsByName
+  ) {
+    return libraryResponseCache
+  }
 
-    res.json({
+  const unresolved = new Map()
+  const resolvedIdByRawName = new Map()
+  const resolveArtistId = (rawName) => {
+    const cached = resolvedIdByRawName.get(rawName)
+    if (cached !== undefined) return cached
+    const name = String(rawName || '').trim()
+    const key = normalizeArtistName(name)
+    const id = (key && artistIdsByName?.get(key)) || null
+    if (key && artistIdsByName && !artistIdsByName.has(key)) unresolved.set(key, name)
+    resolvedIdByRawName.set(rawName, id)
+    return id
+  }
+
+  const singles = index.singles.map((s) => ({
+    ...s,
+    artistId: resolveArtistId(s.artistName),
+  }))
+  const albums = index.albums.map((a) => ({
+    ...a,
+    artistId: resolveArtistId(a.artistName),
+  }))
+
+  const jsonBuf = Buffer.from(
+    JSON.stringify({
       albums,
       singles,
       playlists: index.playlists || [],
@@ -77,7 +94,82 @@ libraryRouter.get('/', async (req, res) => {
         singles: singles.length,
         playlists: (index.playlists || []).length,
       },
+    }),
+  )
+  const hash = crypto.createHash('sha1').update(jsonBuf).digest('base64url').slice(0, 16)
+  const etag = `W/"${hash}"`
+  libraryResponseCache = {
+    index,
+    storefront,
+    artistIdsVersion,
+    artistIdsMap: artistIdsByName,
+    unresolved,
+    etag,
+    jsonBuf,
+    brBuf: null,
+    gzBuf: null,
+  }
+  return libraryResponseCache
+}
+
+function etagMatches(header, etag) {
+  if (!header) return false
+  return String(header)
+    .split(',')
+    .some((tag) => {
+      const t = tag.trim()
+      return t === '*' || t === etag || t === etag.replace(/^W\//, '')
     })
+}
+
+libraryRouter.get('/', async (req, res) => {
+  try {
+    const force = req.query?.refresh === '1' || req.query?.refresh === 'true'
+    const index = force ? await scanLibrary() : await scanLibraryOnce()
+    const settings = await readSettings()
+    const storefront = settings?.storefront || 'us'
+    const language = settings?.language || 'en-US'
+    const artistIdsByName = readStoredArtistIds(storefront)
+    const entry = getOrBuildLibraryResponse(
+      index,
+      storefront,
+      artistIdsByName,
+      getArtistIdsVersion(storefront),
+    )
+    if (entry.unresolved.size > 0) {
+      queueArtistResolution(storefront, language, entry.unresolved)
+    }
+
+    res.setHeader('ETag', entry.etag)
+    res.setHeader('Cache-Control', 'private, no-cache')
+    res.vary('Accept-Encoding')
+
+    if (!force && etagMatches(req.headers['if-none-match'], entry.etag)) {
+      return res.status(304).end()
+    }
+
+    const encoding = entry.jsonBuf.length >= 1024 ? pickEncoding(req.headers['accept-encoding']) : null
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    if (encoding === 'br') {
+      if (!entry.brBuf) {
+        entry.brBuf = zlib.brotliCompressSync(entry.jsonBuf, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+        })
+      }
+      res.setHeader('Content-Encoding', 'br')
+      res.setHeader('Content-Length', String(entry.brBuf.length))
+      return res.end(entry.brBuf)
+    }
+    if (encoding === 'gzip') {
+      if (!entry.gzBuf) {
+        entry.gzBuf = zlib.gzipSync(entry.jsonBuf, { level: 4 })
+      }
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Content-Length', String(entry.gzBuf.length))
+      return res.end(entry.gzBuf)
+    }
+    res.setHeader('Content-Length', String(entry.jsonBuf.length))
+    res.end(entry.jsonBuf)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

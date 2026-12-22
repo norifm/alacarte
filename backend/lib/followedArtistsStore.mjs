@@ -40,19 +40,49 @@ function serialize(operation) {
     return run;
 }
 
+let followingCache = null // { mtimeNs, size, ino, store }
+
+function cloneStore(store) {
+    return { ...store, artists: { ...store.artists } };
+}
+
 export async function readFollowingStore() {
+    let st;
+    try {
+        st = await fsp.stat(FOLLOWING_FILE, { bigint: true });
+    } catch (err) {
+        if (err?.code === "ENOENT") {
+            followingCache = null;
+            return normalizeStore({});
+        }
+        throw err;
+    }
+    if (
+        followingCache &&
+        st.mtimeNs === followingCache.mtimeNs &&
+        st.size === followingCache.size &&
+        st.ino === followingCache.ino
+    ) {
+        return cloneStore(followingCache.store);
+    }
     let raw;
     try {
         raw = await fsp.readFile(FOLLOWING_FILE, "utf8");
     } catch (err) {
-        if (err?.code === "ENOENT") return normalizeStore({});
+        if (err?.code === "ENOENT") {
+            followingCache = null;
+            return normalizeStore({});
+        }
         // Any other read error must not turn into an empty store that the
         // next write would commit over the real one.
         throw err;
     }
     try {
-        return normalizeStore(JSON.parse(raw));
+        const normalized = normalizeStore(JSON.parse(raw));
+        followingCache = { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, store: normalized };
+        return cloneStore(normalized);
     } catch (err) {
+        followingCache = null;
         // Keep the corrupt file around for inspection instead of letting
         // the next write silently commit an empty store over it.
         console.error("followed-artists.json unreadable:", err.message);
@@ -70,6 +100,10 @@ async function writeFollowingStore(next) {
         mode: 0o600,
     });
     await fsp.rename(tmpFile, FOLLOWING_FILE);
+    const st = await fsp.stat(FOLLOWING_FILE, { bigint: true }).catch(() => null);
+    followingCache = st
+        ? { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, store: normalized }
+        : null;
     return normalized;
 }
 

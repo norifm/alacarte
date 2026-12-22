@@ -20,22 +20,40 @@ const RETRY_MS = 60_000
 
 let feeding = null
 let retryTimer = null
+let cachedBackfillDb = null
+let cachedBackfillState = null
 
 const isActive = (job) => job.status === 'queued' || job.status === 'running'
 
+function invalidateBackfillCache() {
+    cachedBackfillState = null
+}
+
 export function backfillState() {
+    const db = getDb()
+    if (cachedBackfillDb === db && cachedBackfillState) {
+        return {
+            waiting: cachedBackfillState.waiting,
+            playlists: { ...cachedBackfillState.playlists },
+        }
+    }
     const playlists = {}
-    const rows = getDb()
+    const rows = db
         .prepare('SELECT playlist_id AS id, COUNT(*) AS n FROM playlist_backfill GROUP BY playlist_id')
         .all()
     for (const { id, n } of rows) playlists[id] = n
-    const { waiting } = getDb()
+    const { waiting } = db
         .prepare('SELECT COUNT(DISTINCT song_id) AS waiting FROM playlist_backfill')
         .get()
-    return { waiting, playlists }
+    cachedBackfillDb = db
+    cachedBackfillState = { waiting, playlists }
+    return { waiting, playlists: { ...playlists } }
 }
 
-const emitState = () => emitEvent('playlist-following.backfill', backfillState())
+const emitState = () => {
+    invalidateBackfillCache()
+    emitEvent('playlist-following.backfill', backfillState())
+}
 
 // What downloading the missing tracks of these playlists comes down to, from
 // the track lists of the last sync.
@@ -133,6 +151,7 @@ function forgetPlaylists(ids) {
 export async function clearBackfill() {
     const { waiting } = backfillState()
     getDb().exec('DELETE FROM playlist_backfill')
+    invalidateBackfillCache()
     if (waiting > 0) emitState()
     await feeding
     return waiting

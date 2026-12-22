@@ -1,7 +1,7 @@
 import express from 'express'
 
 import {
-  listJobs,
+  listPublicJobs,
   listHistory,
   getQueueState,
   setQueuePaused,
@@ -13,7 +13,7 @@ import { backfillState } from '../lib/playlistBackfill.mjs'
 export const queueRouter = express.Router()
 
 queueRouter.get('/', (_req, res) => {
-  res.json({ jobs: listJobs(), ...getQueueState(), backfill: backfillState() })
+  res.json({ jobs: listPublicJobs(), ...getQueueState(), backfill: backfillState() })
 })
 
 queueRouter.get('/history', (req, res) => {
