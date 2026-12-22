@@ -2,11 +2,13 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 
 import { normalizeIsrc, normalizeUpc, readAudioIdentityTags } from './audioTags.mjs'
-import { getDb, getMeta, setMeta } from './db.mjs'
+import { getDb, getMeta, inTransaction, setMeta } from './db.mjs'
 import { audioFormat, groupOf, parseVariantSuffix } from './qualityGroups.mjs'
 import { readVersionMarker } from './folderLayout.mjs'
 import {
+  indexAlbumKey,
   isAlbumKeyVariantMatch,
+  isAlbumKeyVariantMatchIndexed,
   makeAlbumMatchKey,
   makeSongMatchKey,
   normalizeForMatchKey,
@@ -33,6 +35,28 @@ const FULL_RESCAN_MS =
 
 let _scanCache = null
 let _scanCacheAt = 0
+let _scanInFlight = null
+let _scanVersion = 0
+
+const DIR_STAT_CONCURRENCY = 32
+const FILE_TAG_CONCURRENCY = 16
+const defaultCollator = new Intl.Collator()
+const baseCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
+
+async function mapConcurrent(items, limit, fn) {
+  if (!items.length) return []
+  const results = new Array(items.length)
+  let next = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const idx = next++
+      if (idx >= items.length) return
+      results[idx] = await fn(items[idx], idx)
+    }
+  })
+  await Promise.all(workers)
+  return results
+}
 
 export function getMusicRoot() {
   return process.env.AMDL_MUSIC_PATH || '/music'
@@ -41,14 +65,28 @@ export function getMusicRoot() {
 async function getCachedIndex() {
   const now = Date.now()
   if (_scanCache && now - _scanCacheAt < SCAN_TTL_MS) return _scanCache
-  _scanCache = await scanLibrary()
-  _scanCacheAt = now
-  return _scanCache
+  if (_scanInFlight) return _scanInFlight
+  const version = _scanVersion
+  const run = scanLibrary()
+    .then((result) => {
+      if (_scanVersion === version) {
+        _scanCache = result
+        _scanCacheAt = Date.now()
+      }
+      return result
+    })
+    .finally(() => {
+      if (_scanInFlight === run) _scanInFlight = null
+    })
+  _scanInFlight = run
+  return run
 }
 
 export function invalidateLibraryCache() {
+  _scanVersion += 1
   _scanCache = null
   _scanCacheAt = 0
+  _scanInFlight = null
 }
 
 export async function scanLibraryOnce() {
@@ -65,6 +103,7 @@ function tryGetDb() {
 }
 
 export async function scanLibrary() {
+  const version = _scanVersion
   const db = tryGetDb()
   if (!db) return walkLibrary('ephemeral')
   const lastFull = Number(getMeta('library_last_full_scan') || 0)
@@ -75,6 +114,10 @@ export async function scanLibrary() {
     setMeta('library_last_full_scan', String(Date.now()))
     setMeta('identity_tags_version', IDENTITY_TAGS_VERSION)
   }
+  if (_scanVersion === version) {
+    _scanCache = result
+    _scanCacheAt = Date.now()
+  }
   return result
 }
 
@@ -83,6 +126,7 @@ function emptyIndex() {
     albums: [],
     singles: [],
     albumKeys: new Set(),
+    albumKeysByAlbum: new Map(),
     songKeys: new Set(),
     albumTrackKeys: new Map(),
     singlesSongKeys: new Set(),
@@ -115,6 +159,24 @@ function addedAtFromStat(st) {
   return Math.round(st?.mtimeMs || st?.ctimeMs || st?.birthtimeMs || 0)
 }
 
+function preloadCache(db) {
+  const dirsByPath = new Map()
+  const dirsByParent = new Map()
+  for (const row of stmt(db, 'SELECT path, mtime, kind, parent FROM library_dirs').all()) {
+    dirsByPath.set(row.path, row)
+    let list = dirsByParent.get(row.parent)
+    if (!list) dirsByParent.set(row.parent, (list = []))
+    list.push(row)
+  }
+  const filesByParent = new Map()
+  for (const row of stmt(db, 'SELECT * FROM library_files').all()) {
+    let list = filesByParent.get(row.parent)
+    if (!list) filesByParent.set(row.parent, (list = []))
+    list.push(row)
+  }
+  return { dirsByPath, dirsByParent, filesByParent }
+}
+
 // Walks the music library and aggregates the index. Modes:
 //  - 'ephemeral': no DB, everything read fresh (legacy behavior)
 //  - 'full':      read everything fresh and (re)write the SQLite cache
@@ -126,99 +188,161 @@ async function walkLibrary(mode) {
   const db = mode === 'ephemeral' ? null : getDb()
   const useCache = mode === 'incremental'
   const persist = mode !== 'ephemeral'
-  const ctx = { db, mode, useCache, persist }
-
-  if (mode === 'full') {
-    db.exec('DELETE FROM library_files')
-    db.exec('DELETE FROM library_dirs')
+  const preloaded = useCache ? preloadCache(db) : null
+  const writes = {
+    upsertDirs: [],
+    upsertFiles: [],
+    pruneDirs: [], // { parent, seen }
+    pruneFiles: [], // { parent, seen }
   }
+  const ctx = { db, mode, useCache, persist, preloaded, writes }
 
   await scanPlaylistsDir(ctx, acc)
 
+  const musicRoot = getMusicRoot()
   const seenArtistDirs = new Set()
-  const artistEntries = await readDirSafe(getMusicRoot())
-  for (const artistEntry of artistEntries) {
-    if (!artistEntry.isDirectory()) continue
-    if (artistEntry.name.startsWith('.')) continue
-    if (artistEntry.name === 'Playlists') continue
+  const artistEntries = (await readDirSafe(musicRoot)).filter(
+    (e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'Playlists',
+  )
 
-    const artistName = artistEntry.name
-    const artistPath = path.join(getMusicRoot(), artistName)
+  const artistStats = await mapConcurrent(artistEntries, DIR_STAT_CONCURRENCY, async (entry) => {
+    const artistPath = path.join(musicRoot, entry.name)
+    const st = await statSafe(artistPath)
+    return { artistName: entry.name, artistPath, artistStat: st }
+  })
+
+  const cachedChildChecks = []
+  const dirtyArtists = []
+
+  for (const { artistName, artistPath, artistStat } of artistStats) {
     seenArtistDirs.add(artistPath)
-    const artistStat = await statSafe(artistPath)
-    const cachedArtist = useCache ? getDirRow(db, artistPath) : null
-
+    const cachedArtist = useCache ? preloaded.dirsByPath.get(artistPath) || null : null
     if (
       cachedArtist &&
       artistStat &&
       Math.round(artistStat.mtimeMs) === cachedArtist.mtime
     ) {
-      // Artist dir untouched: revisit its album/singles dirs only if their
-      // own mtime moved (contents can change without touching the parent).
-      for (const child of getDirRowsByParent(db, artistPath)) {
-        const childStat = await statSafe(child.path)
-        if (
-          childStat?.isDirectory() &&
-          Math.round(childStat.mtimeMs) === child.mtime
-        ) {
-          aggregateAudioDirFromRows(
-            listFileRowsByParent(db, child.path),
-            child.kind,
-            artistName,
-            child.path,
-            child.mtime,
-            acc,
-          )
-        } else {
-          await scanAudioDir(child.path, child.kind, artistName, ctx, acc)
-        }
+      for (const child of preloaded.dirsByParent.get(artistPath) || []) {
+        cachedChildChecks.push({ child, artistName })
       }
-      continue
+    } else {
+      dirtyArtists.push({ artistName, artistPath, artistStat })
     }
+  }
 
-    const children = await readDirSafe(artistPath)
+  // Stat every child dir of untouched artists concurrently; unchanged ones
+  // aggregate directly from preloaded SQLite rows without touching disk again.
+  const childStatResults = await mapConcurrent(
+    cachedChildChecks,
+    DIR_STAT_CONCURRENCY,
+    async ({ child, artistName }) => ({
+      child,
+      artistName,
+      childStat: await statSafe(child.path),
+    }),
+  )
+  const dirtyChildDirs = []
+  for (const { child, artistName, childStat } of childStatResults) {
+    if (
+      childStat?.isDirectory() &&
+      Math.round(childStat.mtimeMs) === child.mtime
+    ) {
+      aggregateAudioDirFromRows(
+        preloaded.filesByParent.get(child.path) || [],
+        child.kind,
+        artistName,
+        child.path,
+        child.mtime,
+        acc,
+      )
+    } else {
+      dirtyChildDirs.push({
+        dirPath: child.path,
+        kind: child.kind,
+        artistName,
+        dirStat: childStat,
+      })
+    }
+  }
+
+  // Read changed/new artist directories concurrently.
+  const dirtyArtistChildren = await mapConcurrent(
+    dirtyArtists,
+    DIR_STAT_CONCURRENCY,
+    async ({ artistName, artistPath, artistStat }) => {
+      const children = (await readDirSafe(artistPath)).filter(
+        (c) => c.isDirectory() && !c.name.startsWith('.'),
+      )
+      return { artistName, artistPath, artistStat, children }
+    },
+  )
+  for (const { artistName, artistPath, artistStat, children } of dirtyArtistChildren) {
     const seenChildPaths = new Set()
     for (const child of children) {
-      if (!child.isDirectory()) continue
-      if (child.name.startsWith('.')) continue
       const childPath = path.join(artistPath, child.name)
       const kind = child.name.toLowerCase() === 'singles' ? 'singles' : 'album'
       seenChildPaths.add(childPath)
-      await scanAudioDir(childPath, kind, artistName, ctx, acc)
+      dirtyChildDirs.push({ dirPath: childPath, kind, artistName, dirStat: null })
     }
     if (persist) {
-      deleteDirRowsNotIn(db, artistPath, seenChildPaths)
-      upsertDirRow(db, artistPath, artistStat, 'artist', getMusicRoot())
+      writes.pruneDirs.push({ parent: artistPath, seen: seenChildPaths })
+      writes.upsertDirs.push({ dirPath: artistPath, stat: artistStat, kind: 'artist', parent: musicRoot })
     }
   }
 
+  await mapConcurrent(dirtyChildDirs, DIR_STAT_CONCURRENCY, ({ dirPath, kind, artistName, dirStat }) =>
+    scanAudioDir(dirPath, kind, artistName, ctx, acc, dirStat),
+  )
+
   if (persist) {
-    cleanupVanishedArtists(db, seenArtistDirs)
-    // Invariant sweep: every audio row must belong to a tracked directory.
-    db.exec(
-      `DELETE FROM library_files WHERE kind IN ('album','single')
-       AND parent NOT IN (SELECT path FROM library_dirs)`,
-    )
+    const hasChanges =
+      mode === 'full' ||
+      writes.upsertDirs.length > 0 ||
+      writes.upsertFiles.length > 0 ||
+      writes.pruneDirs.length > 0 ||
+      writes.pruneFiles.length > 0 ||
+      hasVanishedArtists(preloaded, db, seenArtistDirs)
+    if (hasChanges) {
+      inTransaction((tx) => {
+        if (mode === 'full') {
+          tx.exec('DELETE FROM library_files')
+          tx.exec('DELETE FROM library_dirs')
+        }
+        for (const row of writes.upsertFiles) upsertFileRow(tx, row)
+        for (const { parent, seen } of writes.pruneFiles) deleteFileRowsNotIn(tx, parent, seen)
+        for (const { parent, seen } of writes.pruneDirs) deleteDirRowsNotIn(tx, parent, seen)
+        for (const d of writes.upsertDirs) upsertDirRow(tx, d.dirPath, d.stat, d.kind, d.parent)
+        cleanupVanishedArtists(tx, seenArtistDirs)
+        // Invariant sweep: every audio row must belong to a tracked directory.
+        tx.exec(
+          `DELETE FROM library_files WHERE kind IN ('album','single')
+           AND parent NOT IN (SELECT path FROM library_dirs)`,
+        )
+      })
+    }
   }
 
   acc.albums.sort((a, b) =>
-    `${a.artistName}\u0000${a.albumName}`.localeCompare(
-      `${b.artistName}\u0000${b.albumName}`,
-    ),
+    defaultCollator.compare(`${a.artistName}\u0000${a.albumName}`, `${b.artistName}\u0000${b.albumName}`),
   )
   acc.singles.sort((a, b) =>
-    `${a.artistName}\u0000${a.songName}`.localeCompare(
-      `${b.artistName}\u0000${b.songName}`,
-    ),
+    defaultCollator.compare(`${a.artistName}\u0000${a.songName}`, `${b.artistName}\u0000${b.songName}`),
   )
   acc.playlists.sort((a, b) =>
-    `${a.playlistName}\u0000${a.relPath}`.localeCompare(
-      `${b.playlistName}\u0000${b.relPath}`,
-      undefined,
-      { sensitivity: 'base' },
-    ),
+    baseCollator.compare(`${a.playlistName}\u0000${a.relPath}`, `${b.playlistName}\u0000${b.relPath}`),
   )
   return acc
+}
+
+function hasVanishedArtists(preloaded, db, seenArtistDirs) {
+  if (preloaded) {
+    for (const row of preloaded.dirsByPath.values()) {
+      if (row.kind === 'artist' && !seenArtistDirs.has(row.path)) return true
+    }
+    return false
+  }
+  const rows = stmt(db, "SELECT path FROM library_dirs WHERE kind = 'artist'").all()
+  return rows.some((r) => !seenArtistDirs.has(r.path))
 }
 
 async function scanPlaylistsDir(ctx, acc) {
@@ -226,24 +350,27 @@ async function scanPlaylistsDir(ctx, acc) {
   const dirStat = await statSafe(playlistsDir)
   if (!dirStat?.isDirectory()) return
 
-  const cachedDir = ctx.useCache ? getDirRow(ctx.db, playlistsDir) : null
+  const cachedDir = ctx.useCache ? ctx.preloaded.dirsByPath.get(playlistsDir) || null : null
   if (cachedDir && Math.round(dirStat.mtimeMs) === cachedDir.mtime) {
-    for (const row of listFileRowsByParent(ctx.db, playlistsDir)) {
+    for (const row of ctx.preloaded.filesByParent.get(playlistsDir) || []) {
       aggregatePlaylistRow(row, acc)
     }
     return
   }
 
   const entries = await readDirSafe(playlistsDir)
-  const existingRows = ctx.useCache
-    ? getFileRowsByParent(ctx.db, playlistsDir)
-    : new Map()
+  const existingRows = new Map()
+  if (ctx.useCache) {
+    for (const r of ctx.preloaded.filesByParent.get(playlistsDir) || []) {
+      existingRows.set(r.path, r)
+    }
+  }
   const seen = new Set()
-  for (const entry of entries) {
-    if (!entry.isFile() || !/\.m3u8$/i.test(entry.name)) continue
+  const m3uEntries = entries.filter((e) => e.isFile() && /\.m3u8$/i.test(e.name))
+  const rows = await mapConcurrent(m3uEntries, FILE_TAG_CONCURRENCY, async (entry) => {
     const absPath = path.join(playlistsDir, entry.name)
     const st = await statSafe(absPath)
-    if (!st) continue
+    if (!st) return null
     seen.add(absPath)
     const mtime = Math.round(st.mtimeMs)
     const size = Number(st.size)
@@ -258,13 +385,16 @@ async function scanPlaylistsDir(ctx, acc) {
         kind: 'playlist',
         meta: { ...meta, addedAt: addedAtFromStat(st) },
       })
-      if (ctx.persist) upsertFileRow(ctx.db, row)
+      if (ctx.persist) ctx.writes.upsertFiles.push(row)
     }
-    aggregatePlaylistRow(row, acc)
+    return row
+  })
+  for (const row of rows) {
+    if (row) aggregatePlaylistRow(row, acc)
   }
   if (ctx.persist) {
-    deleteFileRowsNotIn(ctx.db, playlistsDir, seen)
-    upsertDirRow(ctx.db, playlistsDir, dirStat, 'playlists', getMusicRoot())
+    ctx.writes.pruneFiles.push({ parent: playlistsDir, seen })
+    ctx.writes.upsertDirs.push({ dirPath: playlistsDir, stat: dirStat, kind: 'playlists', parent: getMusicRoot() })
   }
 }
 
@@ -274,85 +404,103 @@ async function readDirGroup(dirPath) {
   return parseVariantSuffix(path.basename(dirPath))
 }
 
-async function scanAudioDir(dirPath, kind, artistName, ctx, acc) {
-  const dirStat = await statSafe(dirPath)
+async function scanAudioDir(dirPath, kind, artistName, ctx, acc, prefetchedStat = null) {
+  const dirStat = prefetchedStat || (await statSafe(dirPath))
   if (!dirStat?.isDirectory()) return
 
-  const dirGroup = kind === 'album' ? await readDirGroup(dirPath) : null
-  const dirHasFlac = kind === 'album'
-  const cachedDir = ctx.useCache ? getDirRow(ctx.db, dirPath) : null
+  const cachedDir = ctx.useCache ? ctx.preloaded.dirsByPath.get(dirPath) || null : null
   if (cachedDir && Math.round(dirStat.mtimeMs) === cachedDir.mtime) {
+    const cachedRows = ctx.preloaded.filesByParent.get(dirPath) || []
     aggregateAudioDirFromRows(
-      listFileRowsByParent(ctx.db, dirPath),
+      cachedRows,
       kind,
       artistName,
       dirPath,
       cachedDir.mtime,
       acc,
-      dirGroup,
-      dirHasFlac,
+      null,
+      kind === 'album',
     )
     return
   }
 
   const entries = await readDirSafe(dirPath)
-  const existingRows = ctx.useCache
-    ? getFileRowsByParent(ctx.db, dirPath)
-    : new Map()
-  const seen = new Set()
-  const rows = []
-  for (const file of entries) {
-    if (!file.isFile() || !AUDIO_RE.test(file.name)) continue
-    const audioPath = path.join(dirPath, file.name)
-    const st = await statSafe(audioPath)
-    if (!st) continue
-    seen.add(audioPath)
-    const mtime = Math.round(st.mtimeMs)
-    const size = Number(st.size)
-    let row = existingRows.get(audioPath)
-    if (!row || row.mtime !== mtime || row.size !== size) {
-      const songName =
-        kind === 'album'
-          ? songNameFromFilename(file.name)
-          : path.basename(file.name, path.extname(file.name))
-      const albumName = kind === 'album' ? path.basename(dirPath) : null
-      const songKey = songName ? makeSongKey(artistName, songName) : ''
-      const albumKey =
-        kind === 'album' ? makeAlbumKey(artistName, albumName) : ''
-      const hasLyrics = await hasSiblingLrc(audioPath)
-      let tags = {}
-      try {
-        tags = await readAudioIdentityTags(audioPath)
-      } catch {}
-      row = makeFileRow({
-        path: audioPath,
-        parent: dirPath,
-        mtime,
-        size,
-        kind,
-        artistName,
-        albumName,
-        songName,
-        songKey,
-        albumKey,
-        isrc: tags.isrc || null,
-        upc: tags.upc || null,
-        meta: {
-          hasLyrics,
-          ...(dirGroup ? { version: dirGroup } : {}),
-          ...(tags.album ? { album: tags.album } : {}),
-          ...(tags.artist ? { artist: tags.artist } : {}),
-          ...(tags.codec ? { codec: tags.codec } : {}),
-        },
-      })
-      if (ctx.persist) upsertFileRow(ctx.db, row)
+  const dirGroup = kind === 'album' ? await readDirGroup(dirPath) : null
+  const dirHasFlac = kind === 'album'
+  const existingRows = new Map()
+  if (ctx.useCache) {
+    for (const r of ctx.preloaded.filesByParent.get(dirPath) || []) {
+      existingRows.set(r.path, r)
     }
-    rows.push(row)
   }
+  // Sibling lyrics detection from the directory listing avoids 2 extra stat()
+  // syscalls per audio file during full and dirty scans.
+  const lyricsStems = new Set()
+  const audioEntries = []
+  for (const entry of entries) {
+    if (!entry.isFile()) continue
+    if (/\.(lrc|ttml)$/i.test(entry.name)) {
+      lyricsStems.add(path.basename(entry.name, path.extname(entry.name)))
+    } else if (AUDIO_RE.test(entry.name)) {
+      audioEntries.push(entry)
+    }
+  }
+
+  const seen = new Set()
+  const albumName = kind === 'album' ? path.basename(dirPath) : null
+  const albumKey = kind === 'album' ? makeAlbumKey(artistName, albumName) : ''
+  const rows = (
+    await mapConcurrent(audioEntries, FILE_TAG_CONCURRENCY, async (file) => {
+      const audioPath = path.join(dirPath, file.name)
+      const st = await statSafe(audioPath)
+      if (!st) return null
+      seen.add(audioPath)
+      const mtime = Math.round(st.mtimeMs)
+      const size = Number(st.size)
+      let row = existingRows.get(audioPath)
+      if (!row || row.mtime !== mtime || row.size !== size) {
+        const songName =
+          kind === 'album'
+            ? songNameFromFilename(file.name)
+            : path.basename(file.name, path.extname(file.name))
+        const songKey = songName ? makeSongKey(artistName, songName) : ''
+        const stem = path.basename(file.name, path.extname(file.name))
+        const hasLyrics = lyricsStems.has(stem)
+        let tags = {}
+        try {
+          tags = await readAudioIdentityTags(audioPath)
+        } catch {}
+        row = makeFileRow({
+          path: audioPath,
+          parent: dirPath,
+          mtime,
+          size,
+          kind,
+          artistName,
+          albumName,
+          songName,
+          songKey,
+          albumKey,
+          isrc: tags.isrc || null,
+          upc: tags.upc || null,
+          meta: {
+            hasLyrics,
+            ...(dirGroup ? { version: dirGroup } : {}),
+            ...(tags.album ? { album: tags.album } : {}),
+            ...(tags.artist ? { artist: tags.artist } : {}),
+            ...(tags.codec ? { codec: tags.codec } : {}),
+          },
+        })
+        if (ctx.persist) ctx.writes.upsertFiles.push(row)
+      }
+      return row
+    })
+  ).filter(Boolean)
+
   aggregateAudioDirFromRows(rows, kind, artistName, dirPath, addedAtFromStat(dirStat), acc, dirGroup, dirHasFlac)
   if (ctx.persist) {
-    deleteFileRowsNotIn(ctx.db, dirPath, seen)
-    upsertDirRow(ctx.db, dirPath, dirStat, kind, path.dirname(dirPath))
+    ctx.writes.pruneFiles.push({ parent: dirPath, seen })
+    ctx.writes.upsertDirs.push({ dirPath, stat: dirStat, kind, parent: path.dirname(dirPath) })
   }
 }
 
@@ -429,10 +577,17 @@ function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedA
     acc.albumDirs.set(rel, { ...album, upcCounts: new Map(), isrcs: new Set() })
     const albumKey = makeAlbumKey(artistName, albumName)
     if (albumKey) {
-      acc.albumKeys.add(albumKey)
+      if (!acc.albumKeys.has(albumKey)) {
+        acc.albumKeys.add(albumKey)
+        indexAlbumKey(acc.albumKeysByAlbum, albumKey)
+      }
       acc.albumTrackKeys.set(albumKey, trackSet)
     }
-    versionGroup = dirGroup || (rows.some((r) => /\.flac$/i.test(r.path)) ? 'lossless' : null)
+    versionGroup =
+      dirGroup ||
+      rows.find((r) => r.metaParsed.version)?.metaParsed.version ||
+      parseVariantSuffix(path.basename(dirPath)) ||
+      (rows.some((r) => /\.flac$/i.test(r.path)) ? 'lossless' : null)
     if (versionGroup) {
       const baseAlbumName = albumName.replace(/\s*\((FLAC|ALAC|Atmos|AAC)\)$/i, '')
       const baseKey = makeAlbumKey(artistName, baseAlbumName)
@@ -555,7 +710,10 @@ export function noteImportedTrack(index, absPath, { isrc = null, upc = null, alb
     index.albumDirs.set(rel, { ...entry, upcCounts: new Map(), isrcs: new Set() })
     const key = makeAlbumKey(parts[0], parts[1])
     if (key) {
-      index.albumKeys.add(key)
+      if (!index.albumKeys.has(key)) {
+        index.albumKeys.add(key)
+        if (index.albumKeysByAlbum) indexAlbumKey(index.albumKeysByAlbum, key)
+      }
       if (!index.albumTrackKeys.has(key)) index.albumTrackKeys.set(key, new Set())
     }
   }
@@ -835,6 +993,7 @@ export async function hasAlbumInLibrary(artistName, albumName, preScannedIndex =
   if (!key) return false
   if (index.albumKeys.has(key)) return true
   // multi-artist releases are often imported under a shorter artist folder
+  if (index.albumKeysByAlbum) return isAlbumKeyVariantMatchIndexed(index.albumKeysByAlbum, key)
   return isAlbumKeyVariantMatch(index.albumKeys, key)
 }
 
@@ -1056,17 +1215,6 @@ export function makeAlbumKey(artistName, albumName) {
 
 export function makeSongKey(artistName, songName) {
   return makeSongMatchKey(artistName, songName)
-}
-
-async function hasSiblingLrc(audioPath) {
-  const dir = path.dirname(audioPath)
-  const base = path.basename(audioPath, path.extname(audioPath))
-  for (const ext of ['.lrc', '.ttml']) {
-    const p = path.join(dir, `${base}${ext}`)
-    const stat = await fsp.stat(p).catch(() => null)
-    if (stat?.isFile()) return true
-  }
-  return false
 }
 
 function readDirSafe(dir) {

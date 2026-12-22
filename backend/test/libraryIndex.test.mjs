@@ -259,3 +259,25 @@ test('albums carry the tagged album name next to the folder name', async () => {
     await fsp.rm(root, { recursive: true, force: true })
   }
 })
+
+test('scanLibraryOnce coalesces concurrent callers into one scan and indexes lyrics and variants', async () => {
+  await withMusicRoot(async (root, mod) => {
+    const albumDir = path.join(root, 'Denzel Curry', 'Imperial')
+    await fsp.mkdir(albumDir, { recursive: true })
+    await fsp.writeFile(path.join(albumDir, '01. ULT.flac'), 'x')
+    await fsp.writeFile(path.join(albumDir, '01. ULT.lrc'), '[00:00.00]x')
+
+    const [a, b, c] = await Promise.all([
+      mod.scanLibraryOnce(),
+      mod.scanLibraryOnce(),
+      mod.scanLibraryOnce(),
+    ])
+    assert.strictEqual(a, b)
+    assert.strictEqual(b, c)
+    assert.equal(a.albums.length, 1)
+    assert.equal(a.albums[0].hasLyrics, true)
+    assert.equal(a.albums[0].lyricsCount, 1)
+    assert.equal(await mod.hasAlbumInLibrary('Denzel Curry & Kenny Beats', 'Imperial', a), true)
+    assert.equal(await mod.hasAlbumInLibrary('Other Artist', 'Imperial', a), false)
+  })
+})

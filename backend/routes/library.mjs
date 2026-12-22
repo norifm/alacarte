@@ -19,6 +19,7 @@ import {
   makeSongKey,
   resolvePlaylistM3u8AbsPath,
   scanLibrary,
+  scanLibraryOnce,
   stripTrailingYear,
 } from '../lib/libraryIndex.mjs'
 import { upgradeGroups } from '../lib/libraryUpgrade.mjs'
@@ -34,9 +35,10 @@ const MUSIC_ROOT = process.env.AMDL_MUSIC_PATH || '/music'
 // library.db so a restart or a page load costs no Apple calls.
 const ARTIST_RESOLVE_INTERVAL_MS = Math.max(0, Number(process.env.AMDL_ARTIST_RESOLVE_INTERVAL_MS ?? 4000))
 
-libraryRouter.get('/', async (_req, res) => {
+libraryRouter.get('/', async (req, res) => {
   try {
-    const index = await scanLibrary()
+    const force = req.query?.refresh === '1' || req.query?.refresh === 'true'
+    const index = force ? await scanLibrary() : await scanLibraryOnce()
     const settings = await readSettings()
     const storefront = settings?.storefront || 'us'
     const language = settings?.language || 'en-US'
@@ -86,7 +88,7 @@ libraryRouter.post('/presence', async (req, res) => {
     const albumChecks = Array.isArray(req.body?.albums) ? req.body.albums : []
     const songChecks = Array.isArray(req.body?.songs) ? req.body.songs : []
     const playlistChecks = Array.isArray(req.body?.playlists) ? req.body.playlists : []
-    const index = await scanLibrary()
+    const index = await scanLibraryOnce()
 
     const albums = {}
     for (const item of albumChecks) {
@@ -150,7 +152,7 @@ libraryRouter.post('/presence', async (req, res) => {
 libraryRouter.get('/upgrades', async (_req, res) => {
   try {
     const active = activeUpgradeIds()
-    const groups = upgradeGroups(await scanLibrary()).map(({ files, ...group }) => ({
+    const groups = upgradeGroups(await scanLibraryOnce()).map(({ files, ...group }) => ({
       ...group,
       trackCount: files.length,
       queued: active.has(group.id),
