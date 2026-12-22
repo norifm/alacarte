@@ -20,6 +20,7 @@ import {
   formatReleaseDate,
   isReleasedTrack,
 } from './appleApi.mjs'
+import { peekCachedAlbum, peekCachedPlaylist } from './catalogCache.mjs'
 import { getLibraryPlaylistDetail } from './appleLibraryApi.mjs'
 import { withAppleRetry } from './appleWait.mjs'
 import { triggerNavidromeScan } from './navidromeApi.mjs'
@@ -950,11 +951,12 @@ async function createAlbumJob({ albumId, storefront, quality, expectedArtistId }
 
   let meta = null
   try {
-    const raw = await getAlbum({
+    const lookup = {
       storefront: storefront || settings.storefront,
       id: albumId,
       language: settings.language,
-    })
+    }
+    const raw = peekCachedAlbum(lookup) || (await getAlbum(lookup))
     meta = normalizeAlbum(raw?.data?.[0])
   } catch (err) {
     console.error('album metadata lookup failed', err.message)
@@ -1079,11 +1081,12 @@ async function createPlaylistJob({ playlistId, storefront, quality }) {
 
   let meta = null
   try {
-    const raw = await getPlaylist({
+    const lookup = {
       storefront: storefront || settings.storefront,
       id: playlistId,
       language: settings.language,
-    })
+    }
+    const raw = peekCachedPlaylist(lookup) || (await getPlaylist(lookup))
     meta = normalizePlaylist(raw?.data?.[0])
   } catch (err) {
     console.error('playlist metadata lookup failed', err.message)

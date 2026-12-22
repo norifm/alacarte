@@ -1,7 +1,8 @@
 import express from 'express'
 
 import { sendAppleError } from '../lib/appleErrors.mjs'
-import { getPlaylist, normalizePlaylist } from '../lib/appleApi.mjs'
+import { normalizePlaylist } from '../lib/appleApi.mjs'
+import { getPlaylistCached } from '../lib/catalogCache.mjs'
 import { getLibraryPlaylistDetail } from '../lib/appleLibraryApi.mjs'
 import { readAppleCreds, readSettings } from '../lib/settingsStore.mjs'
 
@@ -40,7 +41,7 @@ playlistRouter.get('/:id', async (req, res) => {
       req.query.storefront || settings.storefront || 'us',
     )
     const language = settings.language || 'en-US'
-    const raw = await getPlaylist({ storefront, id, language })
+    const raw = await getPlaylistCached({ storefront, id, language })
     const playlist = normalizePlaylist(raw?.data?.[0])
     if (!playlist) return res.status(404).json({ error: 'playlist not found' })
     res.json({ playlist, storefront })

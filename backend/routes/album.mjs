@@ -1,7 +1,8 @@
 import express from 'express'
 
 import { sendAppleError } from '../lib/appleErrors.mjs'
-import { getAlbum, normalizeAlbum } from '../lib/appleApi.mjs'
+import { normalizeAlbum } from '../lib/appleApi.mjs'
+import { getAlbumCached } from '../lib/catalogCache.mjs'
 import { readSettings } from '../lib/settingsStore.mjs'
 
 export const albumRouter = express.Router()
@@ -15,7 +16,7 @@ albumRouter.get('/:id', async (req, res) => {
       req.query.storefront || settings.storefront || 'us',
     )
     const language = settings.language || 'en-US'
-    const raw = await getAlbum({ storefront, id, language })
+    const raw = await getAlbumCached({ storefront, id, language })
     const album = normalizeAlbum(raw?.data?.[0])
     if (!album) return res.status(404).json({ error: 'album not found' })
     res.json({ album, storefront })

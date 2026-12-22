@@ -95,12 +95,15 @@ async function apiGet(url, opts = {}) {
   const caller = callerOf()
   if (opts.signal) return apiGetOnce(url, opts, caller)
   const key = `${currentLane()}|${url}|${opts.language || ''}|${opts.mediaUserToken ? 1 : 0}`
-  let pending = inFlightGets.get(key)
-  if (!pending) {
-    pending = apiGetOnce(url, opts, caller).finally(() => inFlightGets.delete(key))
-    inFlightGets.set(key, pending)
+  let entry = inFlightGets.get(key)
+  if (!entry) {
+    const promise = apiGetOnce(url, opts, caller).finally(() => inFlightGets.delete(key))
+    entry = { promise, waiters: 0 }
+    inFlightGets.set(key, entry)
   }
-  return structuredClone(await pending)
+  entry.waiters += 1
+  const data = await entry.promise
+  return entry.waiters > 1 ? structuredClone(data) : data
 }
 
 async function apiGetOnce(url, { language = '', mediaUserToken, signal } = {}, caller) {

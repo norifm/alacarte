@@ -1,16 +1,18 @@
 import express from 'express'
 
 import {
-  getAlbum,
   getArtist,
-  getPlaylist,
   getSong,
   normalizeAlbum,
   normalizePlaylist,
-  searchCatalog,
   albumFromNormalized,
   playlistFromNormalized,
 } from '../lib/appleApi.mjs'
+import {
+  getAlbumCached,
+  getPlaylistCached,
+  searchCatalogCached,
+} from '../lib/catalogCache.mjs'
 import { parseAppleMusicUrl } from '../lib/appleMusicUrl.mjs'
 import { readSettings } from '../lib/settingsStore.mjs'
 import { rememberArtistNames } from '../lib/artistIdCache.mjs'
@@ -92,7 +94,7 @@ function mapPlaylist(x) {
 export async function resolveAppleMusicLink(parsed, { storefront, language, explicitFilter }) {
   const sf = parsed.storefront || storefront
   if (parsed.kind === 'album') {
-    const raw = await getAlbum({ storefront: sf, id: parsed.id, language })
+    const raw = await getAlbumCached({ storefront: sf, id: parsed.id, language })
     const album = albumFromNormalized(normalizeAlbum(raw?.data?.[0]))
     if (!album) return { ...EMPTY, storefront: sf }
     const albums = filterAlbumsByRating([album], explicitFilter)
@@ -112,7 +114,7 @@ export async function resolveAppleMusicLink(parsed, { storefront, language, expl
       albumId = rawSong?.data?.[0]?.relationships?.albums?.data?.[0]?.id || null
     }
     if (!albumId) return { ...EMPTY, storefront: sf }
-    const raw = await getAlbum({ storefront: sf, id: albumId, language })
+    const raw = await getAlbumCached({ storefront: sf, id: albumId, language })
     const album = albumFromNormalized(normalizeAlbum(raw?.data?.[0]))
     if (!album) return { ...EMPTY, storefront: sf }
     const albums = filterAlbumsByRating([album], explicitFilter)
@@ -146,7 +148,7 @@ export async function resolveAppleMusicLink(parsed, { storefront, language, expl
   }
 
   if (parsed.kind === 'playlist') {
-    const raw = await getPlaylist({ storefront: sf, id: parsed.id, language })
+    const raw = await getPlaylistCached({ storefront: sf, id: parsed.id, language })
     const playlist = playlistFromNormalized(normalizePlaylist(raw?.data?.[0]))
     if (!playlist) return { ...EMPTY, storefront: sf }
     return {
@@ -206,7 +208,7 @@ searchRouter.get('/', async (req, res) => {
       }
     }
 
-    const data = await searchCatalog({
+    const data = await searchCatalogCached({
       storefront,
       term,
       types,
