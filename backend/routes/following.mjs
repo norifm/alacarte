@@ -9,7 +9,7 @@ import {
   recomputeFollowedArtist,
 } from '../lib/followedArtistsStore.mjs'
 import { runAutoDownloadCheck } from '../lib/autoDownloads.mjs'
-import { enqueueAlbum } from '../lib/queue.mjs'
+import { queueAlbums } from '../lib/queue.mjs'
 import { scanLibraryOnce, hasAlbumInLibrary } from '../lib/libraryIndex.mjs'
 import { loadArtistCatalogCached } from '../lib/artistCatalogCache.mjs'
 import { describeInterval, FREQUENCY_VALUES, resolveIntervalMs } from '../lib/checkInterval.mjs'
@@ -73,21 +73,14 @@ async function queueMissingReleases(artist, { settings, quality, libIndex, follo
     { followedCount },
   )
   if (!catalog?.albums) return 0
-  let queued = 0
+  const missing = []
   for (const album of filterReleasesByScope(catalog.albums, artist.releaseScope)) {
     if (!album.artistName || !album.name) continue
     if (await hasAlbumInLibrary(album.artistName, album.name, libIndex)) continue
-    try {
-      await enqueueAlbum({
-        albumId: album.id,
-        storefront: artist.storefront,
-        expectedArtistId: artist.id,
-        quality,
-      })
-      queued++
-    } catch {}
+    missing.push(album)
   }
-  return queued
+  const jobs = await queueAlbums(missing, { storefront: artist.storefront, artistId: artist.id, quality })
+  return jobs.length
 }
 
 followingRouter.post('/download-missing', async (req, res) => {
@@ -166,37 +159,19 @@ followingRouter.post('/:id', async (req, res) => {
     const quality = req.body?.quality
     const releaseScope = normalizeReleaseScope(req.body?.releaseScope)
     const result = await followArtist({ artistId: id, downloadNow, releaseScope })
-    const queued = []
-    const failed = []
+    const missing = []
     if (downloadNow) {
       const libIndex = await scanLibraryOnce()
       for (const album of result.albums) {
-        if (
+        const owned =
           album.artistName &&
           album.name &&
           (await hasAlbumInLibrary(album.artistName, album.name, libIndex))
-        ) {
-          continue
-        }
-        try {
-          const job = await enqueueAlbum({
-            albumId: album.id,
-            expectedArtistId: id,
-            quality,
-          })
-          queued.push(job)
-        } catch (err) {
-          if (err?.code !== 'ALREADY_IN_LIBRARY') {
-            failed.push({
-              albumId: album.id,
-              albumTitle: album.name,
-              error: err.message || 'Failed to queue album',
-            })
-          }
-        }
+        if (!owned) missing.push(album)
       }
     }
-    res.json({ artist: result.artist, queued, failed })
+    const jobs = await queueAlbums(missing, { artistId: id, quality })
+    res.json({ artist: result.artist, queued: jobs.length })
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message })
   }

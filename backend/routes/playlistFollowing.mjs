@@ -6,6 +6,7 @@ import {
     unfollowPlaylist,
 } from '../lib/followedPlaylistsStore.mjs'
 import {
+    downloadPlaylistMissing,
     followPlaylist,
     syncFollowedPlaylist,
     runPlaylistSyncCheck,
@@ -103,11 +104,7 @@ playlistFollowingRouter.post('/:id/download-missing', async (req, res) => {
     try {
         const recordId = await resolveFollowId(req.params.id)
         if (!recordId) return res.status(404).json({ error: 'playlist not found' })
-        const result = await syncFollowedPlaylist(recordId, {
-            force: true,
-            downloadMissing: true,
-            quality: req.body?.quality || null,
-        })
+        const result = await downloadPlaylistMissing(recordId, { quality: req.body?.quality || null })
         if (!result) return res.status(404).json({ error: 'playlist not found' })
         if (!result.ok) return res.status(502).json({ error: result.error })
         res.json({ ok: true, playlist: result.playlist, queued: result.queued })

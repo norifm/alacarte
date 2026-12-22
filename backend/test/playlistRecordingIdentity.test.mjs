@@ -44,10 +44,11 @@ const { loadSecretsAtBoot } = await import('../lib/secretKey.mjs')
 await ensureConfigDir(config)
 loadSecretsAtBoot(config)
 const { buildMinimalFlacWithTags } = await import('../lib/audioTags.mjs')
+const { getDb } = await import('../lib/db.mjs')
 const { emitEvent, onEvent } = await import('../lib/eventBus.mjs')
 const { invalidateLibraryCache } = await import('../lib/libraryIndex.mjs')
 const { enqueueSong, setQueuePaused } = await import('../lib/queue.mjs')
-const { defaultDeps, followPlaylist, syncFollowedPlaylist } = await import('../lib/playlistSync.mjs')
+const { defaultDeps, downloadPlaylistMissing, followPlaylist, syncFollowedPlaylist } = await import('../lib/playlistSync.mjs')
 const { readPlaylistsStore, unfollowPlaylist } = await import('../lib/followedPlaylistsStore.mjs')
 
 setQueuePaused(true)
@@ -78,24 +79,17 @@ const STARLIGHT = song('1814875835', 'Starlight', 'The Supermen Lovers & Mani Ho
 const HEAVEN = song('17769882', 'Heaven', 'DJ Sammy & Yanou featuring Do', 'USRE50200231')
 
 function depsFor(tracks) {
-    const enqueued = []
     return {
-        enqueued,
-        deps: {
-            ...defaultDeps,
-            fetchSource: async () => ({ meta: { name: 'Club' }, tracks }),
-            enqueue: async ({ songId }) => {
-                enqueued.push(songId)
-                return { id: `job-${songId}` }
-            },
-        },
+        ...defaultDeps,
+        fetchSource: async () => ({ meta: { name: 'Club' }, tracks }),
+        enqueue: async ({ songId }) => ({ id: `job-${songId}` }),
     }
 }
 
 let n = 0
 // Follows a playlist of these tracks; returns its missing count and export.
 async function follow(tracks) {
-    const { deps } = depsFor(tracks)
+    const deps = depsFor(tracks)
     const id = `pl.${++n}`
     const { playlist } = await followPlaylist({ catalogId: id, deps })
     return { id, deps, missing: playlist.missingTrackCount, entries: await entries() }
@@ -144,9 +138,9 @@ test('another artist with the title counts as missing and is not linked', async 
     assert.deepEqual(r.entries, [])
     assert.equal(r.missing, 1)
 
-    const again = depsFor([STARLIGHT])
-    await syncFollowedPlaylist(r.id, { deps: again.deps, downloadMissing: true })
-    assert.deepEqual(again.enqueued, [STARLIGHT.id], 'download missing asks for the right one')
+    assert.equal((await downloadPlaylistMissing(r.id, { deps: r.deps })).queued, 1)
+    const waiting = getDb().prepare('SELECT song_id FROM playlist_backfill WHERE playlist_id = ?').all(r.id)
+    assert.deepEqual(waiting.map((row) => row.song_id), [STARLIGHT.id], 'download missing asks for the right one')
 })
 
 test('a reissue by the same credited artists counts as the recording', async () => {
@@ -170,7 +164,7 @@ test('a finished download is remembered by catalog id', async () => {
     assert.equal(event.missingTrackCount, 0)
     assert.deepEqual(await entries(), [file])
 
-    const { deps } = depsFor([libraryTrack])
+    const deps = depsFor([libraryTrack])
     const synced = await syncFollowedPlaylist(r.id, { deps })
     assert.equal(synced.playlist.missingTrackCount, 0)
     assert.deepEqual(await entries(), [file], 'a later sync keeps the link')
@@ -183,14 +177,15 @@ test('a finished download is remembered by catalog id', async () => {
 })
 
 test('tracks that landed while the sync ran are not left in the missing count', async () => {
-    const { deps } = depsFor([STARLIGHT, HEAVEN])
+    const deps = depsFor([STARLIGHT, HEAVEN])
     deps.enqueue = async ({ songId }) => {
         if (songId === STARLIGHT.id) {
             await addFile('The Supermen Lovers/The Player/03. Starlight.flac', { isrc: 'FR48U0000010' })
         }
         return { id: songId }
     }
-    const { playlist } = await followPlaylist({ catalogId: 'pl.during', downloadNow: true, deps })
+    await followPlaylist({ catalogId: 'pl.during', deps: depsFor([]) })
+    const { playlist } = await syncFollowedPlaylist('pl.during', { deps })
     assert.equal(playlist.missingTrackCount, 1)
     const { trackIndex } = (await readPlaylistsStore()).playlists['pl.during']
     assert.deepEqual(trackIndex.map((t) => [t.catalogId, t.isrc]), [[STARLIGHT.id, 'FR48U0000010'], [HEAVEN.id, 'USRE50200231']])

@@ -92,6 +92,8 @@ app.use(
 app.use('/api/imports', express.json({ limit: '2mb' }))
 // One id per album folder, thousands in a large library.
 app.use('/api/library/upgrades', express.json({ limit: '2mb' }))
+// A whole discography, with what the queue shows of each album.
+app.use('/api/download/bulk', express.json({ limit: '2mb' }))
 app.use(express.json({ limit: '64kb' }))
 app.use(cookieParser())
 app.use(originGuard())

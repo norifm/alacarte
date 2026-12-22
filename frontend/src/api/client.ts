@@ -166,13 +166,6 @@ export type Job = {
 export type QualityPreference = 'flac' | 'alac' | 'atmos' | 'aac'
 export type QualityGroup = 'lossless' | 'atmos' | 'aac'
 
-export type BulkDownloadResult = {
-  requested: number
-  queued: number
-  skippedExisting: number
-  errors: Array<{ albumId: string; code: string | null; error: string }>
-}
-
 export type ImportFileCounts = {
   links: number
   playlists: number
@@ -323,7 +316,6 @@ export type QueueState = {
 export type PlaylistFollowResult = {
   playlist: FollowedPlaylist | null
   queued: number
-  failed: Array<{ trackId?: string; trackName?: string; error: string }>
   existed?: boolean
 }
 
@@ -823,8 +815,7 @@ export const api = {
   ) =>
     http<{
       artist: FollowedArtist | null
-      queued: Job[]
-      failed?: Array<{ albumId: string; albumTitle?: string; error: string }>
+      queued: number
     }>(
       `/api/following/${encodeURIComponent(id)}`,
       {
@@ -1013,10 +1004,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ albumId, quality }),
     }),
-  enqueueBulk: (albumIds: string[], quality?: QualityPreference) =>
-    http<BulkDownloadResult>('/api/download/bulk', {
+  // The queue shows these details until it gets to the album.
+  enqueueBulk: (albums: Album[], quality?: QualityPreference) =>
+    http<{ queued: number }>('/api/download/bulk', {
       method: 'POST',
-      body: JSON.stringify({ albumIds, quality }),
+      body: JSON.stringify({
+        albums: albums.map(({ id, name, artistName, artistId, artworkTemplate, trackCount }) => ({
+          id, name, artistName, artistId, artworkTemplate, trackCount,
+        })),
+        quality,
+      }),
     }),
   enqueueSong: (songId: string, albumId?: string | null, storefront?: string, quality?: QualityPreference) =>
     http<{ job: Job }>('/api/download/song', {

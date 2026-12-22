@@ -171,6 +171,7 @@ export function PlaylistPage() {
   const submitFollow = async (downloadNow: boolean) => {
     if (!pageId) return
     setFollowSubmitting(true)
+    setFollowModalOpen(false)
     try {
       const quality = appSettings?.promptForDownloadQuality
         ? followQuality
@@ -179,7 +180,6 @@ export function PlaylistPage() {
         ? await api.followLibraryPlaylist(libraryId, downloadNow, quality)
         : await api.followCatalogPlaylist(catalogId!, downloadNow, quality)
       setFollowed(result.playlist)
-      setFollowModalOpen(false)
       setFollowBanner('followed')
       if (downloadNow) {
         setFollowQueuedCount(result.queued)

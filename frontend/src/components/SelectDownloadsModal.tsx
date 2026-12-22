@@ -35,7 +35,7 @@ type Props = {
   artistName: string
   albums: Album[]
   inLibraryMap?: Record<string, boolean>
-  onQueued?: (queued: number, skippedExisting: number) => void
+  onQueued?: (queued: number) => void
 }
 
 export function SelectDownloadsModal({
@@ -140,19 +140,11 @@ export function SelectDownloadsModal({
     setSubmitting(true)
     setError(null)
     try {
-      const ids = albums
-        .filter((a) => selected.has(a.id) && !inLibraryMap[a.id])
-        .map((a) => a.id)
+      const chosen = albums.filter((a) => selected.has(a.id) && !inLibraryMap[a.id])
       const quality = appSettings?.promptForDownloadQuality ? selectedQuality : undefined
-      // one request for the whole selection: the backend skips albums that
-      // are already in the library instead of aborting the queue on them
-      const res = await api.enqueueBulk(ids, quality)
-      if (res.queued > 0 || res.skippedExisting > 0) {
-        onQueued?.(res.queued, res.skippedExisting)
-        onClose()
-      } else {
-        setError(res.errors[0]?.error || t('selectDownloadsModal.failedToQueueDownloads'))
-      }
+      const { queued } = await api.enqueueBulk(chosen, quality)
+      onQueued?.(queued)
+      onClose()
     } catch (err: any) {
       setError(err?.message || t('selectDownloadsModal.failedToQueueDownloads'))
     } finally {

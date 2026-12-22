@@ -7,6 +7,7 @@ import {
   cancelJob,
   cancelAllJobs,
   getJob,
+  queueAlbums,
 } from '../lib/queue.mjs'
 import { clearBackfill } from '../lib/playlistBackfill.mjs'
 
@@ -26,30 +27,27 @@ downloadRouter.post('/', async (req, res) => {
   }
 })
 
+// Answers right away; each album is looked up when its download starts.
 downloadRouter.post('/bulk', async (req, res) => {
-  const rawIds = Array.isArray(req.body?.albumIds) ? req.body.albumIds : []
-  const albumIds = [...new Set(rawIds.map((id) => String(id || '').trim()).filter(Boolean))]
-  if (albumIds.length === 0) return res.status(400).json({ error: 'albumIds required' })
-  const { storefront, quality } = req.body || {}
-
-  let queued = 0
-  let skippedExisting = 0
-  const errors = []
-  for (const albumId of albumIds) {
-    try {
-      const job = await enqueueAlbum({ albumId, storefront, quality })
-      if (job) queued += 1
-    } catch (err) {
-      // cloud-library download-all behavior: an album that is already in the
-      // library is skipped, everything after it still queues.
-      if (err?.code === 'ALREADY_IN_LIBRARY') {
-        skippedExisting += 1
-        continue
-      }
-      errors.push({ albumId, code: err?.code || null, error: err?.message || 'Failed' })
-    }
+  const text = (value) => (typeof value === 'string' ? value.slice(0, 1000) : null)
+  const albums = (Array.isArray(req.body?.albums) ? req.body.albums : [])
+    .filter((album) => album?.id)
+    .map((album) => ({
+      id: String(album.id),
+      name: text(album.name),
+      artistName: text(album.artistName),
+      artistId: text(album.artistId),
+      artworkTemplate: text(album.artworkTemplate),
+      trackCount: album.trackCount,
+    }))
+  if (albums.length === 0) return res.status(400).json({ error: 'albums required' })
+  try {
+    const { storefront, quality } = req.body
+    const jobs = await queueAlbums(albums, { storefront, quality })
+    res.status(202).json({ queued: jobs.length })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
   }
-  res.json({ requested: albumIds.length, queued, skippedExisting, errors })
 })
 
 downloadRouter.post('/song', async (req, res) => {

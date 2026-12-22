@@ -8,6 +8,7 @@ import {
 import { getLibraryPlaylistDetail } from './appleLibraryApi.mjs'
 import { invalidateLibraryCache, scanLibraryOnce } from './libraryIndex.mjs'
 import { findRecording } from './recordingMatch.mjs'
+import { startBackfill } from './playlistBackfill.mjs'
 import { enqueueSong, isQueueHeld } from './queue.mjs'
 import { readSettings, readAppleCreds } from './settingsStore.mjs'
 import { resolveIntervalMs } from './checkInterval.mjs'
@@ -40,8 +41,9 @@ export const defaultDeps = {
     hasSong: async (_artistName, _songName, libIndex, _isrc, track) =>
         Boolean(findRecording(libIndex, track).file),
     refresh: refreshFollowedPlaylist,
-    enqueue: async ({ songId, albumId, storefront, quality, followedPlaylistId }) =>
-        enqueueSong({ songId, albumId, storefront, quality, followedPlaylistId }),
+    enqueue: async ({ songId, albumId, storefront, followedPlaylistId }) =>
+        enqueueSong({ songId, albumId, storefront, followedPlaylistId }),
+    backfill: startBackfill,
 }
 
 export function startPlaylistSyncScheduler() {
@@ -160,6 +162,8 @@ export async function followPlaylist({
         { libraryId: libId, catalogId: catId },
         settings,
     )
+    // The sync below works from this track list instead of loading it again.
+    const syncDeps = { ...deps, fetchSource: async () => source }
     const sourceCatalogId = source.meta.catalogId || catId
 
     const store = await readPlaylistsStore()
@@ -170,17 +174,10 @@ export async function followPlaylist({
             (sourceCatalogId && playlist.catalogId === sourceCatalogId),
     )
     if (existing) {
-        const result = await syncFollowedPlaylist(existing.id, {
-            settings,
-            seedOnly: !downloadNow,
-            downloadMissing: downloadNow,
-            quality,
-            deps,
-        })
+        const result = await seedAndBackfill(existing.id, { settings, downloadNow, quality, deps: syncDeps })
         return {
             playlist: result?.playlist || projectPlaylist(existing),
             queued: result?.queued || 0,
-            failed: result?.failed || [],
             existed: true,
         }
     }
@@ -206,26 +203,31 @@ export async function followPlaylist({
         lastError: null,
     })
 
-    const result = await syncFollowedPlaylist(id, {
-        settings,
-        seedOnly: !downloadNow,
-        quality,
-        deps,
-    })
+    const result = await seedAndBackfill(id, { settings, downloadNow, quality, deps: syncDeps })
     return {
         playlist: result?.playlist || null,
         queued: result?.queued || 0,
-        failed: result?.failed || [],
         existed: false,
     }
+}
+
+// Brings the track list up to date and, with downloadNow, sends everything
+// that is missing to the backfill. That needs no Apple call per track, so
+// the answer does not wait for the queue.
+async function seedAndBackfill(id, { settings, downloadNow, quality, deps }) {
+    const result = await syncFollowedPlaylist(id, { settings, seedOnly: true, deps })
+    if (!result?.ok || !downloadNow) return result
+    return { ...result, queued: (await deps.backfill([result.playlist?.id || id], { quality })).tracks }
+}
+
+export function downloadPlaylistMissing(id, { quality = null, deps = defaultDeps } = {}) {
+    return seedAndBackfill(id, { downloadNow: true, quality, deps })
 }
 
 export async function syncFollowedPlaylist(id, opts = {}) {
     const {
         settings: settingsIn,
         seedOnly = false,
-        downloadMissing = false,
-        quality = null,
         force = false,
         deps = defaultDeps,
     } = opts
@@ -245,8 +247,6 @@ export async function syncFollowedPlaylist(id, opts = {}) {
         return await runSyncPass(record, {
             settings: settingsIn || (await readSettings()),
             seedOnly,
-            downloadMissing,
-            quality,
             force,
             deps,
         })
@@ -257,7 +257,7 @@ export async function syncFollowedPlaylist(id, opts = {}) {
 
 async function runSyncPass(
     record,
-    { settings, seedOnly, downloadMissing, quality, deps },
+    { settings, seedOnly, deps },
 ) {
     emitEvent('playlist-following.check', {
         phase: 'playlist-started',
@@ -325,12 +325,7 @@ async function runSyncPass(
             if (!track.downloadable || !track.id || !track.catalogId) continue
             if (seen.has(track.id)) continue
             seen.add(track.id)
-            if (!known.has(track.id)) {
-                candidates.push(track)
-            } else if (downloadMissing && !(await isPresent(track))) {
-                // Backfill: known track that never made it to the library.
-                candidates.push(track)
-            }
+            if (!known.has(track.id)) candidates.push(track)
         }
     }
 
@@ -349,7 +344,6 @@ async function runSyncPass(
                 songId: track.catalogId,
                 albumId: track.catalogAlbumId || null,
                 storefront: record.storefront || settings.storefront,
-                quality,
                 followedPlaylistId: record.id,
             })
             handled.add(track.id)

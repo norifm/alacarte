@@ -45,7 +45,6 @@ export function ArtistPage() {
     const [following, setFollowing] = useState(false);
     const [followSubmitting, setFollowSubmitting] = useState(false);
     const [queuedCount, setQueuedCount] = useState(0);
-    const [queuedSkipped, setQueuedSkipped] = useState(0);
     const [followBanner, setFollowBanner] = useState<
         null | "followed" | "unfollowed"
     >(null);
@@ -67,13 +66,10 @@ export function ArtistPage() {
     }, [id, followingState]);
 
     useEffect(() => {
-        if (!queuedCount && !queuedSkipped) return;
-        const timer = setTimeout(() => {
-            setQueuedCount(0);
-            setQueuedSkipped(0);
-        }, 6000);
+        if (!queuedCount) return;
+        const timer = setTimeout(() => setQueuedCount(0), 6000);
         return () => clearTimeout(timer);
-    }, [queuedCount, queuedSkipped]);
+    }, [queuedCount]);
 
     useEffect(() => {
         if (!followBanner) return;
@@ -144,7 +140,7 @@ export function ArtistPage() {
                 followReleaseScope,
             );
             setFollowing(Boolean(result.artist));
-            setQueuedCount(downloadNow ? result.queued.length : 0);
+            setQueuedCount(result.queued);
             setFollowBanner("followed");
         } catch (err: any) {
             setError(err.message || t("artist.failedToFollow"));
@@ -173,7 +169,7 @@ export function ArtistPage() {
         <div className="artist-page w-full">
             <div className="messages">
             <AnimatePresence>
-                {(queuedCount > 0 || queuedSkipped > 0) && (
+                {queuedCount > 0 && (
                     <motion.div
                         key="queued-banner"
                         initial={{ opacity: 0, y: 8 }}
@@ -183,34 +179,12 @@ export function ArtistPage() {
                         className="message"
                     >
                         <div>
-                            {queuedCount > 0 && (
-                                <>
-                                    {t("artist.queuedAlbums", { count: queuedCount })}
-                                    {queuedSkipped > 0 && <span className="text-quiet"> · </span>}
-                                </>
-                            )}
-                            {queuedSkipped > 0 && (
-                                <span className="text-quiet">
-                                    {t("cloudLibrary.alreadyInLibrary", { count: queuedSkipped })}
-                                </span>
-                            )}
-                            {queuedCount > 0 && (
-                                <>
-                                    {" "}
-                                    <Link
-                                        to="/"
-                                    >
-                                        {t("artist.openActivity")}
-                                    </Link>
-                                </>
-                            )}
+                            {t("artist.queuedAlbums", { count: queuedCount })}{" "}
+                            <Link to="/">{t("artist.openActivity")}</Link>
                         </div>
                         <button
                             type="button"
-                            onClick={() => {
-                                setQueuedCount(0);
-                                setQueuedSkipped(0);
-                            }}
+                            onClick={() => setQueuedCount(0)}
                             aria-label={t("artist.dismiss")}
                             className="glyph h-9 w-9"
                         >
@@ -334,10 +308,7 @@ export function ArtistPage() {
                 artistName={artist?.name || t("artist.artistLabel")}
                 albums={albums}
                 inLibraryMap={inLibraryAlbums}
-                onQueued={(n, skipped) => {
-                    setQueuedCount(n);
-                    setQueuedSkipped(skipped);
-                }}
+                onQueued={setQueuedCount}
             />
             <Modal
                 open={followModalOpen}

@@ -9,7 +9,7 @@ const tmpDir = await fsp.mkdtemp(
 )
 process.env.AMDL_CONFIG_DIR = tmpDir
 
-const { followPlaylist, syncFollowedPlaylist, runPlaylistSyncCheck } =
+const { downloadPlaylistMissing, followPlaylist, syncFollowedPlaylist, runPlaylistSyncCheck } =
     await import('../lib/playlistSync.mjs')
 const {
     readPlaylistsStore,
@@ -38,8 +38,13 @@ function makeDeps({
 } = {}) {
     const enqueued = []
     const errors = []
+    const backfills = []
     return {
         deps: {
+            backfill: async (ids, opts) => {
+                backfills.push({ ids, ...opts })
+                return { tracks: tracks.filter((t) => t.downloadable).length }
+            },
             fetchSource: async (record) => ({
                 meta: {
                     // deterministic per-playlist catalog id, like Apple resolving
@@ -74,7 +79,14 @@ function makeDeps({
         },
         enqueued,
         errors,
+        backfills,
     }
+}
+
+// Follows the playlist while it is empty, so the sync sees every track as new.
+async function syncNewTracks({ libraryId, deps }) {
+    await followPlaylist({ libraryId, deps: makeDeps().deps })
+    return syncFollowedPlaylist(libraryId, { deps })
 }
 
 test('follow with downloadNow=false seeds known tracks without downloading', async () => {
@@ -98,7 +110,7 @@ test('follow with downloadNow=false seeds known tracks without downloading', asy
     assert.equal(stored.lastCheckedAt > 0, true)
 })
 
-test('follow with downloadNow=true queues missing catalog tracks only', async () => {
+test('a sync queues missing catalog tracks only', async () => {
     const { deps, enqueued } = makeDeps({
         tracks: [
             makeTrack('10'),
@@ -107,9 +119,8 @@ test('follow with downloadNow=true queues missing catalog tracks only', async ()
         ],
         present: new Set(['Artist::Have This']),
     })
-    const result = await followPlaylist({
+    const result = await syncNewTracks({
         libraryId: 'p.now',
-        downloadNow: true,
         deps,
     })
     assert.deepEqual(enqueued, ['10'])
@@ -123,9 +134,8 @@ test('tracks already in the library are marked seen without enqueueing', async (
         tracks: [makeTrack('20'), makeTrack('21', { name: 'Owned' })],
         present: new Set(['Artist::Owned']),
     })
-    const result = await followPlaylist({
+    const result = await syncNewTracks({
         libraryId: 'p.present',
-        downloadNow: true,
         deps,
     })
     assert.deepEqual(enqueued, ['20'])
@@ -140,9 +150,8 @@ test('ALREADY_IN_LIBRARY enqueue errors count as handled', async () => {
         tracks: [makeTrack('30')],
         failSongIds: { 30: { message: 'Already in library', code: 'ALREADY_IN_LIBRARY' } },
     })
-    const result = await followPlaylist({
+    const result = await syncNewTracks({
         libraryId: 'p.already',
-        downloadNow: true,
         deps,
     })
     assert.deepEqual(enqueued, [])
@@ -158,9 +167,8 @@ test('transient enqueue failures are retried on the next sync', async () => {
         tracks: [makeTrack('40')],
         failSongIds: { 40: { message: 'catalog down', code: 'UPSTREAM' } },
     })
-    const first = await followPlaylist({
+    const first = await syncNewTracks({
         libraryId: 'p.retry',
-        downloadNow: true,
         deps: failing.deps,
     })
     assert.equal(first.queued, 0)
@@ -194,9 +202,8 @@ test('ISRC presence match skips re-downloading a known recording', async () => {
         tracks: [makeTrack('60', { name: 'Remastered Name', isrc: 'USXXX1234567' })],
         presentIsrcs: new Set(['USXXX1234567']),
     })
-    const result = await followPlaylist({
+    const result = await syncNewTracks({
         libraryId: 'p.isrc',
-        downloadNow: true,
         deps,
     })
     assert.deepEqual(enqueued, [])
@@ -217,7 +224,7 @@ test('removing a track from the playlist drops it from known ids but keeps files
 
 test('re-adding a previously downloaded track does not re-download it', async () => {
     const initial = makeDeps({ tracks: [makeTrack('80')] })
-    await followPlaylist({ libraryId: 'p.readd', downloadNow: true, deps: initial.deps })
+    await syncNewTracks({ libraryId: 'p.readd', deps: initial.deps })
 
     // removed then re-added: presence check finds the downloaded copy
     const gone = makeDeps({ tracks: [] })
@@ -340,50 +347,12 @@ test('unfollow removes the record', async () => {
     assert.equal(await getFollowedPlaylistByAnyId('p.unfollow'), null)
 })
 
-test('downloadMissing backfill downloads known tracks that never landed', async () => {
-    const initial = makeDeps({ tracks: [makeTrack('110'), makeTrack('111')] })
-    await followPlaylist({ libraryId: 'p.backfill', downloadNow: false, deps: initial.deps })
-    assert.deepEqual(initial.enqueued, [])
-
-    // plain sync does nothing for known tracks...
-    const plain = makeDeps({ tracks: [makeTrack('110'), makeTrack('111')] })
-    const plainResult = await syncFollowedPlaylist('p.backfill', { deps: plain.deps })
-    assert.deepEqual(plain.enqueued, [])
-
-    // ...but downloadMissing enqueues the known-but-absent ones
-    const backfill = makeDeps({
-        tracks: [makeTrack('110'), makeTrack('111')],
-        present: new Set(['Artist::Track 110']),
-    })
-    const result = await syncFollowedPlaylist('p.backfill', {
-        deps: backfill.deps,
-        downloadMissing: true,
-    })
-    assert.deepEqual(backfill.enqueued, ['111'])
-    assert.equal(result.queued, 1)
-})
-
-test('re-following with downloadNow backfills an existing seeded follow', async () => {
-    const initial = makeDeps({ tracks: [makeTrack('120')] })
-    await followPlaylist({ libraryId: 'p.refollow', downloadNow: false, deps: initial.deps })
-    const again = makeDeps({ tracks: [makeTrack('120')] })
-    const result = await followPlaylist({
-        libraryId: 'p.refollow',
-        downloadNow: true,
-        deps: again.deps,
-    })
-    assert.deepEqual(again.enqueued, ['120'])
-    assert.equal(result.queued, 1)
-    assert.equal(result.existed, true)
-})
-
 test('duplicate track entries in one playlist only enqueue once', async () => {
     const { deps, enqueued } = makeDeps({
         tracks: [makeTrack('130'), makeTrack('130'), makeTrack('130')],
     })
-    const result = await followPlaylist({
+    const result = await syncNewTracks({
         libraryId: 'p.duptracks',
-        downloadNow: true,
         deps,
     })
     assert.deepEqual(enqueued, ['130'])
@@ -410,4 +379,29 @@ test('unfollowing mid-sync stops the pass before further enqueues', async () => 
     assert.equal(result.ok, false)
     assert.equal(enqueued.length, 1)
     assert.equal(calls, 1)
+})
+
+test('download now hands the tracks to the backfill instead of queueing each', async () => {
+    const tracks = [makeTrack('110'), makeTrack('111')]
+    const { deps, enqueued, backfills } = makeDeps({ tracks })
+    let loads = 0
+    const counted = { ...deps, fetchSource: (...args) => ((loads += 1), deps.fetchSource(...args)) }
+    const first = await followPlaylist({ libraryId: 'p.now2', downloadNow: true, quality: 'alac', deps: counted })
+    assert.equal(first.queued, 2)
+    assert.equal(first.existed, false)
+    assert.equal(loads, 1, 'the track list is loaded once')
+
+    const again = await followPlaylist({ libraryId: 'p.now2', downloadNow: true, deps })
+    assert.equal(again.existed, true)
+    assert.equal((await downloadPlaylistMissing('p.now2', { deps })).queued, 2)
+    assert.deepEqual(enqueued, [])
+    assert.deepEqual(backfills, [
+        { ids: ['p.now2'], quality: 'alac' },
+        { ids: ['p.now2'], quality: null },
+        { ids: ['p.now2'], quality: null },
+    ])
+
+    const broken = { ...deps, fetchSource: async () => { throw new Error('gone') } }
+    assert.equal((await downloadPlaylistMissing('p.now2', { deps: broken })).error, 'gone')
+    assert.equal(backfills.length, 3)
 })

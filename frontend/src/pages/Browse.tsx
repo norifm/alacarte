@@ -116,17 +116,14 @@ export function LabelPage() {
     const { id } = useParams<{ id: string }>();
     const { data, error } = useBrowse(id, api.label);
     const [modalOpen, setModalOpen] = useState(false);
-    const [queuedStats, setQueuedStats] = useState({ queued: 0, skippedExisting: 0 });
+    const [queuedCount, setQueuedCount] = useState(0);
     const { isAlbumInLibrary } = useLibraryPresence();
 
     useEffect(() => {
-        if (!queuedStats.queued && !queuedStats.skippedExisting) return;
-        const timer = setTimeout(
-            () => setQueuedStats({ queued: 0, skippedExisting: 0 }),
-            6000,
-        );
+        if (!queuedCount) return;
+        const timer = setTimeout(() => setQueuedCount(0), 6000);
         return () => clearTimeout(timer);
-    }, [queuedStats]);
+    }, [queuedCount]);
 
     const albums = useMemo(() => data?.albums || [], [data]);
 
@@ -149,7 +146,7 @@ export function LabelPage() {
         <div className="flex w-full flex-col gap-[var(--gap-section)]">
             <div className="messages">
             <AnimatePresence>
-                {(queuedStats.queued > 0 || queuedStats.skippedExisting > 0) && (
+                {queuedCount > 0 && (
                     <motion.div
                         key="queued-banner"
                         initial={{ opacity: 0, y: -8, scale: 0.98 }}
@@ -159,31 +156,12 @@ export function LabelPage() {
                         className="message"
                     >
                         <div>
-                            {queuedStats.queued > 0 && (
-                                <>
-                                    {t("artist.queuedAlbums", { count: queuedStats.queued })}
-                                    {queuedStats.skippedExisting > 0 && <span className="text-quiet"> · </span>}
-                                </>
-                            )}
-                            {queuedStats.skippedExisting > 0 && (
-                                <span className="text-quiet">
-                                    {t("cloudLibrary.alreadyInLibrary", { count: queuedStats.skippedExisting })}
-                                </span>
-                            )}
-                            {queuedStats.queued > 0 && (
-                                <>
-                                    {" "}
-                                    <Link
-                                        to="/"
-                                    >
-                                        {t("artist.openActivity")}
-                                    </Link>
-                                </>
-                            )}
+                            {t("artist.queuedAlbums", { count: queuedCount })}{" "}
+                            <Link to="/">{t("artist.openActivity")}</Link>
                         </div>
                         <button
                             type="button"
-                            onClick={() => setQueuedStats({ queued: 0, skippedExisting: 0 })}
+                            onClick={() => setQueuedCount(0)}
                             aria-label={t("artist.dismiss")}
                             className="glyph h-9 w-9"
                         >
@@ -230,9 +208,7 @@ export function LabelPage() {
                 artistName={data?.label.name || t("browse.labelLabel")}
                 albums={albums}
                 inLibraryMap={inLibraryAlbums}
-                onQueued={(queued, skippedExisting) =>
-                    setQueuedStats({ queued, skippedExisting })
-                }
+                onQueued={setQueuedCount}
             />
         </div>
     );

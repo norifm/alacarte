@@ -869,24 +869,85 @@ export async function enqueueAlbum(opts) {
   return coalesceEnqueue(`album:${opts?.albumId}:${group}`, () => createAlbumJob(opts))
 }
 
+function activeAlbumJobs(albumId) {
+  return [...state.jobs.values()].filter(
+    (j) => j.kind === 'album' && j.albumId === albumId && (j.status === 'queued' || j.status === 'running'),
+  )
+}
+
+function addJob(job) {
+  state.jobs.set(job.id, job)
+  state.queue.push(job.id)
+  persistJob(job, true)
+  emitEvent('job.created', jobPublic(job))
+  setImmediate(tickQueue)
+  return jobPublic(job)
+}
+
+function newAlbumJob({ albumId, storefront, quality, settings }) {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'album',
+    status: 'queued',
+    progress: 0,
+    albumId,
+    storefront: storefront || settings.storefront || 'us',
+    quality: normalizeQuality(quality, settings.quality),
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    currentTrack: null,
+    message: 'Queued',
+    error: null,
+    finalDir: null,
+  }
+}
+
+// Queues many albums at once, without asking Apple about any of them. Each
+// job shows what the caller knows about the album ({ id, name, artistName,
+// artworkTemplate, trackCount }) and is looked up when its turn comes.
+export async function queueAlbums(albums, { storefront, quality, artistId } = {}) {
+  const settings = await readSettings()
+  const jobs = []
+  for (const album of albums) {
+    const job = newAlbumJob({ albumId: String(album.id), storefront, quality, settings })
+    if (activeAlbumJobs(job.albumId).some((j) => groupOf(j.quality) === groupOf(job.quality))) continue
+    jobs.push(
+      addJob({
+        ...job,
+        needsLookup: true,
+        albumTitle: album.name || 'Unknown album',
+        artist: album.artistName || 'Unknown artist',
+        artistId: artistId || album.artistId || null,
+        artworkUrl: artworkUrl(album.artworkTemplate, 600),
+        stats: { total: Number(album.trackCount) || 0, done: 0, failed: 0 },
+      }),
+    )
+  }
+  return jobs
+}
+
+async function lookUpQueuedAlbum(job, settings) {
+  updateJob(job.id, { message: 'Looking up the album' })
+  const raw = await appleRetry(job)(() =>
+    getAlbum({ storefront: job.storefront, id: job.albumId, language: settings.language }),
+  )
+  throwIfCancelled(job)
+  const meta = normalizeAlbum(raw?.data?.[0])
+  if (!meta) throw new Error('album not found on Apple Music')
+  const details = await albumJobDetails({
+    settings, meta, albumId: job.albumId, storefront: job.storefront, quality: job.quality,
+  })
+  updateJob(job.id, { ...details, artistId: job.artistId || details.artistId, needsLookup: false })
+}
+
 async function createAlbumJob({ albumId, storefront, quality, expectedArtistId }) {
   const settings = await readSettings()
-  const requestedQuality = normalizeQuality(quality, settings.quality)
-  const requestedGroup = groupOf(requestedQuality)
+  const requestedGroup = groupOf(normalizeQuality(quality, settings.quality))
+  const sameVersion = () => activeAlbumJobs(albumId).find((j) => groupOf(j.quality) === requestedGroup)
+  const existing = sameVersion()
+  if (existing) return jobPublic(existing)
+  const otherVersionActive = activeAlbumJobs(albumId).length > 0
 
-  let activeDifferentGroupJob = false
-  for (const j of state.jobs.values()) {
-    if (
-      j.kind === 'album' &&
-      j.albumId === albumId &&
-      (j.status === 'queued' || j.status === 'running')
-    ) {
-      if (groupOf(j.quality) === requestedGroup) return jobPublic(j)
-      activeDifferentGroupJob = true
-    }
-  }
-
-  const id = crypto.randomUUID()
   let meta = null
   try {
     const raw = await getAlbum({
@@ -898,7 +959,23 @@ async function createAlbumJob({ albumId, storefront, quality, expectedArtistId }
   } catch (err) {
     console.error('album metadata lookup failed', err.message)
   }
+  const details = await albumJobDetails({
+    settings, meta, albumId, storefront, quality, otherVersionActive,
+  })
+  // queueAlbums may have added it in the meantime.
+  const added = sameVersion()
+  if (added) return jobPublic(added)
+  return addJob({
+    ...newAlbumJob({ albumId, storefront, quality, settings }),
+    ...details,
+    artistId: expectedArtistId || details.artistId,
+  })
+}
 
+// What an album job takes from the catalog and the library: names, tags and
+// the tracks to download. Throws when there is nothing to download.
+async function albumJobDetails({ settings, meta, albumId, storefront, quality, otherVersionActive = false }) {
+  const requestedGroup = groupOf(normalizeQuality(quality, settings.quality))
   const naming = await resolveAlbumNaming({
     settings,
     storefront: storefront || settings.storefront,
@@ -929,7 +1006,7 @@ async function createAlbumJob({ albumId, storefront, quality, expectedArtistId }
           .map((t) => ({ id: t.id, name: t.name, isrc: t.isrc, trackNumber: t.trackNumber, discNumber: t.discNumber }))
       }
     } else if (
-      (existingGroups.size > 0 || activeDifferentGroupJob) &&
+      (existingGroups.size > 0 || otherVersionActive) &&
       (presence.complete || presence.present > 0)
     ) {
       variant = requestedGroup
@@ -945,12 +1022,7 @@ async function createAlbumJob({ albumId, storefront, quality, expectedArtistId }
     missingTracks = wanted.map((t) => ({ id: t.id, name: t.name, isrc: t.isrc, trackNumber: t.trackNumber, discNumber: t.discNumber }))
   }
 
-  const job = {
-    id,
-    kind: 'album',
-    status: 'queued',
-    progress: 0,
-    albumId,
+  return {
     albumTitle: naming.albumTitle || 'Unknown album',
     albumName: meta?.name || null,
     artist: naming.artist || 'Unknown artist',
@@ -962,22 +1034,9 @@ async function createAlbumJob({ albumId, storefront, quality, expectedArtistId }
     originalAlbumTitle: naming.originalAlbumTitle,
     originalArtist: naming.originalArtist,
     trackNameOverrides: naming.trackNameOverrides,
-    artistId: expectedArtistId || meta?.artistId || null,
+    artistId: meta?.artistId || null,
     year: meta?.year || null,
-    artworkUrl: meta?.artworkTemplate
-      ? meta.artworkTemplate
-          .replace('{w}', '600')
-          .replace('{h}', '600')
-          .replace('{f}', 'jpg')
-      : null,
-    storefront: storefront || settings.storefront || 'us',
-    quality: normalizeQuality(quality, settings.quality),
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    currentTrack: null,
-    message: 'Queued',
-    error: null,
-    finalDir: null,
+    artworkUrl: artworkUrl(meta?.artworkTemplate, 600),
     missingTracks,
     variant,
     upc: meta?.upc || null,
@@ -986,12 +1045,6 @@ async function createAlbumJob({ albumId, storefront, quality, expectedArtistId }
       .map((t) => ({ name: t.name || '', trackNumber: t.trackNumber || null, discNumber: t.discNumber || null, isrc: t.isrc })),
     stats: { total: missingTracks?.length || meta?.trackCount || 0, done: 0, failed: 0 },
   }
-  state.jobs.set(id, job)
-  state.queue.push(id)
-  persistJob(job, true)
-  emitEvent('job.created', jobPublic(job))
-  setImmediate(tickQueue)
-  return jobPublic(job)
 }
 
 export async function enqueuePlaylist(opts) {
@@ -1363,13 +1416,8 @@ export async function enqueueUpgrades(ids) {
       finalDir: null,
       stats: { total: group.files.length, done: 0, failed: 0 },
     }
-    state.jobs.set(job.id, job)
-    state.queue.push(job.id)
-    persistJob(job, true)
-    emitEvent('job.created', jobPublic(job))
-    jobs.push(jobPublic(job))
+    jobs.push(addJob(job))
   }
-  setImmediate(tickQueue)
   return jobs
 }
 
@@ -1827,6 +1875,7 @@ async function runJob(job) {
       throw e
     }
     const settings = await readSettings()
+    if (job.needsLookup) await lookUpQueuedAlbum(job, settings)
     const stagingRoot = resolveStagingRoot(settings)
     await ensureDir(stagingRoot)
     jobStaging = path.join(stagingRoot, job.id)
@@ -2241,13 +2290,15 @@ async function runJob(job) {
     await creditImportedFiles([finalDir], { primaryAlbumArtist: usePrimaryTag })
     triggerNavidromeScan().catch(console.error)
   } catch (err) {
-    if (err.name === 'AbortError') {
+    if (err.name === 'AbortError' || job.cancelled) {
       updateJob(job.id, {
         status: 'failed',
         error: 'Cancelled',
         message: 'Cancelled',
         cancelled: true,
       })
+    } else if (err.code === 'ALREADY_IN_LIBRARY') {
+      updateJob(job.id, { status: 'done', progress: 100, message: err.message })
     } else if (err.code === 'NOT_RELEASED' || err.code === 'NOT_AVAILABLE') {
       // Nothing went wrong on our side; shown muted rather than as an error.
       updateJob(job.id, {
@@ -2616,6 +2667,17 @@ async function runPartialAlbumFill({
   triggerNavidromeScan().catch(console.error)
 }
 
+// Runs an Apple call for a job, waiting while Apple is rate limiting.
+function appleRetry(job) {
+  return (fn) =>
+    withAppleRetry(fn, {
+      shouldStop: () => job.cancelled,
+      onWait: (until) => {
+        if (until && !job.cancelled) updateJob(job.id, { message: 'Waiting for Apple to accept requests again' })
+      },
+    })
+}
+
 // Downloads the lossless version of each file and puts it in its place. A
 // track that fails keeps the file it has.
 async function runUpgrade({ job, jobStaging, settings, creds, quality, progressState }) {
@@ -2637,14 +2699,7 @@ async function runUpgrade({ job, jobStaging, settings, creds, quality, progressS
   let usePrimaryTag = false
   let lastError = null
 
-  const retry = (fn) =>
-    withAppleRetry(fn, {
-      shouldStop: () => job.cancelled,
-      onWait: (until) => {
-        if (until && !job.cancelled) updateJob(job.id, { message: 'Waiting for Apple to accept requests again' })
-      },
-    })
-
+  const retry = appleRetry(job)
   try {
     for (const [i, file] of files.entries()) {
       throwIfCancelled(job)
