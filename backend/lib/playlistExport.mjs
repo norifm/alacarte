@@ -75,6 +75,31 @@ export async function writePlaylistM3U({
     return filePath
 }
 
+// Points the entries of every playlist file at `newPath` where they named
+// `oldPath`, e.g. after an upgrade changed the extension.
+export async function repointPlaylists(oldPath, newPath) {
+    if (oldPath === newPath) return
+    const playlistsDir = path.join(getMusicRoot(), 'Playlists')
+    const entry = path.relative(playlistsDir, newPath).split(path.sep).join('/')
+    for (const name of await fsp.readdir(playlistsDir).catch(() => [])) {
+        if (!/\.m3u8$/i.test(name)) continue
+        const file = path.join(playlistsDir, name)
+        const text = await fsp.readFile(file, 'utf8').catch(() => '')
+        const updated = text
+            .split('\n')
+            .map((line) => {
+                const raw = line.replace(/\r$/, '')
+                if (!raw || raw.startsWith('#') || path.resolve(playlistsDir, raw) !== oldPath) return line
+                return `${entry}${line.slice(raw.length)}`
+            })
+            .join('\n')
+        if (updated === text) continue
+        const tmp = path.join(playlistsDir, `.${name}.tmp`)
+        await fsp.writeFile(tmp, updated, { mode: 0o664 })
+        await fsp.rename(tmp, file)
+    }
+}
+
 export async function unlinkPlaylistImageSidecars(playlistsDir, base) {
     for (const ext of ['.jpg', '.jpeg', '.png', '.webp']) {
         await fsp.unlink(path.join(playlistsDir, `${base}${ext}`)).catch(() => null)

@@ -16,6 +16,7 @@ alacarte is a browser-based tool that downloads lossless audio from Apple Music,
 - **Lyrics:** embedded lyrics and sidecar `.lrc` files (needs a `media-user-token`).
 - **Queuing:** single tracks, whole albums, playlists, or a bulk pick of an artist's discography (LPs / EPs / Singles).
 - **Library awareness:** what's already in your library is marked, so nothing is downloaded twice.
+- **Quality upgrades:** the Downloads page shows the format of every album and single, and can replace AAC, MP3, Opus and Ogg files with the lossless version from Apple Music.
 - **Explicit / clean:** Apple lists both as separate albums; pick one in Settings, or show both.
 - **Following:** follow an artist to download new releases as they drop, or a playlist to download what's added to it. The check runs on a schedule that scales with how many you follow, to stay under Apple's limits. The playlist list view downloads the missing tracks of many playlists at once.
 

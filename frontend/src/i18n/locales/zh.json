@@ -581,7 +581,16 @@
     "deleteSongBody": "这将从资料库中删除该歌曲文件及其配套歌词文件。",
     "deletePlaylistTitle": "删除播放列表“{{name}}”？",
     "deletePlaylistBody": "这将通过资料库 API 删除 .m3u8 文件以及 Playlists/{{name}}/ 下的所有音频文件夹。",
-    "cancel": "取消"
+    "cancel": "取消",
+    "lossyTracks_one": "{{count}} 首曲目为有损格式。",
+    "lossyTracks_other": "{{count}} 首曲目为有损格式。",
+    "upgrade": "升级…",
+    "upgradeTitle": "升级为无损",
+    "upgradeBody": "每首曲目将以 {{format}} 重新下载。新文件检查无误后才会替换旧文件，Apple Music 没有无损版本的曲目保持不变。",
+    "upgradeStart_one": "升级 {{count}} 首曲目",
+    "upgradeStart_other": "升级 {{count}} 首曲目",
+    "upgradeQueued": "已排队",
+    "upgradeFailed": "无法将升级加入队列"
   },
   "queue": {
     "activeCount": "进行中（{{count}}）",

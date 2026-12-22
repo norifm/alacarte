@@ -581,7 +581,16 @@
     "deleteSongBody": "這會從你的資料庫中移除此歌曲檔案及其歌詞側載檔。",
     "deletePlaylistTitle": "要刪除播放清單「{{name}}」嗎？",
     "deletePlaylistBody": "這會透過資料庫 API 移除 Playlists/{{name}}/ 底下的 .m3u8 檔案與任何音訊資料夾。",
-    "cancel": "取消"
+    "cancel": "取消",
+    "lossyTracks_one": "{{count}} 首曲目為有損格式。",
+    "lossyTracks_other": "{{count}} 首曲目為有損格式。",
+    "upgrade": "升級…",
+    "upgradeTitle": "升級為無損",
+    "upgradeBody": "每首曲目會以 {{format}} 重新下載。新檔案檢查無誤後才會取代舊檔案，Apple Music 沒有無損版本的曲目維持不變。",
+    "upgradeStart_one": "升級 {{count}} 首曲目",
+    "upgradeStart_other": "升級 {{count}} 首曲目",
+    "upgradeQueued": "已排入佇列",
+    "upgradeFailed": "無法將升級加入佇列"
   },
   "queue": {
     "activeCount": "進行中（{{count}}）",

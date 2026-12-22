@@ -88,8 +88,10 @@ app.use(
 )
 // File imports upload full csv column bodies; the global 64kb json limit
 // would cut those off. json() skips an already-parsed body, so the larger
-// limit applies only to this route.
+// limit applies only to these routes.
 app.use('/api/imports', express.json({ limit: '2mb' }))
+// One id per album folder, thousands in a large library.
+app.use('/api/library/upgrades', express.json({ limit: '2mb' }))
 app.use(express.json({ limit: '64kb' }))
 app.use(cookieParser())
 app.use(originGuard())

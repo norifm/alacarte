@@ -13,6 +13,20 @@ const LABEL_BY_GROUP = {
 
 const SUFFIX_RE = /\s*\((FLAC|ALAC|Atmos|AAC)\)$/i
 
+const FORMAT_BY_EXT = { '.flac': 'flac', '.mp3': 'mp3', '.opus': 'opus', '.ogg': 'ogg' }
+const LOSSY_FORMATS = new Set(['aac', 'mp3', 'opus', 'ogg'])
+
+// What a library file really holds. An .m4a can be AAC, ALAC or Atmos, so its
+// codec decides; null when that is not known.
+export function audioFormat(fileName, codec = null) {
+  const ext = /\.[^.]+$/.exec(fileName)?.[0].toLowerCase()
+  return ext === '.m4a' ? codec || null : FORMAT_BY_EXT[ext] || null
+}
+
+// Atmos is lossy too, but it is a mix of its own, not a worse copy.
+export const isLossyFormat = (format) => LOSSY_FORMATS.has(format)
+export const isLosslessFormat = (format) => format === 'flac' || format === 'alac'
+
 export function groupOf(quality) {
   return GROUP_BY_QUALITY[quality] || 'lossless'
 }

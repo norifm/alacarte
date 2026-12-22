@@ -17,8 +17,10 @@ import { api, type LibraryAlbum, type LibraryPlaylist, type LibrarySingle } from
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Modal } from '../components/Modal'
+import { LibraryUpgrades } from '../components/LibraryUpgrades'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
 import { cx } from '../lib/cx'
+import { formatNames } from '../lib/format'
 import { StaggeredList } from '../components/StaggeredList'
 import { PageTitle } from '../components/PageTitle'
 import { Dots } from '../components/Dots'
@@ -87,8 +89,8 @@ export function LibraryPage() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null)
   const { refreshLibraryPresence } = useLibraryPresence()
 
-  const load = useCallback(async (syncPresence = false) => {
-    setLoading(true)
+  const load = useCallback(async (syncPresence = false, silent = false) => {
+    if (!silent) setLoading(true)
     setError(null)
     try {
       const r = await api.library()
@@ -106,6 +108,8 @@ export function LibraryPage() {
   useEffect(() => {
     load()
   }, [load])
+
+  const reloadQuietly = useCallback(() => void load(false, true), [load])
 
   const totals = useMemo(
     () => ({
@@ -302,6 +306,8 @@ export function LibraryPage() {
         </div>
       </div>
 
+      <LibraryUpgrades onUpgraded={reloadQuietly} />
+
       {error && (
         <Badge variant="bad">
           <AlertCircle className="h-4 w-4" /> {error}
@@ -385,6 +391,7 @@ export function LibraryPage() {
                             {a.hasLyrics && a.lyricsCount === a.trackCount
                               ? t('library.tracksWithLyrics', { count: a.trackCount })
                               : `${t('library.tracks', { count: a.trackCount })}${a.hasLyrics ? ` · ${t('library.withLyricsCount', { count: a.lyricsCount })}` : ''}`}
+                            {a.formats?.length ? ` · ${formatNames(a.formats)}` : ''}
                           </div>
                         </div>
                         <Button variant="ghost" onClick={() => removeAlbum(a)} disabled={Boolean(busy[a.id])} className="!font-medium !text-quiet hover:!text-white">
@@ -484,6 +491,7 @@ export function LibraryPage() {
                             >
                               {s.artistName}
                             </ResolvedMediaLink>
+                            {s.format ? ` · ${formatNames([s.format])}` : ''}
                           </div>
                         </div>
                         <div

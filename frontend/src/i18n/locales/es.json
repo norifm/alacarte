@@ -582,7 +582,16 @@
     "deleteSongBody": "Esto elimina el archivo de la canción y su archivo de letras de tu biblioteca.",
     "deletePlaylistTitle": "¿Eliminar la lista de reproducción «{{name}}»?",
     "deletePlaylistBody": "Esto elimina el archivo .m3u8 y cualquier carpeta de audio en Playlists/{{name}}/ a través de la API de la biblioteca.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "lossyTracks_one": "{{count}} pista está en un formato con pérdida.",
+    "lossyTracks_other": "{{count}} pistas están en un formato con pérdida.",
+    "upgrade": "Mejorar…",
+    "upgradeTitle": "Mejorar a calidad sin pérdida",
+    "upgradeBody": "Cada pista se descarga de nuevo en {{format}}. Su archivo antiguo se sustituye cuando el nuevo se ha comprobado, y las pistas que Apple Music no tiene sin pérdida se quedan como están.",
+    "upgradeStart_one": "Mejorar {{count}} pista",
+    "upgradeStart_other": "Mejorar {{count}} pistas",
+    "upgradeQueued": "En cola",
+    "upgradeFailed": "No se pudieron poner en cola las mejoras"
   },
   "queue": {
     "activeCount": "Activas ({{count}})",

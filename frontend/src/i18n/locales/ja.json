@@ -581,7 +581,16 @@
     "deleteSongBody": "この曲のファイルと歌詞サイドカーがライブラリから削除されます。",
     "deletePlaylistTitle": "プレイリスト「{{name}}」を削除しますか？",
     "deletePlaylistBody": "ライブラリ API を通じて、.m3u8 ファイルと Playlists/{{name}}/ 配下の音声フォルダーが削除されます。",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "lossyTracks_one": "{{count}} 曲が非可逆形式です。",
+    "lossyTracks_other": "{{count}} 曲が非可逆形式です。",
+    "upgrade": "アップグレード…",
+    "upgradeTitle": "ロスレスにアップグレード",
+    "upgradeBody": "各曲を {{format}} で再ダウンロードします。元のファイルは新しいファイルの確認後に置き換えられ、Apple Music にロスレス版がない曲はそのまま残ります。",
+    "upgradeStart_one": "{{count}} 曲をアップグレード",
+    "upgradeStart_other": "{{count}} 曲をアップグレード",
+    "upgradeQueued": "待機中",
+    "upgradeFailed": "アップグレードをキューに追加できませんでした"
   },
   "queue": {
     "activeCount": "アクティブ（{{count}}）",

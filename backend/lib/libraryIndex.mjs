@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { normalizeIsrc, normalizeUpc, readAudioIdentityTags } from './audioTags.mjs'
 import { getDb, getMeta, setMeta } from './db.mjs'
-import { groupOf, parseVariantSuffix } from './qualityGroups.mjs'
+import { audioFormat, groupOf, parseVariantSuffix } from './qualityGroups.mjs'
 import { readVersionMarker } from './folderLayout.mjs'
 import {
   isAlbumKeyVariantMatch,
@@ -24,7 +24,7 @@ const SCAN_TTL_MS = 30_000
 // edits (re-tagged files, mtime-preserving moves) are eventually picked up.
 // Bump when readAudioIdentityTags learns a new format, so cached rows are
 // re-read by one full scan instead of waiting for files to change.
-const IDENTITY_TAGS_VERSION = '5'
+const IDENTITY_TAGS_VERSION = '6'
 const FULL_RESCAN_MS =
   Math.max(1, Number(process.env.AMDL_FULL_RESCAN_HOURS) || 24) *
   60 *
@@ -342,6 +342,7 @@ async function scanAudioDir(dirPath, kind, artistName, ctx, acc) {
           ...(dirGroup ? { version: dirGroup } : {}),
           ...(tags.album ? { album: tags.album } : {}),
           ...(tags.artist ? { artist: tags.artist } : {}),
+          ...(tags.codec ? { codec: tags.codec } : {}),
         },
       })
       if (ctx.persist) upsertFileRow(ctx.db, row)
@@ -392,7 +393,7 @@ function parseFileRow(row) {
   try {
     meta = JSON.parse(row.meta || '{}')
   } catch {}
-  return { ...row, metaParsed: meta }
+  return { ...row, metaParsed: meta, format: audioFormat(row.path, meta.codec) }
 }
 
 function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedAt, acc, dirGroup = null, dirHasFlac = false) {
@@ -421,6 +422,7 @@ function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedA
       trackCount: rows.length,
       lyricsCount,
       hasLyrics: lyricsCount > 0,
+      formats: [...new Set(rows.map((r) => r.format).filter(Boolean))].sort(),
       addedAt: dirAddedAt,
     }
     acc.albums.push(album)
@@ -447,6 +449,7 @@ function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedA
         songName: row.song_name || '',
         relPath: toRel(row.path),
         hasLyrics: Boolean(row.metaParsed.hasLyrics),
+        format: row.format,
         addedAt: row.mtime,
       })
       if (row.song_key) acc.singlesSongKeys.add(row.song_key)
@@ -469,6 +472,8 @@ function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedA
     }
     noteFile(acc, {
       rel: toRel(row.path),
+      name: row.song_name || '',
+      format: row.format,
       group: versionGroup || 'primary',
       isrc: row.isrc || '',
       artist: row.metaParsed.artist || '',
@@ -908,7 +913,7 @@ export async function findSongPathInLibrary(
 
 // Folder names went through sanitizeSegment, so compare requested album
 // names in the same form.
-function albumMatchName(name) {
+export function albumMatchName(name) {
   return normalizeForMatchKey(stripTrailingYear(sanitizeSegment(name))).toLowerCase()
 }
 

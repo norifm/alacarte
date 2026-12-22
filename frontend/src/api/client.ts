@@ -136,7 +136,7 @@ export type AlbumDetail = Album & {
 
 export type Job = {
   id: string
-  kind: 'album' | 'song' | 'playlist'
+  kind: 'album' | 'song' | 'playlist' | 'upgrade'
   status: 'queued' | 'running' | 'done' | 'failed'
   progress: number
   albumId: string
@@ -334,6 +334,7 @@ export type LibrarySingle = {
   songName: string
   relPath: string
   hasLyrics: boolean
+  format?: AudioFormat | null
   addedAt?: number
 }
 
@@ -341,6 +342,19 @@ export type SearchOptions = {
   types?: string
   limit?: number
   offset?: number
+}
+
+export type AudioFormat = 'flac' | 'alac' | 'aac' | 'atmos' | 'mp3' | 'opus' | 'ogg'
+
+// Lossy files of one album folder, or one loose single.
+export type LibraryUpgrade = {
+  id: string
+  kind: 'album' | 'single'
+  name: string
+  artistName: string
+  formats: AudioFormat[]
+  trackCount: number
+  queued: boolean
 }
 
 export type LibraryAlbum = {
@@ -354,6 +368,7 @@ export type LibraryAlbum = {
   trackCount: number
   lyricsCount: number
   hasLyrics: boolean
+  formats?: AudioFormat[]
   addedAt?: number
 }
 
@@ -942,6 +957,13 @@ export const api = {
       albumVersionGroups?: Record<string, QualityGroup[]>
       totals: { albums: number; singles: number; playlists?: number }
     }>('/api/library'),
+  libraryUpgrades: () =>
+    http<{ groups: LibraryUpgrade[]; quality: 'flac' | 'alac' }>('/api/library/upgrades'),
+  startLibraryUpgrades: (ids: string[]) =>
+    http<{ queued: number }>('/api/library/upgrades', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
   libraryPresence: (payload: {
     albums?: Array<{ id: string; artistName: string; albumName: string; upc?: string | null }>
     songs?: Array<{ id: string; artistName: string; songName: string; isrc?: string | null }>

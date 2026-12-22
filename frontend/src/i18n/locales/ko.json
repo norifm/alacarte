@@ -581,7 +581,16 @@
     "deleteSongBody": "라이브러리에서 곡 파일과 가사 파일이 삭제됩니다.",
     "deletePlaylistTitle": "플레이리스트 \"{{name}}\"을(를) 삭제할까요?",
     "deletePlaylistBody": "라이브러리 API를 통해 .m3u8 파일과 Playlists/{{name}}/ 아래의 오디오 폴더가 삭제됩니다.",
-    "cancel": "취소"
+    "cancel": "취소",
+    "lossyTracks_one": "트랙 {{count}}개가 손실 형식입니다.",
+    "lossyTracks_other": "트랙 {{count}}개가 손실 형식입니다.",
+    "upgrade": "업그레이드…",
+    "upgradeTitle": "무손실로 업그레이드",
+    "upgradeBody": "각 트랙을 {{format}}(으)로 다시 다운로드합니다. 기존 파일은 새 파일을 확인한 후 교체되며, Apple Music에 무손실 버전이 없는 트랙은 그대로 유지됩니다.",
+    "upgradeStart_one": "트랙 {{count}}개 업그레이드",
+    "upgradeStart_other": "트랙 {{count}}개 업그레이드",
+    "upgradeQueued": "대기 중",
+    "upgradeFailed": "업그레이드를 대기열에 추가하지 못했습니다"
   },
   "queue": {
     "activeCount": "진행 중 ({{count}})",

@@ -8,7 +8,7 @@ import { normalizeForMatchKey } from './libraryMatchKey.mjs'
 const CREDIT_SPLIT_RE = /\s*[,;&/+]\s*|\s+(?:and|x|with|vs\.?|feat\.?|ft\.?|featuring)\s+/i
 
 // "DJ Sammy & Yanou featuring Do" -> dj sammy, yanou, do
-function creditNames(artist) {
+export function creditNames(artist) {
     const text = normalizeForMatchKey(artist)
         .toLowerCase()
         .replace(/[()[\]]/g, ' ')

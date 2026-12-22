@@ -1,3 +1,5 @@
+import type { AudioFormat } from '../api/client'
+
 import i18n from '../i18n'
 
 export function stripYear(title: string | null | undefined): string {
@@ -20,4 +22,18 @@ export function formatRelativeTime(ts: number) {
   if (diff < 3_600_000) return i18n.t('following.relativeMinutesAgo', { count: Math.round(diff / 60_000) })
   if (diff < 86_400_000) return i18n.t('following.relativeHoursAgo', { count: Math.round(diff / 3_600_000) })
   return i18n.t('following.relativeDaysAgo', { count: Math.round(diff / 86_400_000) })
+}
+
+const FORMAT_LABELS: Record<AudioFormat, string> = {
+  flac: 'FLAC',
+  alac: 'ALAC',
+  aac: 'AAC',
+  atmos: 'Atmos',
+  mp3: 'MP3',
+  opus: 'Opus',
+  ogg: 'Ogg',
+}
+
+export function formatNames(formats: Array<AudioFormat | null | undefined> = []) {
+  return formats.flatMap((format) => (format ? [FORMAT_LABELS[format]] : [])).join(', ')
 }

@@ -21,7 +21,9 @@ import {
   scanLibrary,
   stripTrailingYear,
 } from '../lib/libraryIndex.mjs'
+import { upgradeGroups } from '../lib/libraryUpgrade.mjs'
 import { triggerNavidromeScan } from '../lib/navidromeApi.mjs'
+import { activeUpgradeIds, enqueueUpgrades, upgradeQuality } from '../lib/queue.mjs'
 import { readSettings } from '../lib/settingsStore.mjs'
 
 export const libraryRouter = express.Router()
@@ -139,6 +141,32 @@ libraryRouter.post('/presence', async (req, res) => {
     }
 
     res.json({ albums, songs, playlists, albumTracks })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// Lossy files that could be replaced with a lossless download.
+libraryRouter.get('/upgrades', async (_req, res) => {
+  try {
+    const active = activeUpgradeIds()
+    const groups = upgradeGroups(await scanLibrary()).map(({ files, ...group }) => ({
+      ...group,
+      trackCount: files.length,
+      queued: active.has(group.id),
+    }))
+    res.json({ groups, quality: upgradeQuality(await readSettings()) })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+libraryRouter.post('/upgrades', async (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : []
+  if (ids.length === 0) return res.status(400).json({ error: 'ids required' })
+  try {
+    const jobs = await enqueueUpgrades(ids)
+    res.status(202).json({ queued: jobs.length })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

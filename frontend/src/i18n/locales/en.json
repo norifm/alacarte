@@ -582,7 +582,16 @@
     "deleteSongBody": "This removes the song file and its lyrics sidecar from your library.",
     "deletePlaylistTitle": "Delete playlist \"{{name}}\"?",
     "deletePlaylistBody": "This removes the .m3u8 file and any audio folder under Playlists/{{name}}/ via the library API.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "lossyTracks_one": "{{count}} track is in a lossy format.",
+    "lossyTracks_other": "{{count}} tracks are in a lossy format.",
+    "upgrade": "Upgrade…",
+    "upgradeTitle": "Upgrade to lossless",
+    "upgradeBody": "Each track is downloaded again as {{format}}. Its old file is replaced once the new one has been checked, and tracks Apple Music does not have in lossless stay as they are.",
+    "upgradeStart_one": "Upgrade {{count}} track",
+    "upgradeStart_other": "Upgrade {{count}} tracks",
+    "upgradeQueued": "Queued",
+    "upgradeFailed": "Could not queue the upgrades"
   },
   "queue": {
     "activeCount": "Active ({{count}})",

@@ -586,13 +586,17 @@ function makeJobFeedItem(job: Job, ts: number, id: string): ActivityFeedItem {
             ? "Track imported"
             : job.kind === "playlist"
               ? "Playlist imported"
-              : "Album imported";
+              : job.kind === "upgrade"
+                ? "Quality upgraded"
+                : "Album imported";
     const queuedTitle =
         job.kind === "song"
             ? "Queued track import"
             : job.kind === "playlist"
               ? "Queued playlist import"
-              : "Queued album import";
+              : job.kind === "upgrade"
+                ? "Queued quality upgrade"
+                : "Queued album import";
     if (job.status === "done") {
         return {
             id,

@@ -26,7 +26,7 @@ export function normalizeUpc(value) {
 /**
  * Read ISRC / UPC / BARCODE (and `album` and `artist`, when tagged) from a FLAC Vorbis comment block, the comment
  * packet of an Ogg file, or the iTunes freeform atoms amdp writes into .m4a
- * files. Walks the FLAC
+ * files (those also get their `codec`: alac, aac or atmos). Walks the FLAC
  * metadata block chain with seeks, so comment blocks after large PICTURE
  * blocks are found too (ffmpeg remuxes reorder blocks). Fail-soft.
  */
@@ -154,7 +154,8 @@ async function readMp4IdentityTags(filePath) {
         if (size > MAX_MOOV_BYTES) return empty
         const moov = Buffer.alloc(size - headerLen)
         await fh.read(moov, 0, moov.length, offset + headerLen)
-        return parseMp4MoovIdentity(moov)
+        const codec = mp4AudioCodec(moov)
+        return { ...parseMp4MoovIdentity(moov), ...(codec ? { codec } : {}) }
       }
       offset += size
     }
@@ -178,6 +179,23 @@ function* mp4Boxes(buf, start = 0, end = buf.length) {
 
 function findMp4Box(buf, start, end, type) {
   for (const box of mp4Boxes(buf, start, end)) if (box.type === type) return box
+  return null
+}
+
+const MP4_CODECS = { alac: 'alac', mp4a: 'aac', 'ec-3': 'atmos', 'ac-3': 'atmos', 'ac-4': 'atmos' }
+
+// moov > trak > mdia > minf > stbl > stsd (full box + entry count) > first entry
+function mp4AudioCodec(moov) {
+  for (const trak of mp4Boxes(moov)) {
+    if (trak.type !== 'trak') continue
+    let box = trak
+    for (const type of ['mdia', 'minf', 'stbl', 'stsd']) {
+      box = box && findMp4Box(moov, box.start, box.end, type)
+    }
+    if (!box || box.start + 16 > box.end) continue
+    const codec = MP4_CODECS[moov.toString('latin1', box.start + 12, box.start + 16)]
+    if (codec) return codec
+  }
   return null
 }
 
@@ -499,6 +517,20 @@ export async function readAudioMetaTags(filePath) {
   }
 }
 
+/** Length of an audio file in seconds, or null when ffprobe cannot tell. */
+export async function readAudioDuration(filePath) {
+  try {
+    const { stdout } = await execFileAsync(
+      'ffprobe',
+      ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', filePath],
+      { timeout: 10_000 },
+    )
+    return Number.parseFloat(stdout) || null
+  } catch {
+    return null
+  }
+}
+
 // Reads the FLAC metadata blocks up to the first audio frame.
 async function readFlacMetadata(filePath) {
   const fh = await fsp.open(filePath, 'r')
@@ -729,7 +761,7 @@ export async function readTrackTags(filePath) {
     year,
     track: number('TRACKNUMBER', 'TRACK'),
     disc: number('DISCNUMBER', 'DISC'),
-    isrc: normalizeIsrc(first('ISRC')) || null,
+    isrc: normalizeIsrc(first('ISRC', 'TSRC')) || null,
     upc: normalizeUpc(first('BARCODE', 'UPC')) || null,
     compilation: compilation === '1' || /^true$/i.test(compilation || ''),
   }
