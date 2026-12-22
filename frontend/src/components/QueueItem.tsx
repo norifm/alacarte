@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import {
   Xmark as X,
   CheckCircle as CheckCircle2,
@@ -23,7 +23,7 @@ type Props = {
   dragHandle?: ReactNode
 }
 
-export function QueueItem({ job, onMoveTop, dragHandle }: Props) {
+export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }: Props) {
   const { t } = useTranslation()
   const cancelled = Boolean(job.cancelled || job.error === 'Cancelled')
   const unavailable = Boolean(job.unavailable)
@@ -154,4 +154,4 @@ export function QueueItem({ job, onMoveTop, dragHandle }: Props) {
       )}
     </div>
   )
-}
+})

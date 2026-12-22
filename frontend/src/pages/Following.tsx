@@ -31,10 +31,8 @@ import { FollowedPlaylistTable } from "../components/FollowedPlaylistTable";
 import { Card } from "../components/Card";
 import { PageTitle } from "../components/PageTitle";
 import { StaggeredItem, StaggeredList } from "../components/StaggeredList";
-import {
-    useActivityFeed,
-    type FollowingArtistState,
-} from "../hooks/useActivityFeed";
+import type { FollowingArtistState } from "../hooks/useActivityFeed";
+import { useFollowingLiveState } from "../hooks/useFollowingLiveState";
 import { useDownloadQualityPrompt } from "../hooks/useDownloadQualityPrompt";
 import { useQueue } from "../hooks/useQueue";
 import { ReleaseScopePicker } from "../components/ReleaseScopePicker";
@@ -61,8 +59,8 @@ export function FollowingPage() {
         setSearchParams(next, { replace: true });
     };
 
-    const { jobs, followingState, playlistFollowingState } = useActivityFeed();
-    const { backfill } = useQueue();
+    const { followingState, playlistFollowingState } = useFollowingLiveState();
+    const { jobs, active, backfill } = useQueue();
     const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt();
     const [listView, setListView] = useState(
         () => localStorage.getItem(VIEW_KEY) === "list",
@@ -79,23 +77,18 @@ export function FollowingPage() {
     const [syncingPlaylistId, setSyncingPlaylistId] = useState<string | null>(
         null,
     );
-    const activeJobsTotal = jobs.filter(
-        (j) => j.status === "queued" || j.status === "running",
-    ).length;
+    const activeJobsTotal = active.length;
     // Tracks per playlist that are queued, downloading or waiting for the queue.
     const inQueue = useMemo(() => {
         const counts: Record<string, number> = { ...backfill.playlists };
-        for (const j of jobs) {
-            if (
-                j.followedPlaylistId &&
-                (j.status === "queued" || j.status === "running")
-            ) {
+        for (const j of active) {
+            if (j.followedPlaylistId) {
                 counts[j.followedPlaylistId] =
                     (counts[j.followedPlaylistId] || 0) + 1;
             }
         }
         return counts;
-    }, [jobs, backfill]);
+    }, [active, backfill]);
     const livePlaylists = useMemo(
         () =>
             playlists.map((playlist) => {
@@ -621,11 +614,7 @@ function PlaylistFollowCard({
     const art = artworkUrl(playlist.artworkTemplate, 300);
 
     return (
-        <motion.div
-            layout
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="h-full"
-        >
+        <div className="h-full">
             <Card
                 hover
                 className="group relative flex h-full flex-col overflow-hidden p-4"
@@ -753,7 +742,7 @@ function PlaylistFollowCard({
                     </div>
                 </div>
             </Card>
-        </motion.div>
+        </div>
     );
 }
 
@@ -808,11 +797,7 @@ function ArtistFollowCard({
 
     const art = artworkUrl(artist.artworkTemplate, 300);
     return (
-        <motion.div
-            layout
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="h-full"
-        >
+        <div className="h-full">
             <Card
                 hover
                 className="group relative flex h-full flex-col overflow-hidden p-4"
@@ -938,6 +923,6 @@ function ArtistFollowCard({
                     </div>
                 </div>
             </Card>
-        </motion.div>
+        </div>
     );
 }

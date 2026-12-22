@@ -47,7 +47,7 @@ export function AlbumPage() {
     getAlbumTrackPresence,
     getAlbumVersionGroups,
   } = useLibraryPresence()
-  const { jobs } = useQueue()
+  const { getAlbumJob, getSongJob } = useQueue()
   const touchMode = useTouchMode()
   const appSettings = useAppSettings()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
@@ -73,16 +73,11 @@ export function AlbumPage() {
     : null
   const nothingOutYet = unreleasedMissing > 0 && missingCount === 0
 
-  const existingJob: Job | undefined = useMemo(
-    () =>
-      jobs.find(
-        (j) =>
-          j.albumId === id &&
-          j.kind === 'album' &&
-          (j.status === 'queued' || j.status === 'running'),
-      ) || ((album && isAlbumInLibrary(album)) ? jobs.find((j) => j.albumId === id && j.kind === 'album' && j.status === 'done') : undefined),
-    [jobs, id, album, isAlbumInLibrary],
-  )
+  const existingJob: Job | undefined = useMemo(() => {
+    if (!id) return undefined
+    const activeOrDone = getAlbumJob(id, Boolean(album && isAlbumInLibrary(album)), 'album')
+    return activeOrDone || undefined
+  }, [getAlbumJob, id, album, isAlbumInLibrary])
 
   useEffect(() => {
     let cancelled = false
@@ -92,17 +87,19 @@ export function AlbumPage() {
       .then((r) => {
         if (!cancelled) {
           setAlbum(r.album)
-          verifyAlbumPresence(r.album, true)
           if (r.album?.tracks?.length) {
-            verifyAlbumTracksPresence(
+            void verifyAlbumTracksPresence(
               {
                 id: r.album.id,
                 artistName: r.album.artistName,
                 name: r.album.name,
+                upc: r.album.upc,
                 tracks: r.album.tracks.map((tr) => ({ id: tr.id, name: tr.name, isrc: tr.isrc })),
               },
               true,
             )
+          } else {
+            void verifyAlbumPresence(r.album, true)
           }
         }
       })
@@ -119,11 +116,12 @@ export function AlbumPage() {
   useEffect(() => {
     if (!album?.tracks?.length) return
     if (ready && !trackPresence) {
-      verifyAlbumTracksPresence(
+      void verifyAlbumTracksPresence(
         {
           id: album.id,
           artistName: album.artistName,
           name: album.name,
+          upc: album.upc,
           tracks: album.tracks.map((tr) => ({ id: tr.id, name: tr.name, isrc: tr.isrc })),
         },
         false,
@@ -305,12 +303,10 @@ export function AlbumPage() {
               const notOut = track.released === false && !trackDownloaded
               const trackJob = trackDownloaded
                 ? null
-                : jobs.find(
-                    (j) =>
-                      (j.songId === track.id ||
-                        (j.albumId === album.id && j.kind === 'album')) &&
-                      (j.status === 'queued' || j.status === 'running'),
-                  ) || null
+                : getSongJob(track.id, false) ||
+                  (existingJob && (existingJob.status === 'queued' || existingJob.status === 'running')
+                    ? existingJob
+                    : null)
 
               return (
               <div

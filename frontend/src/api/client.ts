@@ -934,7 +934,7 @@ export const api = {
   resumeQueue: () => http<QueueState>('/api/queue/resume', { method: 'POST' }),
   retryFailedAndResume: () =>
     http<QueueState & { retried: number }>('/api/queue/retry-failed', { method: 'POST' }),
-  library: () =>
+  library: (refresh = false) =>
     http<{
       albums: LibraryAlbum[]
       singles: LibrarySingle[]
@@ -947,7 +947,7 @@ export const api = {
       albumVariants?: Record<string, QualityGroup[]>
       albumVersionGroups?: Record<string, QualityGroup[]>
       totals: { albums: number; singles: number; playlists?: number }
-    }>('/api/library'),
+    }>(refresh ? '/api/library?refresh=1' : '/api/library'),
   libraryUpgrades: () =>
     http<{ groups: LibraryUpgrade[]; quality: 'flac' | 'alac' }>('/api/library/upgrades'),
   startLibraryUpgrades: (ids: string[]) =>

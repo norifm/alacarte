@@ -30,7 +30,7 @@ import {
 } from "../components/ReleaseScopePicker";
 import { useCoverTint } from "../hooks/useCoverTint";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
-import { useActivityFeed } from "../hooks/useActivityFeed";
+import { useFollowingLiveState } from "../hooks/useFollowingLiveState";
 import { useAppSettings } from "../hooks/useAppSettings";
 
 export function ArtistPage() {
@@ -54,7 +54,7 @@ export function ArtistPage() {
     const [followReleaseScope, setFollowReleaseScope] =
         useState<ReleaseScope>("everything");
     const { isAlbumInLibrary } = useLibraryPresence();
-    const { followingState } = useActivityFeed();
+    const { followingState } = useFollowingLiveState();
     const appSettings = useAppSettings();
 
     useEffect(() => {

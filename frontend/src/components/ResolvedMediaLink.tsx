@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -121,18 +122,39 @@ export function ResolvedMediaLink({
     return promise
   }, [albumId, albumName, artistId, artistName, cacheKey, directPath, kind])
 
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const cancelPrewarm = useCallback(() => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current)
+      hoverTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => cancelPrewarm, [cancelPrewarm])
+
   const prewarm = useCallback(() => {
+    if (resolvedPath || directPath) return
+    cancelPrewarm()
+    hoverTimerRef.current = setTimeout(() => {
+      hoverTimerRef.current = null
+      void resolvePath()
+    }, 200)
+  }, [cancelPrewarm, directPath, resolvePath, resolvedPath])
+
+  const prewarmImmediate = useCallback(() => {
     if (!resolvedPath && !directPath) void resolvePath()
   }, [directPath, resolvePath, resolvedPath])
 
   const handleClick = useCallback(
     async (e: MouseEvent<HTMLAnchorElement>) => {
+      cancelPrewarm()
       if (directPath || resolvedPath || !fallbackPath) return
       e.preventDefault()
       const target = await resolvePath()
       navigate(target || fallbackPath)
     },
-    [directPath, fallbackPath, navigate, resolvePath, resolvedPath],
+    [cancelPrewarm, directPath, fallbackPath, navigate, resolvePath, resolvedPath],
   )
 
   const to = resolvedPath || directPath || fallbackPath || '#'
@@ -147,8 +169,10 @@ export function ResolvedMediaLink({
       className={className}
       onClick={handleClick}
       onMouseEnter={prewarm}
+      onMouseLeave={cancelPrewarm}
       onFocus={prewarm}
-      onTouchStart={prewarm}
+      onBlur={cancelPrewarm}
+      onTouchStart={prewarmImmediate}
     >
       {children}
     </Link>

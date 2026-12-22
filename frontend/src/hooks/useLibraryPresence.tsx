@@ -12,12 +12,18 @@ import {
   api,
   type Album,
   type LibraryAlbum,
+  type LibraryPlaylist,
   type LibrarySingle,
   type Playlist,
+  type QualityGroup,
   type Song,
 } from '../api/client'
-import { isAlbumKeyVariantMatch, makeAlbumMatchKey, makeSongMatchKey } from '../lib/libraryMatchKey'
-import type { QualityGroup } from '../api/client'
+import {
+  indexAlbumKey,
+  isAlbumKeyVariantMatchIndexed,
+  makeAlbumMatchKey,
+  makeSongMatchKey,
+} from '../lib/libraryMatchKey'
 import { useEventStream } from './useEventStream'
 
 type AlbumLookup = Pick<Album, 'id' | 'artistName' | 'name'> & {
@@ -42,12 +48,17 @@ type AlbumTracksLookup = {
   id: string
   artistName: string
   name: string
+  upc?: string | null
   tracks: Array<{ id: string; name: string; isrc?: string | null }>
 }
 
 type LibraryPresenceContextValue = {
   loading: boolean
   ready: boolean
+  error: string | null
+  albums: LibraryAlbum[]
+  singles: LibrarySingle[]
+  playlists: LibraryPlaylist[]
   isAlbumInLibrary: (album: AlbumLookup | null | undefined) => boolean
   isSongInLibrary: (song: SongLookup | null | undefined) => boolean
   isPlaylistInLibrary: (playlist: PlaylistLookup | null | undefined) => boolean
@@ -60,11 +71,15 @@ type LibraryPresenceContextValue = {
   ) => Promise<AlbumTrackPresence | null>
   getAlbumTrackPresence: (albumId: string | null | undefined) => AlbumTrackPresence | null
   getAlbumVersionGroups: (album: AlbumLookup | null | undefined) => QualityGroup[]
-  refreshLibraryPresence: () => Promise<void>
+  refreshLibraryPresence: (force?: boolean) => Promise<void>
 }
 
 type PresenceSnapshot = {
+  albums: LibraryAlbum[]
+  singles: LibrarySingle[]
+  playlists: LibraryPlaylist[]
   albumKeys: Record<string, true>
+  albumKeysByAlbum: Map<string, string[][]>
   songKeys: Record<string, true>
   playlistIds: Record<string, true>
   isrcs: Record<string, true>
@@ -87,7 +102,11 @@ function normalizeUpcClient(value: string | null | undefined): string {
 
 export function LibraryPresenceProvider({ children }: { children: React.ReactNode }) {
   const [snapshot, setSnapshot] = useState<PresenceSnapshot>({
+    albums: [],
+    singles: [],
+    playlists: [],
     albumKeys: {},
+    albumKeysByAlbum: new Map(),
     songKeys: {},
     playlistIds: {},
     isrcs: {},
@@ -97,36 +116,46 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
   })
   const [loading, setLoading] = useState(true)
   const [ready, setReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const requestIdRef = useRef(0)
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const snapshotRef = useRef(snapshot)
+  snapshotRef.current = snapshot
 
-  const loadSnapshot = useCallback(async (silent = false) => {
+  const loadSnapshot = useCallback(async (silent = false, force = false) => {
     const requestId = ++requestIdRef.current
     if (!silent) setLoading(true)
+    setError(null)
     try {
-      const r = await api.library()
+      const r = await api.library(force)
       if (requestId !== requestIdRef.current) return
+      const variants = r.albumVersionGroups || r.albumVariants || {}
       setSnapshot((prev) => ({
         ...buildSnapshot(
           r.albums,
           r.singles,
+          r.playlists || [],
           r.playlistIds || [],
           r.songKeys || [],
           r.albumKeys || [],
           r.isrcs || [],
           r.upcs || [],
-          Object.entries(r.albumVariants || {}),
+          Object.entries(variants),
         ),
         albumTrackPresence: prev.albumTrackPresence,
       }))
       setReady(true)
+    } catch (err: any) {
+      if (requestId === requestIdRef.current) {
+        setError(err?.message || 'Failed to load library')
+      }
     } finally {
       if (!silent && requestId === requestIdRef.current) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    void loadSnapshot(false)
+    void loadSnapshot(false, false)
   }, [loadSnapshot])
 
   useEffect(() => {
@@ -135,15 +164,24 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
     }
   }, [])
 
+  const scheduleSilentRefresh = useCallback(
+    (delayMs = 800) => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = setTimeout(() => {
+        refreshTimerRef.current = null
+        void loadSnapshot(true, false)
+      }, delayMs)
+    },
+    [loadSnapshot],
+  )
+
   useEventStream((type, data) => {
     if (type === 'tags.backfill.progress') {
-      if (data?.done) {
-        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
-        refreshTimerRef.current = setTimeout(() => {
-          refreshTimerRef.current = null
-          void loadSnapshot(true)
-        }, 250)
-      }
+      if (data?.done) scheduleSilentRefresh(400)
+      return
+    }
+    if (type === 'library.changed') {
+      scheduleSilentRefresh(250)
       return
     }
     if (type !== 'job.update' || data?.status !== 'done') return
@@ -156,11 +194,7 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
         return { ...prev, albumTrackPresence: next }
       })
     }
-    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
-    refreshTimerRef.current = setTimeout(() => {
-      refreshTimerRef.current = null
-      void loadSnapshot(true)
-    }, 250)
+    scheduleSilentRefresh(800)
   })
 
   const isAlbumInLibrary = useCallback(
@@ -171,9 +205,9 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
       if (!key) return false
       if (snapshot.albumKeys[key]) return true
       // multi-artist releases are often imported under a shorter artist folder
-      return isAlbumKeyVariantMatch(Object.keys(snapshot.albumKeys), key)
+      return isAlbumKeyVariantMatchIndexed(snapshot.albumKeysByAlbum, key)
     },
-    [snapshot.albumKeys, snapshot.upcs],
+    [snapshot.albumKeys, snapshot.albumKeysByAlbum, snapshot.upcs],
   )
 
   const isSongInLibrary = useCallback(
@@ -209,6 +243,8 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
     [snapshot.playlistIds],
   )
 
+  // All verify* helpers read snapshotRef so their callback identity stays
+  // stable across snapshot updates and never re-triggers page load effects.
   const verifyAlbumPresence = useCallback(
     async (album: AlbumLookup | null | undefined, force = false) => {
       const artistName = String(album?.artistName || '').trim()
@@ -216,9 +252,10 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
       const key = makeAlbumKey(album)
       const upc = normalizeUpcClient(album?.upc)
       if (!artistName || !albumName) return false
+      const cur = snapshotRef.current
       if (!force) {
-        if (upc && snapshot.upcs[upc]) return true
-        if (key && snapshot.albumKeys[key]) return true
+        if (upc && cur.upcs[upc]) return true
+        if (key && cur.albumKeys[key]) return true
       }
       if (!key && !upc) return false
       const requestId = String(album?.id || key || upc)
@@ -226,28 +263,10 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
         albums: [{ id: requestId, artistName, albumName, upc: upc || null }],
       })
       const present = Boolean(r.albums?.[requestId])
-      if (present) {
-        setSnapshot((prev) => {
-          let next = prev
-          if (key && !prev.albumKeys[key]) {
-            next = { ...next, albumKeys: { ...next.albumKeys, [key]: true } }
-          }
-          if (upc && !prev.upcs[upc]) {
-            next = { ...next, upcs: { ...next.upcs, [upc]: true } }
-          }
-          return next
-        })
-      } else if (key) {
-        setSnapshot((prev) => {
-          if (!prev.albumKeys[key]) return prev
-          const next = { ...prev.albumKeys }
-          delete next[key]
-          return { ...prev, albumKeys: next }
-        })
-      }
+      setSnapshot((prev) => applyAlbumPresence(prev, { key, upc, present }))
       return present
     },
-    [snapshot.albumKeys, snapshot.upcs],
+    [],
   )
 
   const verifySongPresence = useCallback(
@@ -257,9 +276,10 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
       const key = makeSongKey(song)
       const isrc = normalizeIsrcClient(song?.isrc)
       if (!artistName || !songName) return false
+      const cur = snapshotRef.current
       if (!force) {
-        if (isrc && snapshot.isrcs[isrc]) return true
-        if (key && snapshot.songKeys[key]) return true
+        if (isrc && cur.isrcs[isrc]) return true
+        if (key && cur.songKeys[key]) return true
       }
       if (!key && !isrc) return false
       const requestId = String(song?.id || key || isrc)
@@ -288,14 +308,14 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
       }
       return present
     },
-    [snapshot.songKeys, snapshot.isrcs],
+    [],
   )
 
   const verifyPlaylistPresence = useCallback(
     async (playlist: PlaylistLookup | null | undefined, force = false) => {
       const id = String(playlist?.id || '')
       if (!id) return false
-      if (!force && snapshot.playlistIds[id]) return true
+      if (!force && snapshotRef.current.playlistIds[id]) return true
       const r = await api.libraryPresence({ playlists: [{ id }] })
       const present = Boolean(r.playlists?.[id])
       setSnapshot((prev) => {
@@ -307,7 +327,7 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
       })
       return present
     },
-    [snapshot.playlistIds],
+    [],
   )
 
   const verifyAlbumTracksPresence = useCallback(
@@ -317,10 +337,13 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
       const albumName = String(album?.name || '').trim()
       const tracks = (album?.tracks || []).filter((t) => t && t.id && t.name)
       if (!id || !artistName || !albumName || tracks.length === 0) return null
-      if (!force && snapshot.albumTrackPresence[id]) {
-        return snapshot.albumTrackPresence[id]
+      if (!force && snapshotRef.current.albumTrackPresence[id]) {
+        return snapshotRef.current.albumTrackPresence[id]
       }
+      const key = makeAlbumKey(album)
+      const upc = normalizeUpcClient(album?.upc)
       const r = await api.libraryPresence({
+        albums: [{ id, artistName, albumName, upc: upc || null }],
         albumTracks: [
           {
             id,
@@ -335,14 +358,20 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
         ],
       })
       const entry = r.albumTracks?.[id] || null
-      if (!entry) return null
-      setSnapshot((prev) => ({
-        ...prev,
-        albumTrackPresence: { ...prev.albumTrackPresence, [id]: entry },
-      }))
+      const albumPresent = Boolean(r.albums?.[id])
+      setSnapshot((prev) => {
+        let next = applyAlbumPresence(prev, { key, upc, present: albumPresent })
+        if (entry) {
+          next = {
+            ...next,
+            albumTrackPresence: { ...next.albumTrackPresence, [id]: entry },
+          }
+        }
+        return next
+      })
       return entry
     },
-    [snapshot.albumTrackPresence],
+    [],
   )
 
   const getAlbumTrackPresence = useCallback(
@@ -354,14 +383,21 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
     [snapshot.albumTrackPresence],
   )
 
-  const refreshLibraryPresence = useCallback(async () => {
-    await loadSnapshot(true)
-  }, [loadSnapshot])
+  const refreshLibraryPresence = useCallback(
+    async (force = false) => {
+      await loadSnapshot(true, force)
+    },
+    [loadSnapshot],
+  )
 
   const value = useMemo<LibraryPresenceContextValue>(
     () => ({
       loading,
       ready,
+      error,
+      albums: snapshot.albums,
+      singles: snapshot.singles,
+      playlists: snapshot.playlists,
       isAlbumInLibrary,
       isSongInLibrary,
       isPlaylistInLibrary,
@@ -374,18 +410,22 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
       refreshLibraryPresence,
     }),
     [
+      loading,
+      ready,
+      error,
+      snapshot.albums,
+      snapshot.singles,
+      snapshot.playlists,
       isAlbumInLibrary,
       isSongInLibrary,
       isPlaylistInLibrary,
-      loading,
-      ready,
-      refreshLibraryPresence,
       verifyAlbumPresence,
       verifySongPresence,
       verifyPlaylistPresence,
       verifyAlbumTracksPresence,
       getAlbumTrackPresence,
       getAlbumVersionGroups,
+      refreshLibraryPresence,
     ],
   )
 
@@ -404,9 +444,38 @@ export function useLibraryPresence() {
   return value
 }
 
+function applyAlbumPresence(
+  prev: PresenceSnapshot,
+  { key, upc, present }: { key: string; upc: string; present: boolean },
+): PresenceSnapshot {
+  if (present) {
+    let next = prev
+    if (key && !prev.albumKeys[key]) {
+      const nextByAlbum = new Map(prev.albumKeysByAlbum)
+      indexAlbumKey(nextByAlbum, key)
+      next = {
+        ...next,
+        albumKeys: { ...next.albumKeys, [key]: true },
+        albumKeysByAlbum: nextByAlbum,
+      }
+    }
+    if (upc && !prev.upcs[upc]) {
+      next = { ...next, upcs: { ...next.upcs, [upc]: true } }
+    }
+    return next
+  }
+  if (key && prev.albumKeys[key]) {
+    const nextKeys = { ...prev.albumKeys }
+    delete nextKeys[key]
+    return { ...prev, albumKeys: nextKeys }
+  }
+  return prev
+}
+
 function buildSnapshot(
   albums: LibraryAlbum[],
   singles: LibrarySingle[],
+  playlists: LibraryPlaylist[],
   playlistIdsArr: string[],
   songKeysArr: string[],
   albumKeysArr: string[] = [],
@@ -415,20 +484,26 @@ function buildSnapshot(
   albumVariantsArr: Array<[string, QualityGroup[]]> = [],
 ): PresenceSnapshot {
   const albumKeys: Record<string, true> = {}
+  const albumKeysByAlbum = new Map<string, string[][]>()
   const songKeys: Record<string, true> = {}
   const playlistIds: Record<string, true> = {}
   const isrcs: Record<string, true> = {}
   const upcs: Record<string, true> = {}
 
+  const addAlbumKey = (key: string) => {
+    if (!key || albumKeys[key]) return
+    albumKeys[key] = true
+    indexAlbumKey(albumKeysByAlbum, key)
+  }
+
   for (const key of albumKeysArr || []) {
-    if (key) albumKeys[String(key)] = true
+    if (key) addAlbumKey(String(key))
   }
 
   // Fallback if older server omitted albumKeys
   if (albumKeysArr.length === 0) {
     for (const album of albums) {
-      const key = makeAlbumKey(album)
-      if (key) albumKeys[key] = true
+      addAlbumKey(makeAlbumKey(album))
     }
   }
 
@@ -461,7 +536,11 @@ function buildSnapshot(
   }
 
   return {
+    albums,
+    singles,
+    playlists,
     albumKeys,
+    albumKeysByAlbum,
     songKeys,
     playlistIds,
     isrcs,

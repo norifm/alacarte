@@ -700,23 +700,14 @@ function SongList({ items }: { items: CloudLibrarySong[] }) {
 
 function CloudSongRow({ song }: { song: CloudLibrarySong }) {
   const { t } = useTranslation()
-  const { jobs } = useQueue()
+  const { getSongJob } = useQueue()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
   const { isAlbumInLibrary, isSongInLibrary, verifySongPresence, verifyAlbumPresence, ready } =
     useLibraryPresence()
   const matching = useMemo(() => {
     if (!song.catalogId) return null
-    return (
-      jobs.find(
-        (j) =>
-          j.kind === 'song' &&
-          j.songId === song.catalogId &&
-          (j.status === 'queued' || j.status === 'running'),
-      ) ||
-      jobs.find((j) => j.kind === 'song' && j.songId === song.catalogId) ||
-      null
-    )
-  }, [jobs, song.catalogId])
+    return getSongJob(song.catalogId, true)
+  }, [getSongJob, song.catalogId])
 
   const albumCatalog = song.catalogAlbumId
   const thumb = artworkUrl(song.artworkTemplate, 100)

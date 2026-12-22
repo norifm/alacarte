@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -17,34 +17,19 @@ type Props = {
   userCreatedBadge?: boolean
 }
 
-export function PlaylistCard({ playlist, href, libraryId = null, userCreatedBadge = false }: Props) {
+export const PlaylistCard = memo(function PlaylistCard({ playlist, href, libraryId = null, userCreatedBadge = false }: Props) {
   const { t } = useTranslation()
-  const { jobs } = useQueue()
+  const { getPlaylistJob } = useQueue()
   const { ready, isPlaylistInLibrary, verifyPlaylistPresence } = useLibraryPresence()
   const touchMode = useTouchMode()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
   const presenceLookup = libraryId ? { id: libraryId } : playlist
   const blocked = isPlaylistInLibrary(presenceLookup)
   const targetHref = href || `/playlist/${playlist.id}`
-  const matching = useMemo(() => {
-    const active = jobs.find(
-      (j) =>
-        j.kind === 'playlist' &&
-        ((libraryId && j.libraryPlaylistId === libraryId) || j.playlistId === playlist.id) &&
-        (j.status === 'queued' || j.status === 'running'),
-    )
-    if (active) return active
-    if (blocked) {
-      return (
-        jobs.find(
-          (j) =>
-            j.kind === 'playlist' &&
-            ((libraryId && j.libraryPlaylistId === libraryId) || j.playlistId === playlist.id),
-        ) || null
-      )
-    }
-    return null
-  }, [jobs, playlist.id, libraryId, blocked])
+  const matching = useMemo(
+    () => getPlaylistJob(playlist.id, libraryId, blocked),
+    [getPlaylistJob, playlist.id, libraryId, blocked],
+  )
   const busyOrDone =
     !!matching &&
     (matching.status === 'running' ||
@@ -134,4 +119,4 @@ export function PlaylistCard({ playlist, href, libraryId = null, userCreatedBadg
       </div>
     </div>
   )
-}
+})

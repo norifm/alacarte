@@ -103,6 +103,42 @@ export function makeSongMatchKey(
  * `<artist>::<album>`; ':' never survives sanitization, so '::' is safe
  * to split on.
  */
+export function indexAlbumKey(
+  byAlbum: Map<string, string[][]>,
+  key: string,
+): void {
+  const sep = key.lastIndexOf('::')
+  if (sep <= 0 || sep + 2 >= key.length) return
+  const artistTokens = key.slice(0, sep).split(' ').filter(Boolean)
+  if (artistTokens.length === 0) return
+  const albumKey = key.slice(sep + 2)
+  let list = byAlbum.get(albumKey)
+  if (!list) {
+    list = []
+    byAlbum.set(albumKey, list)
+  }
+  list.push(artistTokens)
+}
+
+export function isAlbumKeyVariantMatchIndexed(
+  byAlbum: Map<string, string[][]>,
+  key: string,
+): boolean {
+  const sep = key.lastIndexOf('::')
+  if (sep <= 0 || sep + 2 >= key.length) return false
+  const candidates = byAlbum.get(key.slice(sep + 2))
+  if (!candidates || candidates.length === 0) return false
+  const artistTokens = new Set(key.slice(0, sep).split(' ').filter(Boolean))
+  if (artistTokens.size === 0) return false
+  for (const existingTokens of candidates) {
+    const subset =
+      existingTokens.every((t) => artistTokens.has(t)) ||
+      [...artistTokens].every((t) => existingTokens.includes(t))
+    if (subset) return true
+  }
+  return false
+}
+
 export function isAlbumKeyVariantMatch(
   existingKeys: string[],
   key: string,

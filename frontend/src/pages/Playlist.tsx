@@ -21,7 +21,7 @@ import {
 } from '../api/client'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useQueue } from '../hooks/useQueue'
-import { useActivityFeed } from '../hooks/useActivityFeed'
+import { useFollowingLiveState } from '../hooks/useFollowingLiveState'
 import { useAppSettings } from '../hooks/useAppSettings'
 import { AdmChip } from '../components/AdmChip'
 import { Badge } from '../components/Badge'
@@ -60,9 +60,9 @@ export function PlaylistPage() {
   const [followQueuedCount, setFollowQueuedCount] = useState(0)
   const [followBanner, setFollowBanner] = useState<null | 'followed' | 'unfollowed'>(null)
   const [followQuality, setFollowQuality] = useState<QualityPreference>('flac')
-  const { jobs } = useQueue()
+  const { active, getPlaylistJob, getSongJob } = useQueue()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
-  const { playlistFollowingState } = useActivityFeed()
+  const { playlistFollowingState } = useFollowingLiveState()
   const appSettings = useAppSettings()
   const bannerTimersRef = useRef<number[]>([])
   const pageId = libraryId || catalogId
@@ -96,24 +96,13 @@ export function PlaylistPage() {
     if (livePlaylistState?.unfollowed) setFollowed(null)
   }, [livePlaylistState?.unfollowed])
 
-  const existingPlaylistJob = useMemo(
-    () =>
-      jobs.find(
-        (j) =>
-          j.kind === 'playlist' &&
-          ((libraryId && j.libraryPlaylistId === libraryId) ||
-            (catalogId && j.playlistId === catalogId)) &&
-          (j.status === 'queued' || j.status === 'running'),
-      ) ||
-      jobs.find(
-        (j) =>
-          j.kind === 'playlist' &&
-          ((libraryId && j.libraryPlaylistId === libraryId) ||
-            (catalogId && j.playlistId === catalogId)) &&
-          j.status === 'done',
-      ),
-    [jobs, catalogId, libraryId],
-  )
+  const existingPlaylistJob = useMemo(() => {
+    const job = getPlaylistJob(catalogId, libraryId, true)
+    if (!job) return undefined
+    return job.status === 'queued' || job.status === 'running' || job.status === 'done'
+      ? job
+      : undefined
+  }, [getPlaylistJob, catalogId, libraryId])
 
   useEffect(() => {
     let cancelled = false
@@ -132,16 +121,11 @@ export function PlaylistPage() {
   }, [catalogId, libraryId])
 
 
-  const activePlaylistTrackJobs = useMemo(
-    () =>
-      jobs.filter(
-        (j) =>
-          j.kind === 'song' &&
-          playlist?.tracks.some((track) => track.id === j.songId) &&
-          (j.status === 'queued' || j.status === 'running'),
-      ),
-    [jobs, playlist],
-  )
+  const activePlaylistTrackJobs = useMemo(() => {
+    if (!playlist?.tracks?.length) return []
+    const trackIds = new Set(playlist.tracks.map((track) => track.id))
+    return active.filter((j) => j.kind === 'song' && j.songId && trackIds.has(j.songId))
+  }, [active, playlist])
 
   const onDownload = async () => {
     if (!playlist) return
@@ -367,9 +351,7 @@ export function PlaylistPage() {
           </div>
           <div className="rows">
             {playlist.tracks.map((track, i) => {
-              const matchingJob = jobs.find(
-                (j) => j.songId === track.id && (j.status === 'queued' || j.status === 'running'),
-              )
+              const matchingJob = getSongJob(track.id, false)
               return (
                 <div
                   key={track.id}

@@ -37,7 +37,18 @@ const EMPTY: Results = { albums: [], artists: [], songs: [], playlists: [] }
 
 type Category = 'albums' | 'artists' | 'songs' | 'playlists'
 const ALL_CATS: Category[] = ['albums', 'artists', 'songs', 'playlists']
-const resultCache = new Map<string, Results>()
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000
+const resultCache = new Map<string, { at: number; results: Results }>()
+
+function getCachedSearch(term: string): Results | null {
+  const hit = resultCache.get(term)
+  if (!hit) return null
+  if (Date.now() - hit.at >= SEARCH_CACHE_TTL_MS) {
+    resultCache.delete(term)
+    return null
+  }
+  return hit.results
+}
 
 function parseCats(param: string | null): Category[] {
   if (!param) return ALL_CATS
@@ -69,7 +80,7 @@ export function SearchPage() {
       { replace: true },
     )
   const [results, setResults] = useState<Results>(
-    () => resultCache.get(urlQ.trim()) ?? EMPTY,
+    () => getCachedSearch(urlQ.trim()) ?? EMPTY,
   )
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -84,8 +95,13 @@ export function SearchPage() {
       setError(null)
       return
     }
-    const cached = resultCache.get(trimmed)
-    if (cached) setResults(cached)
+    const cached = getCachedSearch(trimmed)
+    if (cached) {
+      setResults(cached)
+      setError(null)
+      setLoading(false)
+      return
+    }
 
     const ctl = new AbortController()
     const timer = setTimeout(async () => {
@@ -104,14 +120,14 @@ export function SearchPage() {
           songs: r.songs,
           playlists: r.playlists ?? [],
         }
-        resultCache.set(trimmed, next)
+        resultCache.set(trimmed, { at: Date.now(), results: next })
         setResults(next)
       } catch (err: any) {
         if (!ctl.signal.aborted) setError(err?.message || t('search.searchFailed'))
       } finally {
         if (!ctl.signal.aborted) setLoading(false)
       }
-    }, cached ? 0 : 300)
+    }, 300)
     return () => {
       ctl.abort()
       clearTimeout(timer)
@@ -303,7 +319,7 @@ function Section({ title, children, empty }: { title: string; empty?: boolean; c
 
 function SongRow({ song }: { song: Song }) {
   const { t } = useTranslation()
-  const { jobs } = useQueue()
+  const { getSongJob } = useQueue()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
   const {
     ready,
@@ -315,12 +331,8 @@ function SongRow({ song }: { song: Song }) {
   const touchMode = useTouchMode()
   const matching = useMemo(() => {
     if (!song.id) return null
-    const active = jobs.find(
-      (j) => j.kind === 'song' && j.songId === song.id && (j.status === 'queued' || j.status === 'running'),
-    )
-    if (active) return active
-    return jobs.find((j) => j.kind === 'song' && j.songId === song.id) || null
-  }, [jobs, song.id])
+    return getSongJob(song.id, true)
+  }, [getSongJob, song.id])
 
   const canDownload = Boolean(song.albumId)
   const albumLookup = song.albumName

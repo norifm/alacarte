@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -20,9 +20,9 @@ type Props = {
   hideArtist?: boolean
 }
 
-export function AlbumCard({ album, size = 'md', alreadyInLibrary = false, hideArtist = false }: Props) {
+export const AlbumCard = memo(function AlbumCard({ album, size = 'md', alreadyInLibrary = false, hideArtist = false }: Props) {
   const { t } = useTranslation()
-  const { jobs } = useQueue()
+  const { getAlbumJob } = useQueue()
   const { ready, isAlbumInLibrary, verifyAlbumPresence, getAlbumTrackPresence } = useLibraryPresence()
   const touchMode = useTouchMode()
   const appSettings = useAppSettings()
@@ -39,16 +39,10 @@ export function AlbumCard({ album, size = 'md', alreadyInLibrary = false, hideAr
   )
   const fullByTracks = Boolean(trackPresence?.complete)
   const blocked = alreadyInLibrary || fullByTracks || (!trackPresence && isAlbumInLibrary(album))
-  const matching = useMemo(() => {
-    const active = jobs.find(
-      (j) =>
-        j.albumId === album.id &&
-        (j.status === 'queued' || j.status === 'running'),
-    )
-    if (active) return active
-    if (blocked) return jobs.find((j) => j.albumId === album.id) || null
-    return null
-  }, [jobs, album.id, blocked])
+  const matching = useMemo(
+    () => getAlbumJob(album.id, blocked),
+    [getAlbumJob, album.id, blocked],
+  )
   const busyOrDone =
     (!!matching &&
       (matching.status === 'running' ||
@@ -161,4 +155,4 @@ export function AlbumCard({ album, size = 'md', alreadyInLibrary = false, hideAr
       </div>
     </div>
   )
-}
+})
