@@ -532,7 +532,8 @@
     "abortConfirmTitle_other": "¿Cancelar {{count}} descargas activas?",
     "abortConfirmBody": "Esto cancela todas las descargas en cola y en curso. El historial de descargas completadas se conserva.",
     "cancel": "Cancelar",
-    "aborting": "Cancelando…"
+    "aborting": "Cancelando…",
+    "backfillWaiting": "{{count}} pistas más de listas entrarán en la cola a medida que se vacíe."
   },
   "library": {
     "loadFailed": "Error al cargar la biblioteca",
@@ -590,7 +591,14 @@
     "noCompletedDownloads": "Aún no hay descargas completadas.",
     "pause": "Pausar cola",
     "resume": "Reanudar cola",
-    "pausedNotice": "Cola en pausa. La descarga actual termina y no empieza ninguna nueva hasta que la reanudes."
+    "pausedNotice": "Cola en pausa. La descarga actual termina y no empieza ninguna nueva hasta que la reanudes.",
+    "interrupted": {
+      "wrapper": "Cola en pausa: el servicio de descarga dejó de funcionar",
+      "apple": "Cola en pausa: no se puede conectar con Apple Music"
+    },
+    "failedCount": "{{count}} con error",
+    "waitingCount": "{{count}} en espera, en orden",
+    "retryFailed": "Reintentar fallidas y reanudar"
   },
   "cloudLibrary": {
     "albumsLower": "álbumes",
@@ -679,8 +687,6 @@
     "notOnAppleMusic": "{{count}} no están en Apple Music",
     "syncedAt": "Sincronizado {{time}}",
     "waitingFirstSync": "Esperando la primera sincronización",
-    "tracksDownloading_one": "{{count}} pista descargándose…",
-    "tracksDownloading_other": "{{count}} pistas descargándose…",
     "syncNow": "Sincronizar ahora",
     "unfollow": "Dejar de seguir",
     "complete": "Completo",
@@ -693,7 +699,30 @@
     "relativeSecondsAgo": "hace {{count}}s",
     "relativeMinutesAgo": "hace {{count}}m",
     "relativeHoursAgo": "hace {{count}}h",
-    "relativeDaysAgo": "hace {{count}}d"
+    "relativeDaysAgo": "hace {{count}}d",
+    "viewCards": "Tarjetas",
+    "viewList": "Lista",
+    "missingOnly": "Solo con faltantes",
+    "nothingMissing": "A ninguna lista le faltan pistas.",
+    "selectAll": "Seleccionar las {{count}}",
+    "selectedCount": "{{count}} seleccionadas",
+    "selectPlaylist": "Seleccionar {{name}}",
+    "inQueue": "{{count}} en cola",
+    "bulkCounting": "Contando pistas faltantes…",
+    "bulkDownloadTitle_one": "¿Descargar {{count}} pista faltante?",
+    "bulkDownloadTitle_other": "¿Descargar {{count}} pistas faltantes?",
+    "bulkDownloadBody_one": "De {{count}} lista. Las pistas que se añadan después se seguirán descargando solas.",
+    "bulkDownloadBody_other": "De {{count}} listas. Una pista que esté en varias se descarga una vez, y las que se añadan después se seguirán descargando solas.",
+    "bulkAlreadyQueued_one": "{{count}} más ya está en la cola.",
+    "bulkAlreadyQueued_other": "{{count}} más ya están en la cola.",
+    "bulkNotSynced_one": "{{count}} lista aún no se ha sincronizado por completo, así que faltan pistas suyas en el recuento.",
+    "bulkNotSynced_other": "{{count}} listas aún no se han sincronizado por completo, así que faltan pistas suyas en el recuento.",
+    "futureOnly": "Solo pistas futuras",
+    "futureOnlyTitle_one": "¿Descargar solo las pistas futuras de {{count}} lista?",
+    "futureOnlyTitle_other": "¿Descargar solo las pistas futuras de {{count}} listas?",
+    "futureOnlyBody": "Las pistas que ya contienen se dejan como están, incluidas las faltantes que aún esperan entrar en la cola. Las descargas que ya están en la cola terminan.",
+    "futureOnlyDone_one": "{{count}} lista descarga ahora solo las pistas futuras.",
+    "futureOnlyDone_other": "{{count}} listas descargan ahora solo las pistas futuras."
   },
   "search": {
     "searchFailed": "Error en la búsqueda",

@@ -531,7 +531,8 @@
     "abortConfirmTitle_other": "要中止 {{count}} 項進行中的下載嗎？",
     "abortConfirmBody": "這會取消所有已加入佇列與正在執行的下載。已完成的紀錄會保留。",
     "cancel": "取消",
-    "aborting": "中止中…"
+    "aborting": "中止中…",
+    "backfillWaiting": "佇列騰出空間後，還有 {{count}} 首播放清單曲目會加入。"
   },
   "library": {
     "loadFailed": "載入資料庫失敗",
@@ -589,7 +590,14 @@
     "noCompletedDownloads": "尚無已完成的下載。",
     "pause": "暫停佇列",
     "resume": "繼續佇列",
-    "pausedNotice": "佇列已暫停。目前的下載會完成，恢復前不會開始新的下載。"
+    "pausedNotice": "佇列已暫停。目前的下載會完成，恢復前不會開始新的下載。",
+    "interrupted": {
+      "wrapper": "佇列已暫停：下載服務停止運作",
+      "apple": "佇列已暫停：無法連線到 Apple Music"
+    },
+    "failedCount": "{{count}} 項失敗",
+    "waitingCount": "{{count}} 項依序等待",
+    "retryFailed": "重試失敗項目並繼續"
   },
   "cloudLibrary": {
     "albumsLower": "專輯",
@@ -678,8 +686,6 @@
     "notOnAppleMusic": "{{count}} 首不在 Apple Music 上",
     "syncedAt": "已於 {{time}} 同步",
     "waitingFirstSync": "等待首次同步",
-    "tracksDownloading_one": "{{count}} 首曲目下載中…",
-    "tracksDownloading_other": "{{count}} 首曲目下載中…",
     "syncNow": "立即同步",
     "unfollow": "取消關注",
     "complete": "已完成",
@@ -692,7 +698,25 @@
     "relativeSecondsAgo": "{{count}} 秒前",
     "relativeMinutesAgo": "{{count}} 分鐘前",
     "relativeHoursAgo": "{{count}} 小時前",
-    "relativeDaysAgo": "{{count}} 天前"
+    "relativeDaysAgo": "{{count}} 天前",
+    "viewCards": "卡片",
+    "viewList": "列表",
+    "missingOnly": "僅顯示有缺少的",
+    "nothingMissing": "沒有播放清單缺少曲目。",
+    "selectAll": "全選（{{count}}）",
+    "selectedCount": "已選取 {{count}} 個",
+    "selectPlaylist": "選取 {{name}}",
+    "inQueue": "佇列中 {{count}} 首",
+    "bulkCounting": "正在計算缺少的曲目…",
+    "bulkDownloadTitle_one": "要下載 {{count}} 首缺少的曲目嗎？",
+    "bulkDownloadTitle_other": "要下載 {{count}} 首缺少的曲目嗎？",
+    "bulkDownloadBody": "來自 {{count}} 個播放清單。多個清單共有的曲目只下載一次，之後新增的曲目仍會自動下載。",
+    "bulkAlreadyQueued": "另有 {{count}} 首已在佇列中。",
+    "bulkNotSynced": "{{count}} 個播放清單尚未完全同步，部分曲目未計入。",
+    "futureOnly": "僅限之後新增",
+    "futureOnlyTitle": "這 {{count}} 個播放清單只下載之後新增的曲目嗎？",
+    "futureOnlyBody": "清單中現有的曲目保持不變，包括仍在等待加入佇列的缺少曲目。已在佇列中的下載會完成。",
+    "futureOnlyDone": "{{count}} 個播放清單現在只下載之後新增的曲目。"
   },
   "search": {
     "searchFailed": "搜尋失敗",

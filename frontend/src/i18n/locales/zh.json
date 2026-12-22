@@ -531,7 +531,8 @@
     "abortConfirmTitle_other": "中止 {{count}} 个正在进行的下载？",
     "abortConfirmBody": "这将取消所有排队中和正在进行的下载。已完成的历史记录会予以保留。",
     "cancel": "取消",
-    "aborting": "正在中止…"
+    "aborting": "正在中止…",
+    "backfillWaiting": "队列腾出空间后，还有 {{count}} 首播放列表曲目会加入。"
   },
   "library": {
     "loadFailed": "资料库加载失败",
@@ -589,7 +590,14 @@
     "noCompletedDownloads": "尚无已完成的下载。",
     "pause": "暂停队列",
     "resume": "继续队列",
-    "pausedNotice": "队列已暂停。当前下载会完成，恢复前不会开始新的下载。"
+    "pausedNotice": "队列已暂停。当前下载会完成，恢复前不会开始新的下载。",
+    "interrupted": {
+      "wrapper": "队列已暂停：下载服务停止工作",
+      "apple": "队列已暂停：无法连接 Apple Music"
+    },
+    "failedCount": "{{count}} 个失败",
+    "waitingCount": "{{count}} 个按顺序等待",
+    "retryFailed": "重试失败项并继续"
   },
   "cloudLibrary": {
     "albumsLower": "专辑",
@@ -678,8 +686,6 @@
     "notOnAppleMusic": "{{count}} 首不在 Apple Music 上",
     "syncedAt": "同步于 {{time}}",
     "waitingFirstSync": "等待首次同步",
-    "tracksDownloading_one": "{{count}} 首曲目正在下载…",
-    "tracksDownloading_other": "{{count}} 首曲目正在下载…",
     "syncNow": "立即同步",
     "unfollow": "取消关注",
     "complete": "已完成",
@@ -692,7 +698,25 @@
     "relativeSecondsAgo": "{{count}} 秒前",
     "relativeMinutesAgo": "{{count}} 分钟前",
     "relativeHoursAgo": "{{count}} 小时前",
-    "relativeDaysAgo": "{{count}} 天前"
+    "relativeDaysAgo": "{{count}} 天前",
+    "viewCards": "卡片",
+    "viewList": "列表",
+    "missingOnly": "仅显示有缺失的",
+    "nothingMissing": "没有播放列表缺少曲目。",
+    "selectAll": "全选（{{count}}）",
+    "selectedCount": "已选择 {{count}} 个",
+    "selectPlaylist": "选择 {{name}}",
+    "inQueue": "队列中 {{count}} 首",
+    "bulkCounting": "正在统计缺失曲目…",
+    "bulkDownloadTitle_one": "下载 {{count}} 首缺失曲目？",
+    "bulkDownloadTitle_other": "下载 {{count}} 首缺失曲目？",
+    "bulkDownloadBody": "来自 {{count}} 个播放列表。多个列表共有的曲目只下载一次，以后新增的曲目仍会自动下载。",
+    "bulkAlreadyQueued": "另有 {{count}} 首已在队列中。",
+    "bulkNotSynced": "{{count}} 个播放列表尚未完全同步，部分曲目未计入。",
+    "futureOnly": "仅限以后新增",
+    "futureOnlyTitle": "这 {{count}} 个播放列表只下载以后新增的曲目？",
+    "futureOnlyBody": "列表中现有的曲目保持不变，包括仍在等待加入队列的缺失曲目。已在队列中的下载会完成。",
+    "futureOnlyDone": "{{count}} 个播放列表现在只下载以后新增的曲目。"
   },
   "search": {
     "searchFailed": "搜索失败",

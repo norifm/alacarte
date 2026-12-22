@@ -125,6 +125,19 @@ export async function updateFollowedPlaylist(id, patchOrFn) {
     })
 }
 
+// Every track known today counts as seen, so a sync only queues later additions.
+export async function markTracksSeen(ids) {
+    return serialize(async () => {
+        const store = await readPlaylistsStore()
+        const records = [...new Set(ids)].map((id) => store.playlists[id]).filter(Boolean)
+        for (const record of records) {
+            record.knownTrackIds.push(...record.trackIndex.map((t) => t.id))
+        }
+        await writePlaylistsStore(store)
+        return records.length
+    })
+}
+
 export async function unfollowPlaylist(id) {
     return serialize(async () => {
         const store = await readPlaylistsStore()

@@ -27,6 +27,7 @@ const EVENT_TYPES = [
   'playlist-following.check',
   'playlist-following.download',
   'playlist-following.updated',
+  'playlist-following.backfill',
   'cloud-library.download-all.progress',
   'tags.backfill.progress',
   'lyrics.backfill.progress',

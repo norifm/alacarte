@@ -51,6 +51,7 @@ import { getDb, getMeta, setMeta } from './db.mjs'
 import { amdpNameCharLimit, normalizeForMatchKey, restoreTruncatedName } from './libraryMatchKey.mjs'
 import { findRecording } from './recordingMatch.mjs'
 import { normalizeIsrc, normalizeUpc, readAudioMetaTags, readTrackTags, writeAlbumArtistTag, writeAudioIdentityTags } from './audioTags.mjs'
+import { failedServiceOf, isWrapperFailure } from './serviceErrors.mjs'
 import { probeWrapperPorts } from './wrapperHealth.mjs'
 import { resolveMetadataName } from './metadataLanguage.mjs'
 import { getOriginalAlbumMeta, getOriginalPlaylistMeta } from './originalMetadataCache.mjs'
@@ -99,9 +100,17 @@ const state = {
   active: new Set(),
   running: new Map(), // id -> abortController
   paused: false,
+  // Set while the queue is paused because a service failed:
+  // { service, error, jobIds, at }
+  interruption: null,
+  // Jobs that failed on the same service since the last finished download.
+  outage: { service: null, jobIds: [], probing: false },
 }
 
 const QUEUE_PAUSED_KEY = 'queue_paused'
+const QUEUE_INTERRUPTION_KEY = 'queue_interruption'
+// Different jobs that have to fail on the same service before the queue pauses.
+const SERVICE_FAILURE_LIMIT = 3
 
 // Queued jobs run in queueSeq order (creation time until reordered), which
 // is also the seq persisted for restarts.
@@ -114,7 +123,17 @@ function queueSeq(job) {
 const holds = new Set()
 
 export function getQueueState() {
-  return { paused: state.paused, held: holds.size > 0 }
+  const { interruption } = state
+  return {
+    paused: state.paused,
+    held: holds.size > 0,
+    interruption: interruption && {
+      service: interruption.service,
+      error: interruption.error,
+      at: interruption.at,
+      failed: retryableJobs(interruption.jobIds).length,
+    },
+  }
 }
 
 export function holdQueue(reason) {
@@ -137,17 +156,92 @@ export function isQueueIdle() {
   return state.active.size === 0 && importingJobs.size === 0
 }
 
-// Pausing only stops new jobs from starting; the running one finishes.
-export function setQueuePaused(paused) {
-  state.paused = Boolean(paused)
+function persistPause() {
   try {
     setMeta(QUEUE_PAUSED_KEY, state.paused ? '1' : '0')
+    setMeta(QUEUE_INTERRUPTION_KEY, JSON.stringify(state.interruption))
   } catch (err) {
     console.error('queue pause persist failed:', err.message)
   }
+}
+
+// Pausing only stops new jobs from starting; the running one finishes.
+export function setQueuePaused(paused) {
+  state.paused = Boolean(paused)
+  if (!state.paused && state.interruption) {
+    // The service may still be down, so the first job to fail on it pauses the
+    // queue again. Jobs that were not retried stay on the list for next time.
+    const { service, jobIds } = state.interruption
+    state.outage = { service, jobIds: [...jobIds], probing: true }
+    state.interruption = null
+  }
+  persistPause()
   emitEvent('queue.state', getQueueState())
   if (!state.paused) setImmediate(tickQueue)
   return getQueueState()
+}
+
+// Every job fails the same way while the wrapper or Apple is down, so a few in
+// a row pause the queue and the jobs behind them stay queued. Failures about
+// one song neither count nor reset the count.
+function noteJobOutcome(job) {
+  if (job.status === 'done') {
+    state.outage = { service: null, jobIds: [], probing: false }
+    return
+  }
+  if (!job.failedService) return
+  const { outage } = state
+  if (!outage.probing && outage.service !== job.failedService) outage.jobIds = []
+  outage.service = job.failedService
+  outage.jobIds.push(job.id)
+  if (!outage.probing && outage.jobIds.length < SERVICE_FAILURE_LIMIT) return
+  state.paused = true
+  state.interruption = {
+    service: outage.service,
+    error: job.error,
+    jobIds: [...new Set(outage.jobIds)],
+    at: Date.now(),
+  }
+  persistPause()
+  console.error(`[queue] paused, ${outage.service} keeps failing: ${job.error}`)
+  emitEvent('queue.state', getQueueState())
+}
+
+function retryableJobs(ids) {
+  return ids
+    .map((id) => state.jobs.get(id))
+    .filter((j) => j?.status === 'failed' && !j.cancelled && !activeTwin(j))
+    .sort((a, b) => queueSeq(a) - queueSeq(b))
+}
+
+// The same download, queued again by hand after `job` failed.
+function activeTwin(job) {
+  const what = (j) => [j.kind, j.songId || j.playlistId || j.libraryPlaylistId || j.albumId, groupOf(j.quality)].join()
+  return [...state.jobs.values()].some(
+    (j) => j !== job && (j.status === 'queued' || j.status === 'running') && what(j) === what(job),
+  )
+}
+
+// Puts the downloads that failed in the outage back in front of the queue, as
+// the same jobs, and starts it again.
+export function retryFailedAndResume() {
+  const retry = retryableJobs(state.interruption?.jobIds || [])
+  for (const job of retry) {
+    const { failedTracks, reused, ...stats } = job.stats || {}
+    job.lastTrackError = null
+    updateJob(job.id, {
+      status: 'queued',
+      progress: 0,
+      message: 'Queued',
+      error: null,
+      failedService: null,
+      currentTrack: null,
+      stats: { ...stats, done: 0, failed: 0 },
+    })
+  }
+  state.queue = [...retry.map((j) => j.id), ...state.queue]
+  if (state.interruption) state.interruption.jobIds = []
+  return { ...setQueuePaused(false), retried: retry.length }
 }
 
 // Puts the listed queued jobs first, in the given order; queued jobs that
@@ -540,7 +634,8 @@ function persistJob(job, force = false) {
     if (force && (job.status === 'done' || job.status === 'failed')) {
       db.prepare(
         `DELETE FROM queue_jobs WHERE id IN (
-           SELECT id FROM queue_jobs ORDER BY seq DESC LIMIT -1 OFFSET ?
+           SELECT id FROM queue_jobs WHERE status IN ('done', 'failed')
+           ORDER BY updated_at DESC LIMIT -1 OFFSET ?
          )`,
       ).run(PERSIST_JOB_CAP)
     }
@@ -1273,6 +1368,7 @@ export async function initQueue() {
   }
   try {
     state.paused = getMeta(QUEUE_PAUSED_KEY) === '1'
+    state.interruption = state.paused ? JSON.parse(getMeta(QUEUE_INTERRUPTION_KEY)) : null
   } catch {}
   restorePersistedJobs()
   setImmediate(tickQueue)
@@ -1630,6 +1726,7 @@ async function tickQueue() {
     state.active.add(id)
     runInLane('batch', () => runJob(job)).finally(() => {
       state.active.delete(id)
+      noteJobOutcome(job)
       setImmediate(tickQueue)
     })
   }
@@ -2096,6 +2193,7 @@ async function runJob(job) {
         error,
         message: `Failed: ${error}`,
         cancelled: false,
+        failedService: failedServiceOf(err),
       })
     }
     await appendHistory(job).catch(() => {})
@@ -2233,17 +2331,6 @@ const WRAPPER_RESTART_COOLDOWN_MS = Math.max(
   Number(process.env.AMDL_WRAPPER_RESTART_COOLDOWN_MS || 10 * 60_000),
 )
 let lastWrapperRestartAt = 0
-
-const WRAPPER_FAILURE_PATTERNS = [
-  // connecting to the decrypt port; CDN errors start with 'Get "https://…'
-  /Failed to run v\d+: dial tcp/i,
-  /Failed to run v\d+: decryptFragment.*(EOF|connection reset|broken pipe|timeout)/i,
-  /invalid CKC|failed to get CKC/i,
-]
-
-function isWrapperFailure(output) {
-  return WRAPPER_FAILURE_PATTERNS.some((re) => re.test(output || ''))
-}
 
 // Restarts the wrapper at most once per cooldown, so a track Apple will never
 // decrypt does not restart it over and over. True when it is worth retrying.

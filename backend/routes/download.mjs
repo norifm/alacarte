@@ -8,6 +8,7 @@ import {
   cancelAllJobs,
   getJob,
 } from '../lib/queue.mjs'
+import { clearBackfill } from '../lib/playlistBackfill.mjs'
 
 export const downloadRouter = express.Router()
 
@@ -86,8 +87,10 @@ downloadRouter.post('/playlist', async (req, res) => {
 
 downloadRouter.post('/cancel-all', async (_req, res) => {
   try {
+    // First, so the cancelled jobs are not replaced by waiting playlist tracks.
+    const waiting = await clearBackfill()
     const r = await cancelAllJobs()
-    res.json(r)
+    res.json({ ...r, cancelled: r.cancelled + waiting })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
