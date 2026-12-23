@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api, artworkSrcSet, artworkUrl, type Album } from '../api/client'
 import { stripYear } from '../lib/format'
 import { cx } from '../lib/cx'
+import { prefetchRoute } from '../lib/prefetch'
 import { useAppSettings } from '../hooks/useAppSettings'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
@@ -48,7 +49,11 @@ export const AlbumCard = memo(function AlbumCard({ album, size = 'md', alreadyIn
   return (
     <div className="group relative flex min-w-0 flex-col">
       <div className="plate relative aspect-square w-full overflow-hidden rounded-card">
-        <Link to={`/album/${album.id}`} className="block h-full w-full">
+        <Link
+          to={`/album/${album.id}`}
+          onMouseEnter={() => prefetchRoute('/album/')}
+          className="block h-full w-full"
+        >
           {thumb ? (
             <img
               src={thumb}

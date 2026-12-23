@@ -43,6 +43,7 @@ import { useEventStream } from '../hooks/useEventStream'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
 import { useSongJob } from '../hooks/useQueue'
 import { cx } from '../lib/cx'
+import { getViewCache, setViewCache } from '../lib/viewCache'
 
 type TabKey = CloudLibraryKind
 type AnyItem = CloudLibraryAlbum | CloudLibraryPlaylist | CloudLibrarySong
@@ -123,13 +124,14 @@ export function CloudLibraryPage() {
     },
     [setSearchParams],
   )
-  const [health, setHealth] = useState<CloudLibraryHealth | null>(null)
-  const [healthLoading, setHealthLoading] = useState(true)
-  const [tabs, setTabs] = useState<AllTabs>({
-    albums: emptyTab<CloudLibraryAlbum>(),
-    playlists: emptyTab<CloudLibraryPlaylist>(),
-    songs: emptyTab<CloudLibrarySong>(),
-  })
+  const cachedHealth = getViewCache<CloudLibraryHealth>('cloud:health', 5 * 60 * 1000)
+  const [health, setHealth] = useState<CloudLibraryHealth | null>(cachedHealth)
+  const [healthLoading, setHealthLoading] = useState(!cachedHealth)
+  const [tabs, setTabs] = useState<AllTabs>(() => ({
+    albums: getViewCache<TabState<CloudLibraryAlbum>>('cloud:albums', 5 * 60 * 1000) || emptyTab<CloudLibraryAlbum>(),
+    playlists: getViewCache<TabState<CloudLibraryPlaylist>>('cloud:playlists', 5 * 60 * 1000) || emptyTab<CloudLibraryPlaylist>(),
+    songs: getViewCache<TabState<CloudLibrarySong>>('cloud:songs', 5 * 60 * 1000) || emptyTab<CloudLibrarySong>(),
+  }))
   const [confirmKind, setConfirmKind] = useState<TabKey | null>(null)
   const [bulkRunning, setBulkRunning] = useState<TabKey | null>(null)
   const [bulkProgress, setBulkProgress] = useState<{
@@ -153,10 +155,11 @@ export function CloudLibraryPage() {
     songs: new Set(),
   })
 
-  const checkHealth = useCallback(async () => {
-    setHealthLoading(true)
+  const checkHealth = useCallback(async (silent = false) => {
+    if (!silent) setHealthLoading(true)
     try {
       const h = await api.cloudLibraryHealth()
+      setViewCache('cloud:health', h)
       setHealth(h)
     } catch (err: any) {
       setHealth({ available: false, reason: 'probe-failed', error: err?.message })
@@ -165,15 +168,12 @@ export function CloudLibraryPage() {
     }
   }, [])
 
-  useEffect(() => {
-    checkHealth()
-  }, [checkHealth])
-
   const loadPage = useCallback(
-    async (kind: TabKey, mode: 'reset' | 'append') => {
+    async (kind: TabKey, mode: 'reset' | 'append', forceRefresh = false) => {
       const fetcher = fetchers[kind] as (
         offset?: number,
         limit?: number,
+        refresh?: boolean,
       ) => Promise<{ items: AnyItem[]; next: number | null; total: number | null }>
       const offset = mode === 'reset' ? 0 : tabs[kind].next ?? 0
       const inflight = inFlightRef.current[kind]
@@ -189,21 +189,23 @@ export function CloudLibraryPage() {
         },
       }))
       try {
-        const page = await fetcher(offset, PAGE_SIZE)
+        const page = await fetcher(offset, PAGE_SIZE, forceRefresh)
         setTabs((prev) => {
           const current = prev[kind]
           const merged =
             mode === 'reset' ? page.items : [...current.items, ...page.items]
+          const nextTab = {
+            items: merged as never,
+            total: page.total,
+            next: page.next,
+            loading: false,
+            loadingMore: false,
+            error: null,
+          }
+          setViewCache(`cloud:${kind}`, nextTab)
           return {
             ...prev,
-            [kind]: {
-              items: merged as never,
-              total: page.total,
-              next: page.next,
-              loading: false,
-              loadingMore: false,
-              error: null,
-            },
+            [kind]: nextTab,
           }
         })
       } catch (err: any) {
@@ -223,11 +225,21 @@ export function CloudLibraryPage() {
     [tabs],
   )
 
+  // Start health check and active tab fetch in parallel on cold visit so the
+  // first page doesn't wait behind a sequential health round-trip.
+  useEffect(() => {
+    void checkHealth(Boolean(cachedHealth))
+    if (tabs[activeTab].items.length === 0 && !tabs[activeTab].loading) {
+      void loadPage(activeTab, 'reset', false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     if (!health?.available) return
     const tab = tabs[activeTab]
-    if (tab.items.length === 0 && !tab.loading && !tab.error) {
-      loadPage(activeTab, 'reset')
+    if (tab.items.length === 0 && !tab.loading) {
+      void loadPage(activeTab, 'reset', false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, health?.available])
@@ -267,7 +279,7 @@ export function CloudLibraryPage() {
     })
   })
 
-  const refresh = () => loadPage(activeTab, 'reset')
+  const refresh = () => loadPage(activeTab, 'reset', true)
 
   useEffect(() => {
     if (confirmKind && appSettings?.quality) setBulkQuality(appSettings.quality)
@@ -308,7 +320,7 @@ export function CloudLibraryPage() {
   }
 
   if (!health?.available) {
-    return <NotConnectedScreen reason={health?.reason} error={health?.error} onRetry={checkHealth} />
+    return <NotConnectedScreen reason={health?.reason} error={health?.error} onRetry={() => void checkHealth(false)} />
   }
 
   const activeState = tabs[activeTab]

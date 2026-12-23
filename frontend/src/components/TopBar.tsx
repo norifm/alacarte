@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { HealthGlyph, HealthRow } from './HealthPill'
 import type { HealthReport } from '../api/client'
 import { cx } from '../lib/cx'
+import { prefetchRoute } from '../lib/prefetch'
 
 type Props = {
   health: HealthReport | null
@@ -62,7 +63,13 @@ export function TopBar({ health, loading }: Props) {
 
   // The very right of the bar opens Settings, lit while it is open.
   const settings = (
-    <NavLink to="/settings" className={({ isActive }) => cx('glyph quiet h-9 w-9', isActive && 'on')} aria-label={t('nav.settings')}>
+    <NavLink
+      to="/settings"
+      onMouseEnter={() => prefetchRoute('/settings')}
+      onFocus={() => prefetchRoute('/settings')}
+      className={({ isActive }) => cx('glyph quiet h-9 w-9', isActive && 'on')}
+      aria-label={t('nav.settings')}
+    >
       <Settings2 className="h-5 w-5" />
     </NavLink>
   )
@@ -80,6 +87,8 @@ export function TopBar({ health, loading }: Props) {
                 end={tab.end}
                 title={tab.label}
                 aria-label={tab.label}
+                onMouseEnter={() => prefetchRoute(tab.to)}
+                onFocus={() => prefetchRoute(tab.to)}
                 className={({ isActive }) =>
                   cx(
                     'top-tab flex h-9 items-center gap-[7px] whitespace-nowrap rounded-full px-3 text-[13px] hover:bg-[var(--hover)] hover:text-ink',

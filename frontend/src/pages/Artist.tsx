@@ -32,17 +32,28 @@ import { useCoverTint } from "../hooks/useCoverTint";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
 import { useFollowingLiveState } from "../hooks/useFollowingLiveState";
 import { useAppSettings } from "../hooks/useAppSettings";
+import { getViewCache, isViewFresh, setViewCache } from "../lib/viewCache";
 
 export function ArtistPage() {
     const { t } = useTranslation();
     const { id } = useParams<{ id: string }>();
-    const [artist, setArtist] = useState<ArtistT | null>(null);
+    const artistCacheKey = id ? `artist:${id}` : "";
+    const cachedArtistView = artistCacheKey
+        ? getViewCache<{ artist: ArtistT; albums: Album[] }>(artistCacheKey)
+        : null;
+    const [artist, setArtist] = useState<ArtistT | null>(
+        cachedArtistView?.artist ?? null,
+    );
     useCoverTint(artist?.artworkTemplate);
-    const [albums, setAlbums] = useState<Album[]>([]);
+    const [albums, setAlbums] = useState<Album[]>(
+        cachedArtistView?.albums ?? [],
+    );
     const [error, setError] = useState<string | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [followModalOpen, setFollowModalOpen] = useState(false);
-    const [following, setFollowing] = useState(false);
+    const [following, setFollowing] = useState(
+        () => Boolean(id && getViewCache<boolean>(`followedArtist:${id}`)),
+    );
     const [followSubmitting, setFollowSubmitting] = useState(false);
     const [queuedCount, setQueuedCount] = useState(0);
     const [followBanner, setFollowBanner] = useState<
@@ -84,16 +95,27 @@ export function ArtistPage() {
 
     useEffect(() => {
         if (!id) return;
+        const key = `artist:${id}`;
+        const cached = getViewCache<{ artist: ArtistT; albums: Album[] }>(key);
+        if (cached) {
+            setArtist(cached.artist);
+            setAlbums(cached.albums);
+            if (isViewFresh(key)) return;
+        } else {
+            setArtist(null);
+            setAlbums([]);
+        }
         let cancelled = false;
         api.artist(id)
             .then((r) => {
+                setViewCache(key, { artist: r.artist, albums: r.albums });
                 if (!cancelled) {
                     setArtist(r.artist);
                     setAlbums(r.albums);
                 }
             })
             .catch((err) => {
-                if (!cancelled) {
+                if (!cancelled && !cached) {
                     setError(err.message || t("artist.loadError"));
                 }
             });
@@ -104,10 +126,15 @@ export function ArtistPage() {
 
     useEffect(() => {
         if (!id) return;
+        const key = `followedArtist:${id}`;
+        const cached = getViewCache<boolean>(key);
+        if (cached !== null) setFollowing(cached);
         let cancelled = false;
         api.followedArtist(id)
             .then((r) => {
-                if (!cancelled) setFollowing(Boolean(r.artist));
+                const isFollowing = Boolean(r.artist);
+                setViewCache(key, isFollowing);
+                if (!cancelled) setFollowing(isFollowing);
             })
             .catch(() => {});
         return () => {
@@ -139,7 +166,9 @@ export function ArtistPage() {
                 quality,
                 followReleaseScope,
             );
-            setFollowing(Boolean(result.artist));
+            const isFollowing = Boolean(result.artist);
+            setFollowing(isFollowing);
+            setViewCache(`followedArtist:${id}`, isFollowing);
             setQueuedCount(result.queued);
             setFollowBanner("followed");
         } catch (err: any) {
@@ -157,6 +186,7 @@ export function ArtistPage() {
         try {
             await api.unfollowArtist(id);
             setFollowing(false);
+            setViewCache(`followedArtist:${id}`, false);
             setFollowBanner("unfollowed");
         } catch (err: any) {
             setError(err.message || t("artist.failedToUnfollow"));

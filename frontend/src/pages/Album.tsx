@@ -22,6 +22,7 @@ import { Button } from '../components/Button'
 import { DownloadButton } from '../components/DownloadButton'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
 import { stripYear, formatPercent } from '../lib/format'
+import { getViewCache, isViewFresh, setViewCache } from '../lib/viewCache'
 import { ReleaseHeader } from '../components/ReleaseHeader'
 import { cx } from '../lib/cx'
 
@@ -36,7 +37,9 @@ function formatDur(ms: number | undefined) {
 export function AlbumPage() {
   const { t, i18n } = useTranslation()
   const { id } = useParams<{ id: string }>()
-  const [album, setAlbum] = useState<AlbumDetail | null>(null)
+  const [album, setAlbum] = useState<AlbumDetail | null>(() =>
+    id ? getViewCache<AlbumDetail>(`album:${id}`) : null,
+  )
   const [error, setError] = useState<string | null>(null)
   const [enqueueing, setEnqueueing] = useState(false)
   const {
@@ -82,29 +85,42 @@ export function AlbumPage() {
   useEffect(() => {
     let cancelled = false
     if (!id) return
+    const key = `album:${id}`
+    const cached = getViewCache<AlbumDetail>(key)
+    const verifyLoaded = (a: AlbumDetail, force: boolean) => {
+      if (a?.tracks?.length) {
+        void verifyAlbumTracksPresence(
+          {
+            id: a.id,
+            artistName: a.artistName,
+            name: a.name,
+            upc: a.upc,
+            tracks: a.tracks.map((tr) => ({ id: tr.id, name: tr.name, isrc: tr.isrc })),
+          },
+          force,
+        )
+      } else {
+        void verifyAlbumPresence(a, force)
+      }
+    }
+    if (cached) {
+      setAlbum(cached)
+      verifyLoaded(cached, false)
+      if (isViewFresh(key)) return
+    } else {
+      setAlbum(null)
+    }
     api
       .album(id)
       .then((r) => {
+        setViewCache(key, r.album)
         if (!cancelled) {
           setAlbum(r.album)
-          if (r.album?.tracks?.length) {
-            void verifyAlbumTracksPresence(
-              {
-                id: r.album.id,
-                artistName: r.album.artistName,
-                name: r.album.name,
-                upc: r.album.upc,
-                tracks: r.album.tracks.map((tr) => ({ id: tr.id, name: tr.name, isrc: tr.isrc })),
-              },
-              true,
-            )
-          } else {
-            void verifyAlbumPresence(r.album, true)
-          }
+          verifyLoaded(r.album, true)
         }
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!cancelled && !cached) {
           setError(err.message || t('album.loadError'))
         }
       })

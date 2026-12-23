@@ -27,6 +27,7 @@ import { AdmChip } from '../components/AdmChip'
 import { Badge } from '../components/Badge'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
 import { formatPercent } from '../lib/format'
+import { getViewCache, isViewFresh, setViewCache } from '../lib/viewCache'
 import { ReleaseHeader } from '../components/ReleaseHeader'
 import { ProgressBar } from '../components/ProgressBar'
 import { Button } from '../components/Button'
@@ -50,10 +51,20 @@ export function PlaylistPage() {
   const params = useParams<{ id?: string; libraryId?: string }>()
   const libraryId = params.libraryId || null
   const catalogId = libraryId ? null : params.id || null
-  const [playlist, setPlaylist] = useState<AnyPlaylist | null>(null)
+  const pageId = libraryId || catalogId
+  const playlistCacheKey = libraryId
+    ? `libraryPlaylist:${libraryId}`
+    : catalogId
+      ? `playlist:${catalogId}`
+      : ''
+  const [playlist, setPlaylist] = useState<AnyPlaylist | null>(() =>
+    playlistCacheKey ? getViewCache<AnyPlaylist>(playlistCacheKey) : null,
+  )
   const [error, setError] = useState<string | null>(null)
   const [enqueueing, setEnqueueing] = useState(false)
-  const [followed, setFollowed] = useState<FollowedPlaylist | null>(null)
+  const [followed, setFollowed] = useState<FollowedPlaylist | null>(() =>
+    pageId ? getViewCache<FollowedPlaylist | null>(`followedPlaylist:${pageId}`) : null,
+  )
   const [followModalOpen, setFollowModalOpen] = useState(false)
   const [unfollowModalOpen, setUnfollowModalOpen] = useState(false)
   const [followSubmitting, setFollowSubmitting] = useState(false)
@@ -65,7 +76,6 @@ export function PlaylistPage() {
   const { playlistFollowingState } = useFollowingLiveState()
   const appSettings = useAppSettings()
   const bannerTimersRef = useRef<number[]>([])
-  const pageId = libraryId || catalogId
 
   const clearBannerTimers = () => {
     for (const t of bannerTimersRef.current) window.clearTimeout(t)
@@ -75,17 +85,21 @@ export function PlaylistPage() {
 
   useEffect(() => {
     if (!pageId) return
+    const key = `followedPlaylist:${pageId}`
+    const cached = getViewCache<FollowedPlaylist | null>(key)
+    if (cached !== null) setFollowed(cached)
     let cancelled = false
     api
       .followedPlaylist(pageId)
       .then((r) => {
+        setViewCache(key, r.playlist)
         if (!cancelled) setFollowed(r.playlist)
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [pageId, playlist])
+  }, [pageId])
 
   const livePlaylistState = followed
     ? playlistFollowingState[followed.id]
@@ -107,13 +121,22 @@ export function PlaylistPage() {
   useEffect(() => {
     let cancelled = false
     if (!libraryId && !catalogId) return
+    const key = libraryId ? `libraryPlaylist:${libraryId}` : `playlist:${catalogId}`
+    const cached = getViewCache<AnyPlaylist>(key)
+    if (cached) {
+      setPlaylist(cached)
+      if (isViewFresh(key)) return
+    } else {
+      setPlaylist(null)
+    }
     const loader = libraryId ? api.libraryPlaylist(libraryId) : api.playlist(catalogId!)
     loader
       .then((r) => {
+        setViewCache(key, r.playlist as AnyPlaylist)
         if (!cancelled) setPlaylist(r.playlist as AnyPlaylist)
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message || t('playlist.failedToLoad'))
+        if (!cancelled && !cached) setError(err.message || t('playlist.failedToLoad'))
       })
     return () => {
       cancelled = true

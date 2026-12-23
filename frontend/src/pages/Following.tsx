@@ -38,6 +38,7 @@ import { useQueue } from "../hooks/useQueue";
 import { ReleaseScopePicker } from "../components/ReleaseScopePicker";
 import { cx } from "../lib/cx";
 import { formatRelativeTime } from "../lib/format";
+import { getViewCache, setViewCache } from "../lib/viewCache";
 
 type FollowTab = "artists" | "playlists";
 
@@ -67,9 +68,11 @@ export function FollowingPage() {
     );
     const [missingOnly, setMissingOnly] = useState(false);
     const [futureOnlyCount, setFutureOnlyCount] = useState(0);
-    const [artists, setArtists] = useState<FollowedArtist[]>([]);
-    const [playlists, setPlaylists] = useState<FollowedPlaylist[]>([]);
-    const [loading, setLoading] = useState(true);
+    const cachedArtists = getViewCache<FollowedArtist[]>("following:artists");
+    const cachedPlaylists = getViewCache<FollowedPlaylist[]>("following:playlists");
+    const [artists, setArtists] = useState<FollowedArtist[]>(cachedArtists ?? []);
+    const [playlists, setPlaylists] = useState<FollowedPlaylist[]>(cachedPlaylists ?? []);
+    const [loading, setLoading] = useState(() => !cachedArtists && !cachedPlaylists);
     const [checking, setChecking] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [queuedCount, setQueuedCount] = useState(0);
@@ -123,22 +126,25 @@ export function FollowingPage() {
     });
     const showBulkButton = anyArtistMissing || activeJobsTotal > 0;
 
-    const reload = () => {
-        setLoading(true);
+    const reload = (silent = false) => {
+        if (!silent) setLoading(true);
         setError(null);
         Promise.all([api.following(), api.playlistFollowing()])
             .then(([artistResponse, playlistResponse]) => {
+                setViewCache("following:artists", artistResponse.artists);
+                setViewCache("following:playlists", playlistResponse.playlists);
                 setArtists(artistResponse.artists);
                 setPlaylists(playlistResponse.playlists);
             })
-            .catch((err) =>
-                setError(err.message || t("following.errorLoad")),
-            )
+            .catch((err) => {
+                if (!silent) setError(err.message || t("following.errorLoad"));
+            })
             .finally(() => setLoading(false));
     };
 
     useEffect(() => {
-        reload();
+        reload(Boolean(cachedArtists || cachedPlaylists));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const unfollow = async (id: string) => {

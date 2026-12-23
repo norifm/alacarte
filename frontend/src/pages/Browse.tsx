@@ -18,29 +18,35 @@ import { Button } from "../components/Button";
 import { StaggeredList, StaggeredItem } from "../components/StaggeredList";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
 import { useCoverTint } from "../hooks/useCoverTint";
+import { getViewCache, setViewCache } from "../lib/viewCache";
 
 const GRID =
     "grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]";
 
 function useBrowse<T>(
+    kind: string,
     id: string | undefined,
     load: (id: string, storefront: string | null) => Promise<T>,
 ) {
     const { t } = useTranslation();
     const storefront = useSearchParams()[0].get("storefront");
-    const [data, setData] = useState<T | null>(null);
+    const cacheKey = id ? `browse:${kind}:${id}:${storefront || ""}` : null;
+    const cached = cacheKey ? getViewCache<T>(cacheKey, 10 * 60 * 1000) : null;
+    const [data, setData] = useState<T | null>(cached);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
-        if (!id) return;
+        if (!id || !cacheKey) return;
         let cancelled = false;
-        setData(null);
+        const freshCache = getViewCache<T>(cacheKey, 10 * 60 * 1000);
+        setData(freshCache);
         setError(null);
         load(id, storefront)
             .then((r) => {
+                setViewCache(cacheKey, r);
                 if (!cancelled) setData(r);
             })
             .catch((err) => {
-                if (!cancelled) setError(err.message || t("artist.loadError"));
+                if (!cancelled && !freshCache) setError(err.message || t("artist.loadError"));
             });
         return () => {
             cancelled = true;
@@ -85,7 +91,7 @@ function Section({ title, empty, emptyText, children }: { title: string; empty: 
 export function CuratorPage() {
     const { t } = useTranslation();
     const { id } = useParams<{ id: string }>();
-    const { data, error } = useBrowse(id, api.curator);
+    const { data, error } = useBrowse("curator", id, api.curator);
     return (
         <div className="flex w-full flex-col gap-[var(--gap-section)]">
             {error && <Badge variant="bad">{error}</Badge>}
@@ -114,7 +120,7 @@ export function CuratorPage() {
 export function LabelPage() {
     const { t } = useTranslation();
     const { id } = useParams<{ id: string }>();
-    const { data, error } = useBrowse(id, api.label);
+    const { data, error } = useBrowse("label", id, api.label);
     const [modalOpen, setModalOpen] = useState(false);
     const [queuedCount, setQueuedCount] = useState(0);
     const { isAlbumInLibrary } = useLibraryPresence();

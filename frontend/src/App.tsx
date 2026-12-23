@@ -12,22 +12,31 @@ import { useAppSettings } from './hooks/useAppSettings'
 import { LibraryPresenceProvider } from './hooks/useLibraryPresence'
 import { QueueProvider } from './hooks/useQueue'
 import { applyUiLanguage } from './i18n'
+import { routeLoaders } from './lib/prefetch'
 import { setLook } from './lib/seasons'
 import { Dots } from './components/Dots'
 import { api, type AuthState, setUnauthorizedHandler } from './api/client'
 
-const SearchPage = lazy(() => import('./pages/Search').then((m) => ({ default: m.SearchPage })))
-const LibraryPage = lazy(() => import('./pages/Library').then((m) => ({ default: m.LibraryPage })))
-const AlbumPage = lazy(() => import('./pages/Album').then((m) => ({ default: m.AlbumPage })))
-const ArtistPage = lazy(() => import('./pages/Artist').then((m) => ({ default: m.ArtistPage })))
-const PlaylistPage = lazy(() => import('./pages/Playlist').then((m) => ({ default: m.PlaylistPage })))
-const CuratorPage = lazy(() => import('./pages/Browse').then((m) => ({ default: m.CuratorPage })))
-const LabelPage = lazy(() => import('./pages/Browse').then((m) => ({ default: m.LabelPage })))
-const StatusPage = lazy(() => import('./pages/Status').then((m) => ({ default: m.StatusPage })))
-const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
-const FollowingPage = lazy(() => import('./pages/Following').then((m) => ({ default: m.FollowingPage })))
-const ImportsPage = lazy(() => import('./pages/Imports').then((m) => ({ default: m.ImportsPage })))
-const CloudLibraryPage = lazy(() => import('./pages/CloudLibrary').then((m) => ({ default: m.CloudLibraryPage })))
+const SearchPage = lazy(() => routeLoaders.search().then((m) => ({ default: m.SearchPage })))
+const LibraryPage = lazy(() => routeLoaders.library().then((m) => ({ default: m.LibraryPage })))
+const AlbumPage = lazy(() => routeLoaders.album().then((m) => ({ default: m.AlbumPage })))
+const ArtistPage = lazy(() => routeLoaders.artist().then((m) => ({ default: m.ArtistPage })))
+const PlaylistPage = lazy(() => routeLoaders.playlist().then((m) => ({ default: m.PlaylistPage })))
+const CuratorPage = lazy(() => routeLoaders.browse().then((m) => ({ default: m.CuratorPage })))
+const LabelPage = lazy(() => routeLoaders.browse().then((m) => ({ default: m.LabelPage })))
+const StatusPage = lazy(() => routeLoaders.status().then((m) => ({ default: m.StatusPage })))
+const SettingsPage = lazy(() => routeLoaders.settings().then((m) => ({ default: m.SettingsPage })))
+const FollowingPage = lazy(() => routeLoaders.following().then((m) => ({ default: m.FollowingPage })))
+const ImportsPage = lazy(() => routeLoaders.imports().then((m) => ({ default: m.ImportsPage })))
+const CloudLibraryPage = lazy(() => routeLoaders.cloudLibrary().then((m) => ({ default: m.CloudLibraryPage })))
+
+// Start checking auth state immediately at module load so it overlaps with React boot.
+let initialAuthPromise: Promise<AuthState> | null = api.authState().catch(() => {
+  initialAuthPromise = null
+  return Promise.reject(new Error('auth probe failed'))
+})
+// Prevent unhandled rejection before App mounts.
+initialAuthPromise.catch(() => {})
 
 type AuthLimits = {
   minPasswordLength: number
@@ -63,7 +72,9 @@ export default function App() {
   const refresh = useCallback(async () => {
     try {
       setBootError(null)
-      const state: AuthState = await api.authState()
+      const pending = initialAuthPromise
+      initialAuthPromise = null
+      const state: AuthState = await (pending || api.authState())
       if (state.authDisabled || state.authed) {
         setGate({ status: 'authed' })
         return

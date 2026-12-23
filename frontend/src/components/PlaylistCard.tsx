@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api, artworkSrcSet, artworkUrl, type Playlist } from '../api/client'
 import { cx } from '../lib/cx'
+import { prefetchRoute } from '../lib/prefetch'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
 import { usePlaylistJob } from '../hooks/useQueue'
@@ -37,7 +38,11 @@ export const PlaylistCard = memo(function PlaylistCard({ playlist, href, library
   return (
     <div className="group relative flex min-w-0 flex-col">
       <div className="plate relative aspect-square w-full overflow-hidden rounded-card">
-        <Link to={targetHref} className="block h-full w-full">
+        <Link
+          to={targetHref}
+          onMouseEnter={() => prefetchRoute('/playlist/')}
+          className="block h-full w-full"
+        >
           {thumb ? (
             <img
               src={thumb}

@@ -1077,17 +1077,17 @@ export const api = {
     }),
   cloudLibraryHealth: () =>
     http<CloudLibraryHealth>('/api/cloud-library/health'),
-  cloudLibraryAlbums: (offset = 0, limit = 100) =>
+  cloudLibraryAlbums: (offset = 0, limit = 100, refresh = false) =>
     http<CloudLibraryPage<CloudLibraryAlbum>>(
-      `/api/cloud-library/albums?offset=${offset}&limit=${limit}`,
+      `/api/cloud-library/albums?offset=${offset}&limit=${limit}${refresh ? '&refresh=1' : ''}`,
     ),
-  cloudLibraryPlaylists: (offset = 0, limit = 100) =>
+  cloudLibraryPlaylists: (offset = 0, limit = 100, refresh = false) =>
     http<CloudLibraryPage<CloudLibraryPlaylist>>(
-      `/api/cloud-library/playlists?offset=${offset}&limit=${limit}`,
+      `/api/cloud-library/playlists?offset=${offset}&limit=${limit}${refresh ? '&refresh=1' : ''}`,
     ),
-  cloudLibrarySongs: (offset = 0, limit = 100) =>
+  cloudLibrarySongs: (offset = 0, limit = 100, refresh = false) =>
     http<CloudLibraryPage<CloudLibrarySong>>(
-      `/api/cloud-library/songs?offset=${offset}&limit=${limit}`,
+      `/api/cloud-library/songs?offset=${offset}&limit=${limit}${refresh ? '&refresh=1' : ''}`,
     ),
   cloudLibraryDownloadAll: (kind: CloudLibraryKind, quality?: QualityPreference) =>
     http<CloudDownloadAllResult>('/api/cloud-library/download-all', {
