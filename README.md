@@ -76,7 +76,7 @@ By default output lands in `/music/<Artist>/<Album>/01. Track.flac` (or `/music/
 ## Quick start
 
 1. `git clone` this repo and `cd` into it
-2. Copy `.env.example` to `.env` and set `MUSIC_PATH` to your music library folder. For [octo-fiesta](#octo-fiesta), use a separate download folder instead
+2. Copy `.env.example` to `.env` and set `MUSIC_PATH` to your music library folder. For [octo-fiesta](#octo-fiesta), also mount a separate export folder
 3. Run `docker compose up -d --build`
 4. Open `http://<your-host>:7373`
 5. Grab the one-time setup token from the logs (`docker compose logs web`) and use it on the welcome screen with your new username and password
@@ -164,10 +164,22 @@ The "original" name is what Apple shows in your storefront's own language, so th
 
 [norifm/octo-fiesta](https://github.com/norifm/octo-fiesta) lets Subsonic clients search Apple Music and download songs on playback.
 
-1. Set alacarte’s `MUSIC_PATH` to a dedicated folder outside the library Navidrome scans, for example `/srv/alacarte-music`. This also changes where standalone downloads go. Octo-fiesta moves files out of this folder, including existing tracks it requests.
-2. Mount that folder read-write in octo-fiesta, for example `/srv/alacarte-music:/alacarte-music`. Keep its final library mount separate.
+1. Keep `MUSIC_PATH` pointed at your normal library. Create a separate folder outside it, writable by both containers. Add this to alacarte’s `docker-compose.override.yml` (merge with any existing `web` settings).
+
+   ```yaml
+   services:
+     web:
+       environment:
+         AMDL_OCTO_PATH: /alacarte-music
+       volumes:
+         - /srv/alacarte-music:/alacarte-music
+   ```
+
+2. Mount the same folder read-write in octo-fiesta, for example `/srv/alacarte-music:/alacarte-music`. Keep its final library mount separate. Octo-fiesta consumes the exported audio file. Already owned tracks are copied there so the originals stay in your library.
 3. Enable **Settings → Integrations** in alacarte. Set `AppleMusic__AlacarteUrl`, `AppleMusic__ApiToken` and `AppleMusic__AlacarteMusicPath` in the octo-fiesta container. Use an address reachable from octo-fiesta and the path **inside octo-fiesta** (`/alacarte-music` in this example). With its stock Compose file, the corresponding `.env` keys are `APPLE_MUSIC_ALACARTE_URL`, `APPLE_MUSIC_API_TOKEN` and `APPLE_MUSIC_ALACARTE_MUSIC_PATH`.
 4. Recreate the affected containers and play a remote song. Search can work even when the mount is missing. Check octo-fiesta’s startup log for the alacarte music folder if no job appears.
+
+Both kinds of downloads use the same queue. If you previously used a dedicated alacarte instance with its whole library mounted in octo-fiesta, leaving `AMDL_OCTO_PATH` unset preserves that behavior. Never share your main library as the export folder.
 
 The token only opens `/api/integration/v1`. The integration stays off until you enable it.
 

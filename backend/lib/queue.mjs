@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import fsp from 'node:fs/promises'
 
+import { checkOctoRoot, exportForOcto, octoRoot, sweepOctoExports } from './octoExport.mjs'
 import { emitEvent } from './eventBus.mjs'
 import { runInLane } from './appleGateway.mjs'
 import { readSettings, readAppleCreds } from './settingsStore.mjs'
@@ -227,7 +228,7 @@ function retryableJobs(ids) {
 
 // The same download, queued again by hand after `job` failed.
 function activeTwin(job) {
-  const what = (j) => [j.kind, j.upgradeOf || j.songId || j.playlistId || j.libraryPlaylistId || j.albumId, groupOf(j.quality)].join()
+  const what = (j) => [j.kind, Boolean(j.forOcto), j.upgradeOf || j.songId || j.playlistId || j.libraryPlaylistId || j.albumId, groupOf(j.quality)].join()
   return [...state.jobs.values()].some(
     (j) => j !== job && (j.status === 'queued' || j.status === 'running') && what(j) === what(job),
   )
@@ -1270,11 +1271,12 @@ async function enqueueLibraryPlaylist({ libraryId, storefront, quality }) {
   return jobPublic(job)
 }
 
-function activeSongJob(songId) {
+function activeSongJob(songId, forOcto = false) {
   for (const j of state.jobs.values()) {
     if (
       j.kind === 'song' &&
       j.songId === songId &&
+      Boolean(j.forOcto) === forOcto &&
       (j.status === 'queued' || j.status === 'running')
     ) {
       return jobPublic(j)
@@ -1284,12 +1286,12 @@ function activeSongJob(songId) {
 
 export async function enqueueSong(opts) {
   if (!opts?.songId) throw new Error('songId required')
-  const existing = activeSongJob(String(opts.songId))
+  const existing = activeSongJob(String(opts.songId), opts.forOcto)
   if (existing) return existing
-  return coalesceEnqueue(`song:${opts.songId}`, () => createSongJob(opts))
+  return coalesceEnqueue(`song:${opts.forOcto ? 'octo' : 'library'}:${opts.songId}`, () => createSongJob(opts))
 }
 
-async function createSongJob({ songId: requestedId, albumId, storefront, quality, followedPlaylistId }) {
+async function createSongJob({ songId: requestedId, albumId, storefront, quality, followedPlaylistId, forOcto = false }) {
   const id = crypto.randomUUID()
   const settings = await readSettings()
   const sf = storefront || settings.storefront
@@ -1314,7 +1316,7 @@ async function createSongJob({ songId: requestedId, albumId, storefront, quality
     })
     if (file) throw Object.assign(alreadyInLibraryError('Already in library'), { file: file.rel })
   } else if (
-    meta?.artistName &&
+    !forOcto && meta?.artistName &&
     (await hasSongInLibrary(meta.artistName, trackName, null, trackIsrc))
   ) {
     throw alreadyInLibraryError('Already in library')
@@ -1336,6 +1338,7 @@ async function createSongJob({ songId: requestedId, albumId, storefront, quality
     albumId: resolvedAlbumId,
     songId,
     requestedSongId: String(requestedId),
+    forOcto,
     followedPlaylistId: followedPlaylistId || null,
     albumTitle: trackOverride?.resolvedName || trackName,
     resolvedAlbumTitle: naming.albumTitle,
@@ -1370,7 +1373,7 @@ async function createSongJob({ songId: requestedId, albumId, storefront, quality
     stats: { total: 1, done: 0, failed: 0 },
   }
   // Different library IDs can resolve to the same album track.
-  const existing = activeSongJob(songId)
+  const existing = activeSongJob(songId, forOcto)
   if (existing) return existing
   state.jobs.set(id, job)
   state.queue.push(id)
@@ -1823,6 +1826,9 @@ async function sweepStagingRoots() {
   await ensureDir(activeStagingRoot)
   await cleanupStaleStagingDirs(activeStagingRoot)
   await cleanupStaleStagingDirs(inactiveStagingRoot)
+  await sweepOctoExports(STAGING_MAX_AGE_MS).catch((err) => {
+    console.error('octo-fiesta export cleanup failed:', err.message)
+  })
 }
 
 async function cleanupStaleStagingDirs(stagingRoot) {
@@ -1908,11 +1914,12 @@ async function runJob(job) {
       mediaUserToken: creds.mediaUserToken,
       stagingRoot: jobStaging,
     })
-    await preflightMusicTarget(settings, job)
+    if (job.forOcto) await checkOctoRoot()
+    else await preflightMusicTarget(settings, job)
     const tracks = Number(job.stats?.total) || 1
     await assertFreeSpace({
       stagingRoot,
-      musicRoot: MUSIC_ROOT,
+      musicRoot: job.forOcto ? octoRoot : MUSIC_ROOT,
       bytes: estimateJobBytes(
         job.kind === 'playlist' ? Math.min(tracks, PLAYLIST_SPACE_TRACK_CAP) : tracks,
         quality,
@@ -2165,6 +2172,18 @@ async function runJob(job) {
       /\.(flac|m4a|mp3)$/i.test(f),
     ).length
     if (audioCount === 0) throw await explainNoAudio(job)
+
+    if (job.forOcto) {
+      const audio = finalFiles.find((name) => /\.(flac|m4a|mp3)$/i.test(name))
+      if (audioCount !== 1) throw new Error('Expected one audio file for octo-fiesta')
+      const octoFile = await exportForOcto(path.join(albumPath, audio))
+      job.stats.done = 1
+      updateJob(job.id, {
+        status: 'done', progress: 100, message: 'Ready for octo-fiesta', octoFile,
+      })
+      await appendHistory(job)
+      return
+    }
 
     beginLibraryImport(job)
 

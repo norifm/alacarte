@@ -123,3 +123,15 @@ test('songs beyond the embedded album tracks keep their own ID', async () => {
   assert.equal(job.albumTitle, 'Track 500')
   assert.equal(job.albumId, '88')
 })
+
+test('octo-fiesta and regular downloads never share a song job', async () => {
+  const [regular, exported, repeated] = await Promise.all([
+    enqueueSong({ songId: '310' }),
+    enqueueSong({ songId: '310', forOcto: true }),
+    enqueueSong({ songId: '310', forOcto: true }),
+  ])
+  assert.notEqual(regular.id, exported.id)
+  assert.equal(exported.id, repeated.id)
+  assert.equal(state.jobs.get(exported.id).forOcto, true)
+  assert.equal((await enqueueSong({ songId: '310' })).id, regular.id)
+})

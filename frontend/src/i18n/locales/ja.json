@@ -229,7 +229,7 @@
     "letOctoFiestaUseAlacarte": "octo-fiesta から alacarte を利用できるようにする",
     "octoFiestaLinkText": "filipton の octo-fiesta",
     "octoFiestaDescription": "は Subsonic プロキシで、alacarte 経由で音楽アプリに Apple Music を追加します。",
-    "octoFiestaSetupHint": "octo-fiesta から接続できるアドレスを使い、MUSIC_PATH は Navidrome のライブラリ外に設定してください。octo-fiesta に読み書き可能な /alacarte-music としてマウントするか、下のパスを調整してください。octo-fiesta はこのフォルダーからファイルを移動します。",
+    "octoFiestaSetupHint": "MUSIC_PATH はライブラリ用のままにします。別のフォルダーを両方のコンテナに読み書き可能でマウントし、各コンテナ内のパスを alacarte の AMDL_OCTO_PATH と octo-fiesta の下記のパスに設定してください。octo-fiesta から接続できるアドレスを使ってください。",
     "hideToken": "トークンを隠す",
     "showToken": "トークンを表示",
     "copyToken": "トークンをコピー",

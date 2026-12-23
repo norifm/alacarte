@@ -17,6 +17,7 @@ import {
   invalidateLibraryCache,
   scanLibraryOnce,
 } from './libraryIndex.mjs'
+import { checkOctoRoot, exportForOcto, octoRoot } from './octoExport.mjs'
 import { enqueueSong, getJob, notReleasedError } from './queue.mjs'
 import { readSettings } from './settingsStore.mjs'
 
@@ -203,8 +204,12 @@ async function findInLibrary(song, index = null) {
 
 const JOB_POLL_MS = 1000
 
-// Returns the song's library-relative path, downloading it through the
-// normal queue first when it is not in the library yet.
+// Paths are relative to the folder mounted in octo-fiesta.
+async function existingSong(song, relativePath) {
+  const file = octoRoot ? await exportForOcto(path.join(getMusicRoot(), relativePath)) : relativePath
+  return { status: 'existing', path: file, song }
+}
+
 export async function ensureSongInLibrary(id, { timeoutMs = 15 * 60_000, pollMs = JOB_POLL_MS } = {}) {
   let song
   try {
@@ -219,17 +224,18 @@ export async function ensureSongInLibrary(id, { timeoutMs = 15 * 60_000, pollMs 
     throw err
   }
   const existing = await findInLibrary(song)
-  if (existing) return { status: 'existing', path: existing, song }
+  if (existing) return existingSong(song, existing)
 
   const { storefront } = await context()
+  if (octoRoot) await checkOctoRoot()
   let job
   try {
-    job = await enqueueSong({ songId: song.id, albumId: song.albumId, storefront })
+    job = await enqueueSong({ songId: song.id, albumId: song.albumId, storefront, forOcto: Boolean(octoRoot) })
   } catch (err) {
     if (err?.code !== 'ALREADY_IN_LIBRARY') throw err
     invalidateLibraryCache()
     const owned = await findInLibrary(song)
-    if (owned) return { status: 'existing', path: owned, song }
+    if (owned) return existingSong(song, owned)
     throw err
   }
 
@@ -248,6 +254,10 @@ export async function ensureSongInLibrary(id, { timeoutMs = 15 * 60_000, pollMs 
     const err = new Error(current?.error || 'download failed')
     err.status = 502
     throw err
+  }
+  if (octoRoot) {
+    if (!current.octoFile) throw new Error('Missing octo-fiesta export')
+    return { status: 'downloaded', path: current.octoFile, jobId: job.id, song }
   }
   invalidateLibraryCache()
   const downloaded = await findInLibrary(song)
