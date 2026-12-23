@@ -148,19 +148,25 @@ function tryGetDb() {
   }
 }
 
-export async function scanLibrary() {
+// A fresh index for one import to extend with noteImportedTrack. Nothing else
+// gets to see it, so a half-noted album never shows up in the shared ones.
+export function scanLibraryForImport() {
+  return scanLibrary({ exclusive: true })
+}
+
+export async function scanLibrary({ exclusive = false } = {}) {
   const version = _scanVersion
   const db = tryGetDb()
   if (!db) return walkLibrary('ephemeral')
   const lastFull = Number(getMeta('library_last_full_scan') || 0)
   const staleTags = getMeta('identity_tags_version') !== IDENTITY_TAGS_VERSION
   const mode = staleTags || Date.now() - lastFull > FULL_RESCAN_MS ? 'full' : 'incremental'
-  const result = await walkLibrary(mode)
+  const result = await walkLibrary(mode, { exclusive })
   if (mode === 'full') {
     setMeta('library_last_full_scan', String(Date.now()))
     setMeta('identity_tags_version', IDENTITY_TAGS_VERSION)
   }
-  if (_scanVersion === version) {
+  if (!exclusive && _scanVersion === version) {
     _scanCache = result
     _scanCacheAt = Date.now()
   }
@@ -261,13 +267,14 @@ function getRawRowsMapForDir(db, preloaded, dirPath) {
 //  - 'incremental': skip directories whose mtime is unchanged in the cache,
 //                   reuse file rows unless mtime/size changed; tags are only
 //                   read for new or changed files, keeping tag I/O bounded
-async function walkLibrary(mode) {
+async function walkLibrary(mode, { exclusive = false } = {}) {
   const musicRoot = getMusicRoot()
   const db = mode === 'ephemeral' ? null : getDb()
   const useCache = mode === 'incremental'
   const persist = mode !== 'ephemeral'
   if (mode === 'full' && db) resetMemCache(db, musicRoot)
   const preloaded = useCache ? preloadCache(db, musicRoot) : null
+  const seqAtStart = db ? libMutSeq(db) : -1
   const writes = {
     upsertDirs: [],
     upsertFiles: [],
@@ -353,6 +360,7 @@ async function walkLibrary(mode) {
   // without rebuilding Maps/Sets or re-sorting.
   if (
     useCache &&
+    !exclusive &&
     playlistsClean &&
     dirtyArtists.length === 0 &&
     dirtyChildDirs.length === 0 &&
@@ -369,16 +377,14 @@ async function walkLibrary(mode) {
   const acc = emptyIndex()
   await scanPlaylistsDir(ctx, acc, playlistsDir, playlistsStat)
 
-  for (const { child, artistName } of cleanChildDirs) {
-    aggregateAudioDirFromParsedRows(
-      getParsedRowsForDir(db, preloaded, child.path, child.mtime),
-      child.kind,
-      artistName,
-      child.path,
-      child.mtime,
-      acc,
-    )
-  }
+  const audioDirs = cleanChildDirs.map(({ child, artistName }) => ({
+    rows: getParsedRowsForDir(db, preloaded, child.path, child.mtime),
+    kind: child.kind,
+    artistName,
+    dirPath: child.path,
+    addedAt: child.mtime,
+    dirGroup: null,
+  }))
 
   // Read changed/new artist directories concurrently.
   const dirtyArtistChildren = await mapConcurrent(
@@ -405,9 +411,21 @@ async function walkLibrary(mode) {
     }
   }
 
-  await mapConcurrent(dirtyChildDirs, DIR_STAT_CONCURRENCY, ({ dirPath, kind, artistName, dirStat }) =>
-    scanAudioDir(dirPath, kind, artistName, ctx, acc, dirStat),
+  const scanned = await mapConcurrent(
+    dirtyChildDirs,
+    DIR_STAT_CONCURRENCY,
+    ({ dirPath, kind, artistName, dirStat }) => scanAudioDir(dirPath, kind, artistName, ctx, dirStat),
   )
+  // Two folders can hold the same album or recording, and one of them wins the
+  // lookup maps. Going by path keeps that the same one in every scan, whichever
+  // folders happened to be read again.
+  for (const dir of scanned) if (dir) audioDirs.push(dir)
+  audioDirs.sort((a, b) => (a.dirPath < b.dirPath ? -1 : a.dirPath > b.dirPath ? 1 : 0))
+  for (const dir of audioDirs) aggregateAudioDir(dir, acc)
+
+  // Another scan wrote to the tables while this one was walking. Its rows may be
+  // newer than what was read here, so this index must not pass as the clean one.
+  const overlapped = persist && libMutSeq(db) !== seqAtStart
 
   if (persist) {
     const vanished = hasVanishedArtists(preloaded, db, seenArtistDirs)
@@ -464,13 +482,10 @@ async function walkLibrary(mode) {
     _memCacheDb = db
     _memCacheRoot = musicRoot
     _memCacheLibSeq = libMutSeq(db)
-    _lastCleanIndex = {
-      db,
-      root: musicRoot,
-      dirCount,
-      artistCount: seenArtistDirs.size,
-      index: acc,
-    }
+    _lastCleanIndex =
+      overlapped || exclusive
+        ? null
+        : { db, root: musicRoot, dirCount, artistCount: seenArtistDirs.size, index: acc }
   }
   return acc
 }
@@ -543,28 +558,18 @@ async function readDirGroup(dirPath) {
   return parseVariantSuffix(path.basename(dirPath))
 }
 
-async function scanAudioDir(dirPath, kind, artistName, ctx, acc, prefetchedStat = null) {
+async function scanAudioDir(dirPath, kind, artistName, ctx, prefetchedStat = null) {
   const dirStat = prefetchedStat || (await statSafe(dirPath))
-  if (!dirStat?.isDirectory()) return
+  if (!dirStat?.isDirectory()) return null
 
   const cachedDir = ctx.useCache ? ctx.preloaded.dirsByPath.get(dirPath) || null : null
   if (cachedDir && Math.round(dirStat.mtimeMs) === cachedDir.mtime) {
-    aggregateAudioDirFromParsedRows(
-      getParsedRowsForDir(ctx.db, ctx.preloaded, dirPath, cachedDir.mtime),
-      kind,
-      artistName,
-      dirPath,
-      cachedDir.mtime,
-      acc,
-      null,
-      kind === 'album',
-    )
-    return
+    const rows = getParsedRowsForDir(ctx.db, ctx.preloaded, dirPath, cachedDir.mtime)
+    return { rows, kind, artistName, dirPath, addedAt: cachedDir.mtime, dirGroup: null }
   }
 
   const entries = await readDirSafe(dirPath)
   const dirGroup = kind === 'album' ? await readDirGroup(dirPath) : null
-  const dirHasFlac = kind === 'album'
   const existingRows = ctx.useCache
     ? getRawRowsMapForDir(ctx.db, ctx.preloaded, dirPath)
     : new Map()
@@ -592,15 +597,19 @@ async function scanAudioDir(dirPath, kind, artistName, ctx, acc, prefetchedStat 
       seen.add(audioPath)
       const mtime = Math.round(st.mtimeMs)
       const size = Number(st.size)
+      const hasLyrics = lyricsStems.has(path.basename(file.name, path.extname(file.name)))
       let row = existingRows.get(audioPath)
-      if (!row || row.mtime !== mtime || row.size !== size) {
+      if (row && row.mtime === mtime && row.size === size) {
+        // Lyrics and the version marker can change next to an untouched file.
+        const updated = withFolderFacts(row, { hasLyrics, dirGroup })
+        if (updated !== row && ctx.persist) ctx.writes.upsertFiles.push(updated)
+        row = updated
+      } else {
         const songName =
           kind === 'album'
             ? songNameFromFilename(file.name)
             : path.basename(file.name, path.extname(file.name))
         const songKey = songName ? makeSongKey(artistName, songName) : ''
-        const stem = path.basename(file.name, path.extname(file.name))
-        const hasLyrics = lyricsStems.has(stem)
         let tags = {}
         try {
           tags = await readAudioIdentityTags(audioPath)
@@ -633,12 +642,18 @@ async function scanAudioDir(dirPath, kind, artistName, ctx, acc, prefetchedStat 
   ).filter(Boolean)
 
   const parsedRows = rows.map(parseFileRow)
-  aggregateAudioDirFromParsedRows(parsedRows, kind, artistName, dirPath, addedAtFromStat(dirStat), acc, dirGroup, dirHasFlac)
   if (ctx.persist) {
     _dirParsedRows.set(dirPath, { mtime: Math.round(dirStat.mtimeMs), rows: parsedRows })
     ctx.writes.pruneFiles.push({ parent: dirPath, seen })
     ctx.writes.upsertDirs.push({ dirPath, stat: dirStat, kind, parent: path.dirname(dirPath) })
   }
+  return { rows: parsedRows, kind, artistName, dirPath, addedAt: addedAtFromStat(dirStat), dirGroup }
+}
+
+function withFolderFacts(row, { hasLyrics, dirGroup }) {
+  const { version, ...meta } = parseFileRow(row).metaParsed
+  if (Boolean(meta.hasLyrics) === hasLyrics && (version || null) === (dirGroup || null)) return row
+  return { ...row, meta: JSON.stringify({ ...meta, hasLyrics, ...(dirGroup ? { version: dirGroup } : {}) }) }
 }
 
 function makeFileRow({
@@ -681,7 +696,7 @@ function parseFileRow(row) {
   return { ...row, metaParsed: meta, format: audioFormat(row.path, meta.codec) }
 }
 
-function aggregateAudioDirFromParsedRows(rows, kind, artistName, dirPath, dirAddedAt, acc, dirGroup = null, dirHasFlac = false) {
+function aggregateAudioDir({ rows, kind, artistName, dirPath, addedAt, dirGroup }, acc) {
   let versionGroup = dirGroup || null
   if (rows.length === 0) return
   const rel = toRel(dirPath)
@@ -707,7 +722,7 @@ function aggregateAudioDirFromParsedRows(rows, kind, artistName, dirPath, dirAdd
       lyricsCount,
       hasLyrics: lyricsCount > 0,
       formats: [...new Set(rows.map((r) => r.format).filter(Boolean))].sort(),
-      addedAt: dirAddedAt,
+      addedAt,
     }
     acc.albums.push(album)
     acc.albumDirs.set(rel, { ...album, upcCounts: new Map(), isrcs: new Set() })
@@ -1185,12 +1200,14 @@ export async function hasSongInLibrary(artistName, songName, preScannedIndex = n
 // clean/explicit twin or re-registered release is still that album's track),
 // or as a loose Singles file whose ISRC does not contradict. A title match on
 // a different album never counts, so "Intro" or a live cut is not linked.
+// Without an ISRC a loose file cannot be told from another version;
+// `sameAlbumOnly` leaves those out for callers that can still look it up.
 export async function findSongPathInLibrary(
   artistName,
   songName,
   isrc = null,
   preScannedIndex = null,
-  { album = null } = {},
+  { album = null, sameAlbumOnly = false } = {},
 ) {
   const index = preScannedIndex || (await getCachedIndex())
   const isrcNorm = normalizeIsrc(isrc)
@@ -1200,7 +1217,11 @@ export async function findSongPathInLibrary(
   const wantAlbum = album ? albumMatchName(album) : null
   const conflicts = (c) => Boolean(isrcNorm && c.isrc && c.isrc !== isrcNorm)
   const match = (key && index.songCandidates?.get(key) || []).find((c) =>
-    wantAlbum ? c.album === wantAlbum || (!c.album && !conflicts(c)) : !conflicts(c),
+    sameAlbumOnly
+      ? wantAlbum && c.album === wantAlbum
+      : wantAlbum
+        ? c.album === wantAlbum || (!c.album && !conflicts(c))
+        : !conflicts(c),
   )
   return match ? path.join(getMusicRoot(), match.rel) : null
 }

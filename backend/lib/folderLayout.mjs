@@ -256,7 +256,11 @@ export function versionMarkerPath(finalDir) {
 export async function writeVersionMarker(finalDir, quality, { ifMissing = false } = {}) {
   const marker = versionMarkerPath(finalDir)
   if (ifMissing && fs.existsSync(marker)) return
-  await fsp.writeFile(marker, groupOf(quality), 'utf8')
+  // Renamed into place: overwriting it would not move the folder's mtime, and
+  // the library index would keep the old version.
+  const tmp = `${marker}.tmp`
+  await fsp.writeFile(tmp, groupOf(quality), 'utf8')
+  await fsp.rename(tmp, marker)
 }
 
 export async function readVersionMarker(finalDir) {
