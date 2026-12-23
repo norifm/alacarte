@@ -21,6 +21,12 @@ execFileSync('ffmpeg', [
   '-metadata', 'artist=Anyma & Joji', '-metadata', 'track=1/1', '-metadata', 'UPC=000000000009', '-metadata', 'ISRC=QZ0000000009',
   collab,
 ])
+const tagged = path.join(fixtures, 'tagged.m4a')
+execFileSync('ffmpeg', [
+  '-v', 'error', '-i', alac, '-c:a', 'copy', '-movflags', 'use_metadata_tags',
+  '-metadata', 'title=Other', '-metadata', 'album=Record', '-metadata', 'album_artist=Artist', '-metadata', 'ISRC=QZ0000000002',
+  tagged,
+])
 
 const bin = await fsp.mkdtemp(path.join(os.tmpdir(), 'alacarte-runjob-bin-'))
 const script = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
@@ -31,6 +37,7 @@ script(
 # A fill asks for one track (?i=<id>); track 2 is the only one filled.
 case "$*" in
   *pl.collab*) c="Anyma & Joji/Beautiful - Single"; mkdir -p "$c"; cp "${collab}" "$c/01. Beautiful.m4a" ;;
+  *i=7*) cp "${tagged}" "$d/02. Other.m4a" ;;
   *i=*) cp "${alac}" "$d/02. Other.m4a" ;;
   *) cp "${alac}" "$d/01. Song (feat. Guest).m4a"; cp "${alac}" "$d/02. Other.m4a" ;;
 esac
@@ -67,6 +74,7 @@ await ensureConfigDir(tmpConfig)
 loadSecretsAtBoot(tmpConfig)
 const { __test__ } = await import('../lib/queue.mjs')
 const { buildMinimalFlacWithTags, readTrackTags } = await import('../lib/audioTags.mjs')
+const { invalidateLibraryCache, scanLibraryOnce } = await import('../lib/libraryIndex.mjs')
 const { state, tickQueue, applyQobuzFileNames } = __test__
 
 test.after(() => {
@@ -120,6 +128,54 @@ test('a playlist in both format gets its lrc sidecars too', async () => {
   const files = (await fsp.readdir(tmpMusic, { recursive: true })).map((f) => path.basename(f))
   assert.ok(files.includes('02. Other.ttml'), files.join(', '))
   assert.ok(files.includes('02. Other.lrc'), files.join(', '))
+})
+
+test('the library shows a downloaded playlist as soon as its job is done', async () => {
+  await fsp.rm(path.join(tmpMusic, 'Artist'), { recursive: true, force: true })
+  invalidateLibraryCache()
+  assert.equal((await scanLibraryOnce()).albums.length, 0)
+  const job = await runAlbumJob({ kind: 'playlist', playlistId: 'pl.1', albumTitle: 'Mix' })
+  assert.equal(job.status, 'done', job.error)
+  const index = await scanLibraryOnce()
+  assert.deepEqual(index.albums.map((a) => [a.relPath, a.trackCount]), [['Artist/Record', 2]])
+  assert.equal(index.playlists.length, 1)
+})
+
+test('a library playlist links its own album, not a loose file that is another recording', async () => {
+  await fsp.rm(path.join(tmpMusic, 'Artist'), { recursive: true, force: true })
+  const single = path.join(tmpMusic, 'Artist', 'Singles', 'Other.flac')
+  await fsp.mkdir(path.dirname(single), { recursive: true })
+  await fsp.writeFile(single, buildMinimalFlacWithTags({ isrc: 'QZ0000000099' }))
+  invalidateLibraryCache()
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url))
+    if (u.href === 'https://music.apple.com/') return new Response('<script src="/assets/index~abc.js"></script>')
+    if (u.pathname.startsWith('/assets/index~')) return new Response('x="eyJa.eyJb.sig"')
+    if (u.pathname.endsWith('/songs/7')) {
+      const albums = { data: [{ id: '1', type: 'albums' }] }
+      return Response.json({ data: [{ id: '7', type: 'songs', attributes: { isrc: 'QZ0000000002' }, relationships: { albums } }] })
+    }
+    return Response.json({ data: [] })
+  }
+  try {
+    // Apple sends library playlist tracks without an ISRC.
+    const track = { catalogId: '7', name: 'Other', artistName: 'Artist', albumName: 'Record' }
+    const job = await runAlbumJob({
+      kind: 'playlist',
+      libraryPlaylistId: 'p.1',
+      albumTitle: 'Mine',
+      playlistTracks: [track, { ...track }],
+    })
+    assert.equal(job.status, 'done', job.error)
+    assert.equal(job.stats.reused, 1, 'the second copy is linked, not downloaded again')
+    const m3u = await fsp.readFile(path.join(tmpMusic, 'Playlists', 'Mine.m3u8'), 'utf8')
+    const links = m3u.split('\n').filter((l) => l.trim() && !l.startsWith('#'))
+    assert.deepEqual(links.map((l) => path.basename(l)), ['02. Other.flac', '02. Other.flac'])
+  } finally {
+    globalThis.fetch = realFetch
+    for (const d of ['Artist', 'Playlists']) await fsp.rm(path.join(tmpMusic, d), { recursive: true, force: true })
+  }
 })
 
 test('the qobuz convention renames tracks before they are imported', async () => {

@@ -54,7 +54,7 @@ import {
   sanitizeSegment,
   writeVersionMarker,
 } from './folderLayout.mjs'
-import { findExistingReleaseDir, findSongPathInLibrary, getAlbumTrackPresence, getAlbumVersionGroups, hasSongInLibrary, invalidateLibraryCache, isPlaylistInLibrary, noteImportedTrack, scanLibraryOnce, songNameFromFilename, stripTrailingYear } from './libraryIndex.mjs'
+import { findExistingReleaseDir, findSongPathInLibrary, getAlbumTrackPresence, getAlbumVersionGroups, hasSongInLibrary, invalidateLibraryCache, isPlaylistInLibrary, noteImportedTrack, scanLibraryForImport, scanLibraryOnce, songNameFromFilename, stripTrailingYear } from './libraryIndex.mjs'
 import { inferFilePattern, isLegacyFileStem, parsePathTemplate, primaryFolderArtist, renderFileStem, renderSegment } from './pathTemplate.mjs'
 import { writePlaylistM3U } from './playlistExport.mjs'
 import { getDb, getMeta, setMeta } from './db.mjs'
@@ -2107,6 +2107,7 @@ async function runJob(job) {
         currentTrack: null,
       })
 
+      invalidateLibraryCache()
       updateJob(job.id, {
         status: 'done',
         progress: 100,
@@ -2144,16 +2145,16 @@ async function runJob(job) {
         message: 'Extracting cover art',
         currentTrack: null,
       })
-      const tagTracks = job.trackNameOverrides?.length ? job.trackNameOverrides : job.trackIsrcs
-      await Promise.all([
-        !isPlaylist
-          ? stampAlbumIdentityTags(albumPath, job.upc, tagTracks, {
-              originalAlbum: job.originalAlbumTitle,
-              originalArtist: job.originalArtist,
-            })
-          : Promise.resolve(),
-        extractFolderArt(albumPath, { size: 1000 }).catch(() => null),
-      ])
+      // One after the other: stamping moves the cover inside the file ffmpeg
+      // would be reading it from.
+      if (!isPlaylist) {
+        const tagTracks = job.trackNameOverrides?.length ? job.trackNameOverrides : job.trackIsrcs
+        await stampAlbumIdentityTags(albumPath, job.upc, tagTracks, {
+          originalAlbum: job.originalAlbumTitle,
+          originalArtist: job.originalArtist,
+        })
+      }
+      await extractFolderArt(albumPath, { size: 1000 }).catch(() => null)
     }
 
     await restoreTrackFileNames(albumPath)
@@ -2831,21 +2832,19 @@ async function runLibraryPlaylistFill({
 
   const importedPaths = []
   let importContext = null
-  const libIndex = await scanLibraryOnce()
 
-  for (let i = 0; i < tracks.length; i += 1) {
-    throwIfCancelled(job)
+  // Tracks already in the library (e.g. from an earlier album download) are
+  // referenced in the m3u8 instead of being downloaded again. What this job
+  // imported is only in its own index; the shared one follows other changes.
+  const reuseOwned = async (i, isrc, { sameAlbumOnly = false } = {}) => {
     const track = tracks[i]
-
-    // Fast path: check local library before touching staging disk or calling Apple.
-    let existingPath = await findSongPathInLibrary(
-      track.artistName,
-      track.name,
-      track.isrc || null,
-      libIndex,
-      { album: track.albumName },
-    )
-    if (existingPath) {
+    for (const index of [importContext?.index, await scanLibraryOnce()]) {
+      if (!index) continue
+      const existingPath = await findSongPathInLibrary(track.artistName, track.name, isrc, index, {
+        album: track.albumName,
+        sameAlbumOnly,
+      })
+      if (!existingPath) continue
       importedPaths.push(existingPath)
       job.stats.reused = (job.stats.reused || 0) + 1
       progressState.downloadDone = i + 1
@@ -2853,8 +2852,17 @@ async function runLibraryPlaylistFill({
       applyProgress(job, progressState, {
         message: `Already in library: ${track.name || track.catalogId}`,
       })
-      continue
+      return true
     }
+    return false
+  }
+
+  for (let i = 0; i < tracks.length; i += 1) {
+    throwIfCancelled(job)
+    const track = tracks[i]
+
+    // Before asking Apple. Tracks of a library playlist come without an ISRC.
+    if (await reuseOwned(i, track.isrc || null, { sameAlbumOnly: !track.isrc })) continue
 
     applyProgress(job, progressState, {
       message: `Downloading playlist (${i}/${tracks.length})`,
@@ -2876,26 +2884,7 @@ async function runLibraryPlaylistFill({
     } catch (err) {
       console.error('library playlist song lookup failed', track.catalogId, err.message)
     }
-    // Re-check by ISRC if getSong revealed one not present on the playlist track.
-    if (fillTrackIsrc && fillTrackIsrc !== track.isrc) {
-      existingPath = await findSongPathInLibrary(
-        track.artistName,
-        track.name,
-        fillTrackIsrc,
-        libIndex,
-        { album: track.albumName },
-      )
-      if (existingPath) {
-        importedPaths.push(existingPath)
-        job.stats.reused = (job.stats.reused || 0) + 1
-        progressState.downloadDone = i + 1
-        job.stats.done = i + 1
-        applyProgress(job, progressState, {
-          message: `Already in library: ${track.name || track.catalogId}`,
-        })
-        continue
-      }
-    }
+    if ((!track.isrc || fillTrackIsrc !== track.isrc) && (await reuseOwned(i, fillTrackIsrc))) continue
     if (!albumCatalogId) {
       recordSkippedTrack(job, progressState, i, track.name || track.catalogId, new Error('no album found on Apple Music'))
       continue
@@ -2946,10 +2935,7 @@ async function runLibraryPlaylistFill({
       }
     }
     endLibraryImport(job)
-    for (const p of importedHere) {
-      importedPaths.push(p)
-      noteImportedTrack(libIndex, p, { isrc: fillTrackIsrc, songName: track.name })
-    }
+    for (const p of importedHere) importedPaths.push(p)
 
     progressState.downloadDone = i + 1
     progressState.downloadPartial = 0
@@ -3522,11 +3508,10 @@ let playlistAlbumLookup = lookupPlaylistAlbums
 // current as tracks land, Apple album records, and per-folder file styles.
 async function createPlaylistImportContext() {
   const settings = await readSettings().catch(() => null)
-  invalidateLibraryCache()
   return {
     settings,
     layout: parsePathTemplate(settings?.pathTemplate),
-    index: await scanLibraryOnce(),
+    index: await scanLibraryForImport(),
     albums: { byUpc: new Map(), byIsrc: new Map() },
     asked: new Set(),
     styles: new Map(),
