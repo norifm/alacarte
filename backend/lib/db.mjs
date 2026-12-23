@@ -101,6 +101,16 @@ function migrate(db) {
       size INTEGER NOT NULL,
       checked_at INTEGER NOT NULL
     );
+
+    -- Whether Apple Music has a lossy library file in lossless; see upgradeCheck.mjs.
+    CREATE TABLE IF NOT EXISTS upgrade_checks (
+      path TEXT PRIMARY KEY,
+      mtime INTEGER NOT NULL,
+      size INTEGER NOT NULL,
+      storefront TEXT NOT NULL,
+      available INTEGER NOT NULL,
+      checked_at INTEGER NOT NULL
+    );
   `)
   db.prepare(
     `INSERT INTO meta (key, value) VALUES ('schema_version', ?)

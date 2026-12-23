@@ -92,6 +92,7 @@ appleGateway.configure({ enabled: false })
 const { __test__, enqueueUpgrades, setQueuePaused } = await import('../lib/queue.mjs')
 const { invalidateLibraryCache, scanLibrary } = await import('../lib/libraryIndex.mjs')
 const { upgradeGroups } = await import('../lib/libraryUpgrade.mjs')
+const { checkedUpgradeGroups } = await import('../lib/upgradeCheck.mjs')
 const { readAudioIdentityTags, readTrackTags } = await import('../lib/audioTags.mjs')
 const { libraryRouter } = await import('../routes/library.mjs')
 const { state } = __test__
@@ -182,6 +183,8 @@ test('the old file stays when the downloader falls back to aac', async () => {
   const before = await fsp.readFile(inAlbum('01. Song.m4a'))
   await assertKept(inAlbum('01. Song.m4a'), before, await upgrade(), /no lossless version/)
   assert.equal((await downloads()).length, 1)
+  const [group] = await checkedUpgradeGroups()
+  assert.deepEqual([group.upgradeable, group.unchecked], [[], []], 'it is not offered again')
 })
 
 test('the old file stays when the download is cut short', async () => {
@@ -252,29 +255,64 @@ test('only lossy files without a lossless copy next to them are offered', async 
   assert.equal((await scanLibrary()).singles[0].format, 'mp3')
 })
 
-test('the routes list upgrades, queue the chosen ones once and need ids', async () => {
+test('only checked tracks can be upgraded, and answers last until the file changes', async () => {
   await put(inAlbum('01. Song.m4a'), 'aac', own)
-  setQueuePaused(true)
+  await put(inAlbum('02. Gone.m4a'), 'aac', { ...own, title: 'Gone', ISRC: 'QZ0000000002' })
+  await put(path.join(music, 'Local', 'Demo', '01. Tape.mp3'), 'libmp3lame', { title: 'Tape', artist: 'Local', album: 'Demo' })
+  await setQueuePaused(true)
   const app = express()
   app.use(express.json())
   app.use('/api/library', libraryRouter)
   const server = http.createServer(app)
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const call = async (body) => {
-    const res = await realFetch(`http://127.0.0.1:${server.address().port}/api/library/upgrades`, {
+  const call = async (route = '', body) => {
+    const res = await realFetch(`http://127.0.0.1:${server.address().port}/api/library/upgrades${route}`, {
       method: body ? 'POST' : 'GET',
       headers: { 'content-type': 'application/json' },
       body: body && JSON.stringify(body),
     })
     return { status: res.status, ...(await res.json()) }
   }
+  const counts = async () =>
+    Object.fromEntries((await call()).groups.map((g) => [g.id, [g.trackCount, g.upgradeable, g.unchecked]]))
+  const check = async (body = {}) => {
+    const started = await call('/check', body)
+    assert.equal(started.status, 202)
+    let status = started
+    while (status.running) {
+      await new Promise((r) => setTimeout(r, 10))
+      status = (await call()).check
+    }
+    return status
+  }
+  const ids = ['Band/Record', 'Local/Demo', 'Band/Nope']
   try {
-    const entry = { id: 'Band/Record', kind: 'album', name: 'Record', artistName: 'Band', formats: ['aac'], trackCount: 1 }
-    assert.deepEqual(await call(), { status: 200, quality: 'flac', groups: [{ ...entry, queued: false }] })
-    assert.equal((await call({ ids: [] })).status, 400)
-    assert.deepEqual(await call({ ids: ['Band/Record', 'Band/Nope'] }), { status: 202, queued: 1 })
-    assert.deepEqual(await call({ ids: ['Band/Record'] }), { status: 202, queued: 0 })
-    assert.equal((await call()).groups[0].queued, true)
+    assert.deepEqual(await counts(), { 'Band/Record': [2, 0, 2], 'Local/Demo': [1, 0, 1] })
+    assert.equal((await call('', { ids: [] })).status, 400)
+    assert.deepEqual(await call('', { ids }), { status: 202, queued: 0 })
+
+    // A failed lookup is no answer.
+    const { fetch } = globalThis
+    globalThis.fetch = async () => new Response('', { status: 500 })
+    assert.equal((await check()).failed, 3)
+    globalThis.fetch = fetch
+    assert.deepEqual(await counts(), { 'Band/Record': [2, 0, 2], 'Local/Demo': [1, 0, 1] })
+
+    const done = await check()
+    assert.deepEqual([done.checked, done.total, done.failed], [3, 3, 0])
+    assert.deepEqual(await counts(), { 'Band/Record': [2, 1, 0], 'Local/Demo': [1, 0, 0] })
+    assert.equal((await check()).total, 0)
+    assert.equal((await check({ again: true })).total, 3)
+    assert.deepEqual(await downloads(), [])
+
+    await put(path.join(music, 'Local', 'Demo', '01. Tape.mp3'), 'libmp3lame', { title: 'Other', artist: 'Local', album: 'Demo' }, 5)
+    assert.deepEqual((await counts())['Local/Demo'], [1, 0, 1])
+
+    assert.deepEqual(await call('', { ids }), { status: 202, queued: 1 })
+    const job = [...state.jobs.values()].find((j) => j.kind === 'upgrade' && j.status === 'queued')
+    assert.deepEqual(job.upgradeFiles, ['Band/Record/01. Song.m4a'])
+    assert.deepEqual(await call('', { ids }), { status: 202, queued: 0 })
+    assert.equal((await call()).groups.find((g) => g.id === 'Band/Record').queued, true)
   } finally {
     await new Promise((r) => server.close(r))
   }

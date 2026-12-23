@@ -347,7 +347,18 @@ export type LibraryUpgrade = {
   artistName: string
   formats: AudioFormat[]
   trackCount: number
+  // Tracks Apple Music has in lossless, and tracks it was not asked about yet.
+  upgradeable: number
+  unchecked: number
   queued: boolean
+}
+
+export type UpgradeCheck = {
+  running: boolean
+  checked: number
+  total: number
+  failed: number
+  waitingUntil: number | null
 }
 
 export type LibraryAlbum = {
@@ -990,7 +1001,13 @@ export const api = {
     }
   },
   libraryUpgrades: () =>
-    http<{ groups: LibraryUpgrade[]; quality: 'flac' | 'alac' }>('/api/library/upgrades'),
+    http<{ groups: LibraryUpgrade[]; check: UpgradeCheck; quality: 'flac' | 'alac' }>('/api/library/upgrades'),
+  startUpgradeCheck: (again: boolean) =>
+    http<UpgradeCheck>('/api/library/upgrades/check', {
+      method: 'POST',
+      body: JSON.stringify({ again }),
+    }),
+  stopUpgradeCheck: () => http<UpgradeCheck>('/api/library/upgrades/check/stop', { method: 'POST' }),
   startLibraryUpgrades: (ids: string[]) =>
     http<{ queued: number }>('/api/library/upgrades', {
       method: 'POST',

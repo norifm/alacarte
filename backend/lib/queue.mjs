@@ -33,6 +33,7 @@ import {
   replaceLibraryFile,
   upgradeGroups,
 } from './libraryUpgrade.mjs'
+import { rememberUpgradeCheck } from './upgradeCheck.mjs'
 import { probeMp4Box, writeAmdpConfig, spawnAmdp, stripAnsi } from './amdpRunner.mjs'
 import { groupOf } from './qualityGroups.mjs'
 import {
@@ -1394,9 +1395,9 @@ export function upgradeQuality(settings) {
 
 // One job per album folder or loose single, by the ids of upgradeGroups. The
 // files are looked up on Apple Music when the job runs.
-export async function enqueueUpgrades(ids) {
+export async function enqueueUpgrades(ids, groups = null) {
   const settings = await readSettings()
-  const groups = upgradeGroups(await scanLibraryOnce())
+  groups ||= upgradeGroups(await scanLibraryOnce())
   const wanted = new Set(ids)
   const active = activeUpgradeIds()
   const jobs = []
@@ -2759,6 +2760,10 @@ async function runUpgrade({ job, jobStaging, settings, creds, quality, progressS
       } catch (err) {
         throwIfCancelled(job)
         if (!isSkippableTrackError(job, err)) throw err
+        // Not offered again, also when only the download itself showed it.
+        if (err.code === 'NOT_AVAILABLE') {
+          await rememberUpgradeCheck(path.relative(MUSIC_ROOT, file).split(path.sep).join('/'), job.storefront, false).catch(() => {})
+        }
         recordSkippedTrack(job, progressState, i, name, err)
         lastError = err
       }

@@ -34,6 +34,7 @@ const EVENT_TYPES = [
   'artists.backfill.progress',
   'library.move.progress',
   'library.changed',
+  'library.upgrades.check',
 ] as const
 
 // One shared EventSource per tab: browsers allow ~6 connections per host,

@@ -26,9 +26,14 @@ import {
   scanLibraryOnce,
   stripTrailingYear,
 } from '../lib/libraryIndex.mjs'
-import { upgradeGroups } from '../lib/libraryUpgrade.mjs'
 import { triggerNavidromeScan } from '../lib/navidromeApi.mjs'
 import { activeUpgradeIds, enqueueUpgrades, upgradeQuality } from '../lib/queue.mjs'
+import {
+  checkedUpgradeGroups,
+  startUpgradeCheck,
+  stopUpgradeCheck,
+  upgradeCheckStatus,
+} from '../lib/upgradeCheck.mjs'
 import { readSettings } from '../lib/settingsStore.mjs'
 
 export const libraryRouter = express.Router()
@@ -240,26 +245,43 @@ libraryRouter.post('/presence', async (req, res) => {
   }
 })
 
-// Lossy files that could be replaced with a lossless download.
+// The lossy files of the library and how many of them Apple Music is known to
+// have in lossless.
 libraryRouter.get('/upgrades', async (_req, res) => {
   try {
     const active = activeUpgradeIds()
-    const groups = upgradeGroups(await scanLibraryOnce()).map(({ files, ...group }) => ({
+    const groups = (await checkedUpgradeGroups()).map(({ files, upgradeable, unchecked, ...group }) => ({
       ...group,
       trackCount: files.length,
+      upgradeable: upgradeable.length,
+      unchecked: unchecked.length,
       queued: active.has(group.id),
     }))
-    res.json({ groups, quality: upgradeQuality(await readSettings()) })
+    res.json({ groups, check: upgradeCheckStatus(), quality: upgradeQuality(await readSettings()) })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
 })
 
+libraryRouter.post('/upgrades/check', async (req, res) => {
+  try {
+    res.status(202).json(await startUpgradeCheck({ again: req.body?.again === true }))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+libraryRouter.post('/upgrades/check/stop', (_req, res) => res.json(stopUpgradeCheck()))
+
+// Only files that passed the check are queued.
 libraryRouter.post('/upgrades', async (req, res) => {
   const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : []
   if (ids.length === 0) return res.status(400).json({ error: 'ids required' })
   try {
-    const jobs = await enqueueUpgrades(ids)
+    const groups = (await checkedUpgradeGroups())
+      .filter((group) => group.upgradeable.length > 0)
+      .map((group) => ({ ...group, files: group.upgradeable }))
+    const jobs = await enqueueUpgrades(ids, groups)
     res.status(202).json({ queued: jobs.length })
   } catch (err) {
     res.status(500).json({ error: err.message })
