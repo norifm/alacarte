@@ -112,12 +112,17 @@ export function indexAlbumKey(
   const artistTokens = key.slice(0, sep).split(' ').filter(Boolean)
   if (artistTokens.length === 0) return
   const albumKey = key.slice(sep + 2)
-  let list = byAlbum.get(albumKey)
-  if (!list) {
-    list = []
-    byAlbum.set(albumKey, list)
-  }
-  list.push(artistTokens)
+  // A new list each time: copies of the map share the ones they have.
+  byAlbum.set(albumKey, [...(byAlbum.get(albumKey) || []), artistTokens])
+}
+
+export function dropAlbumKey(byAlbum: Map<string, string[][]>, key: string): void {
+  const sep = key.lastIndexOf('::')
+  const albumKey = key.slice(sep + 2)
+  const artist = key.slice(0, sep).split(' ').filter(Boolean).join(' ')
+  const rest = (byAlbum.get(albumKey) || []).filter((tokens) => tokens.join(' ') !== artist)
+  if (rest.length > 0) byAlbum.set(albumKey, rest)
+  else byAlbum.delete(albumKey)
 }
 
 export function isAlbumKeyVariantMatchIndexed(

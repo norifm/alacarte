@@ -149,6 +149,26 @@ export function LibraryPage() {
     [sharedPlaylists, deletedIds],
   )
 
+  // Not every change is announced (artist links, lyrics, files added by hand),
+  // so opening the page checks. When nothing changed that is a 304.
+  useEffect(() => {
+    if (ready || presenceError) void refreshLibraryPresence(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // A deleted item stays hidden until a list without it arrives; an answer from
+  // before the delete may still have it.
+  useEffect(() => {
+    setDeletedIds((prev) => {
+      const hidden = Object.keys(prev)
+      if (hidden.length === 0) return prev
+      const listed = new Set([...sharedAlbums, ...sharedSingles, ...sharedPlaylists].map((item) => item.id))
+      const next = hidden.filter((id) => listed.has(id))
+      if (next.length === hidden.length) return prev
+      return Object.fromEntries(next.map((id) => [id, true as const]))
+    })
+  }, [sharedAlbums, sharedSingles, sharedPlaylists])
+
   const refresh = useCallback(
     async (force = true) => {
       setRefreshing(true)
@@ -283,12 +303,6 @@ export function LibraryPage() {
           await api.deleteLibraryPlaylist(target.item.relPath)
         }
         await refreshLibraryPresence(false)
-        setDeletedIds((prev) => {
-          if (!prev[targetId]) return prev
-          const next = { ...prev }
-          delete next[targetId]
-          return next
-        })
       } catch (err: any) {
         setActionError(err?.message || t('library.deleteFailed'))
         setDeletedIds((prev) => {

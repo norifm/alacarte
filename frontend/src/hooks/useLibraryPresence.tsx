@@ -19,6 +19,7 @@ import {
   type Song,
 } from '../api/client'
 import {
+  dropAlbumKey,
   indexAlbumKey,
   isAlbumKeyVariantMatchIndexed,
   makeAlbumMatchKey,
@@ -157,7 +158,7 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
         setError(err?.message || 'Failed to load library')
       }
     } finally {
-      if (!silent && requestId === requestIdRef.current) setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
   }, [])
 
@@ -474,7 +475,9 @@ function applyAlbumPresence(
   if (key && prev.albumKeys[key]) {
     const nextKeys = { ...prev.albumKeys }
     delete nextKeys[key]
-    return { ...prev, albumKeys: nextKeys }
+    const nextByAlbum = new Map(prev.albumKeysByAlbum)
+    dropAlbumKey(nextByAlbum, key)
+    return { ...prev, albumKeys: nextKeys, albumKeysByAlbum: nextByAlbum }
   }
   return prev
 }
