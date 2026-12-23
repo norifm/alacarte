@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -419,19 +420,17 @@ export function readAudioIdentityTagsSync(filePath) {
 }
 
 /**
- * Write ISRC / BARCODE (and optional extra) vorbis comments into a FLAC via
- * an ffmpeg stream-copy remux (lossless, keeps all existing metadata).
- * Fail-soft: returns false on any problem and never touches the original
- * file on failure.
+ * Write ISRC / BARCODE (and optional extra) vorbis comments into a FLAC,
+ * keeping all other metadata. Fail-soft: returns false on any problem.
  *
  * `extra` is an arbitrary string-keyed map of additional Vorbis comment
  * fields to set — used by the Library Output language feature to stamp
  * ORIGINAL_TITLE / ORIGINAL_ALBUM / ORIGINAL_ARTIST (see queue.mjs). Vorbis
  * comments accept any field name, so this reuses the same identity-tag
- * remux instead of a separate write path.
+ * write instead of a separate path.
  */
 // Writes to one file run one after another: downloads and the tag backfill
-// both stamp files, and a stamp remuxes through a fixed temp file name.
+// both stamp files, and each write starts from the tags it read.
 const stampQueues = new Map()
 
 export function writeAudioIdentityTags(filePath, tags = {}) {
@@ -604,9 +603,10 @@ export async function readFlacComments(filePath) {
 
 /**
  * Replaces the given Vorbis comment fields in a FLAC, one entry per value, so
- * multi-valued tags (ARTISTS, COMPOSER) can be written, which the ffmpeg
- * remux cannot do. Only the metadata is rebuilt; audio frames are copied
- * byte for byte into a temp file that replaces the original.
+ * multi-valued tags (ARTISTS, COMPOSER) can be written, which ffmpeg cannot
+ * do. Only the metadata is rebuilt: in place when it fits the space it has,
+ * otherwise the audio frames are copied byte for byte into a temp file that
+ * replaces the original.
  */
 export function writeFlacComments(filePath, fields) {
   const key = path.resolve(filePath)
@@ -634,6 +634,15 @@ function serializeFlacHeader(blocks) {
   return Buffer.concat(parts)
 }
 
+// Library scans skip folders whose mtime did not move, and writing into a file
+// does not move it. Adding and removing a name does, and unlike utimes() needs
+// no ownership of the folder.
+async function touchDir(dir) {
+  const probe = path.join(dir, `.${crypto.randomUUID()}.touch`)
+  await fsp.writeFile(probe, '').catch(() => {})
+  await fsp.rm(probe, { force: true }).catch(() => {})
+}
+
 async function rewriteFlacComments(filePath, fields) {
   const tmp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.tags-tmp.flac`)
   try {
@@ -654,19 +663,22 @@ async function rewriteFlacComments(filePath, fields) {
 
     // Fast path: if the updated metadata fits inside the existing metadata +
     // padding region before audioOffset, patch the header in place without
-    // copying tens of megabytes of audio frames.
+    // copying tens of megabytes of audio frames. A hard-linked file is always
+    // rewritten, so the other link keeps its content.
+    const { nlink } = await fsp.stat(filePath)
     const neededBytes = 4 + blocks.reduce((sum, b) => sum + 4 + b.data.length, 0)
     const slack = meta.audioOffset - neededBytes
-    if (slack === 0 || (slack >= 4 && slack - 4 <= MAX_FLAC_BLOCK_LEN)) {
+    if (nlink === 1 && (slack === 0 || (slack >= 4 && slack - 4 <= MAX_FLAC_BLOCK_LEN))) {
       const inPlaceBlocks =
         slack >= 4 ? [...blocks, { type: 1, data: Buffer.alloc(slack - 4) }] : blocks
       const headerBuf = serializeFlacHeader(inPlaceBlocks)
       const fh = await fsp.open(filePath, 'r+')
       try {
-        await fh.write(headerBuf, 0, headerBuf.length, 0)
+        await fh.writeFile(headerBuf)
       } finally {
         await fh.close()
       }
+      await touchDir(path.dirname(filePath))
       return true
     }
 

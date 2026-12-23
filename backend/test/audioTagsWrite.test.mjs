@@ -5,6 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs'
 
+process.env.AMDL_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'alacarte-tagcfg-'))
+
 const hasFfmpeg =
     spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0
 
@@ -158,4 +160,34 @@ test('writeAudioIdentityTags patches FLAC padding in place without rewriting ino
     const afterFollowUp = fs.statSync(file)
     assert.equal(afterFollowUp.ino, afterGrow.ino)
     assert.equal(readAudioIdentityTagsSync(file).isrc, 'GBAAA2500001')
+})
+
+test('tags patched in place reach the library index, and hard links are left alone', async (t) => {
+    if (!hasFfmpeg) {
+        t.skip('ffmpeg not available on this host')
+        return
+    }
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'alacarte-inplace-scan-'))
+    const prevRoot = process.env.AMDL_MUSIC_PATH
+    process.env.AMDL_MUSIC_PATH = root
+    try {
+        const { scanLibrary } = await import('../lib/libraryIndex.mjs')
+        const dir = path.join(root, 'Artist', 'Album')
+        const file = makeRealFlac(dir, '01. Song.flac', { title: 'Song' })
+        assert.equal((await scanLibrary()).isrcs.size, 0)
+        await new Promise((r) => setTimeout(r, 20))
+        await writeAudioIdentityTags(file, { isrc: 'USUM72500427' })
+        assert.deepEqual([...(await scanLibrary()).isrcs], ['USUM72500427'])
+        assert.deepEqual(fs.readdirSync(dir), ['01. Song.flac'])
+
+        const link = path.join(root, 'backup.flac')
+        fs.linkSync(file, link)
+        await writeAudioIdentityTags(file, { isrc: 'GBAAA2500001' })
+        assert.equal(readAudioIdentityTagsSync(file).isrc, 'GBAAA2500001')
+        assert.equal(readAudioIdentityTagsSync(link).isrc, 'USUM72500427')
+    } finally {
+        if (prevRoot === undefined) delete process.env.AMDL_MUSIC_PATH
+        else process.env.AMDL_MUSIC_PATH = prevRoot
+        fs.rmSync(root, { recursive: true, force: true })
+    }
 })
