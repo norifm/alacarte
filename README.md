@@ -1,4 +1,9 @@
-# alacarte
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/alacarte-dark.svg" />
+    <img src="./assets/brand/alacarte-light.svg" alt="alacarte" width="320" />
+  </picture>
+</h1>
 
 Self-hosted Apple Music downloader with a web UI.
 
