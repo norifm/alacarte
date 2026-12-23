@@ -1,15 +1,25 @@
-<h1 align="center">
+<p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/alacarte-dark.svg" />
-    <img src="./assets/brand/alacarte-light.svg" alt="alacarte" width="320" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/alacarte-dark.svg">
+    <img src="assets/brand/alacarte-light.svg" alt="alacarte" width="320">
   </picture>
-</h1>
+</p>
 
-Self-hosted Apple Music downloader with a web UI.
+<p align="center">
+  alacarte downloads lossless music from Apple Music, converts it to FLAC and sorts it into
+  a library any media server can read. You host it yourself and use it from the browser, on
+  your computer or your phone.
+</p>
 
-<div align="center">
-  <img src="./assets/hero-album.png" alt="alacarte Album Detail View" width="100%" />
-</div>
+<p align="center">
+  <a href="#quick-start"><img alt="self-hosted with Docker" src="https://img.shields.io/badge/self--hosted-Docker-b64d1d?style=flat-square"></a>
+  <img alt="linux/amd64" src="https://img.shields.io/badge/linux%2Famd64-555?style=flat-square">
+  <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-555?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <img src="assets/hero-album.png" width="100%" alt="Album page of Casiopea in alacarte while its tracks are downloading">
+</p>
 
 ## What it is
 
@@ -42,7 +52,7 @@ By default output lands in `/music/<Artist>/<Album>/01. Track.flac` (or `/music/
       Search, queue and manage your library from your phone.
     </td>
     <td width="50%" align="center">
-      <img src="./assets/status-dashboard.png" alt="Status Dashboard" />
+      <img src="./assets/status-dashboard.png" alt="Status page with system health, the running download and the live backend log" />
       <br />
       <b>Complete system visibility</b><br />
       Live job tracking, health checks and the backend's log as it happens.
