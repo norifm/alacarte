@@ -38,6 +38,34 @@ let _scanCacheAt = 0
 let _scanInFlight = null
 let _scanVersion = 0
 
+// Surgical per-directory parsed-row cache kept across incremental scans so
+// unchanged directories skip both SQLite file reads and 8,000+ JSON.parse calls.
+// Validated against SQLite's total_changes() so any external SQLite UPDATE/DELETE
+// (e.g. migrations or tests) immediately invalidates the in-memory mirror.
+let _memCacheDb = null
+let _memCacheRoot = null
+let _memCacheChanges = -1
+const _dirParsedRows = new Map() // dirPath -> { mtime, rows: parsedRow[] }
+let _lastCleanIndex = null // { db, root, dirCount, artistCount, index }
+
+function dbChanges(db) {
+  return stmt(db, 'SELECT total_changes() AS n').get().n
+}
+
+function resetMemCache(db, root) {
+  _memCacheDb = db
+  _memCacheRoot = root
+  _memCacheChanges = db ? dbChanges(db) : -1
+  _dirParsedRows.clear()
+  _lastCleanIndex = null
+}
+
+function ensureMemCache(db, root) {
+  if (_memCacheDb !== db || _memCacheRoot !== root || dbChanges(db) !== _memCacheChanges) {
+    resetMemCache(db, root)
+  }
+}
+
 const DIR_STAT_CONCURRENCY = 32
 const FILE_TAG_CONCURRENCY = 16
 const defaultCollator = new Intl.Collator()
@@ -159,7 +187,7 @@ function addedAtFromStat(st) {
   return Math.round(st?.mtimeMs || st?.ctimeMs || st?.birthtimeMs || 0)
 }
 
-function preloadCache(db) {
+function preloadDirs(db) {
   const dirsByPath = new Map()
   const dirsByParent = new Map()
   for (const row of stmt(db, 'SELECT path, mtime, kind, parent FROM library_dirs').all()) {
@@ -168,13 +196,45 @@ function preloadCache(db) {
     if (!list) dirsByParent.set(row.parent, (list = []))
     list.push(row)
   }
-  const filesByParent = new Map()
-  for (const row of stmt(db, 'SELECT * FROM library_files').all()) {
-    let list = filesByParent.get(row.parent)
-    if (!list) filesByParent.set(row.parent, (list = []))
-    list.push(row)
+  return { dirsByPath, dirsByParent }
+}
+
+function preloadCache(db, musicRoot) {
+  ensureMemCache(db, musicRoot)
+  const { dirsByPath, dirsByParent } = preloadDirs(db)
+  // Cold start: one bulk read warms the per-directory parsed-row cache.
+  // Warm scans skip SELECT * FROM library_files completely for unchanged dirs.
+  let filesByParent = null
+  if (_dirParsedRows.size === 0) {
+    filesByParent = new Map()
+    for (const row of stmt(db, 'SELECT * FROM library_files').all()) {
+      let list = filesByParent.get(row.parent)
+      if (!list) filesByParent.set(row.parent, (list = []))
+      list.push(row)
+    }
   }
   return { dirsByPath, dirsByParent, filesByParent }
+}
+
+function getParsedRowsForDir(db, preloaded, dirPath, expectedMtime) {
+  const mem = _dirParsedRows.get(dirPath)
+  if (mem && mem.mtime === expectedMtime) return mem.rows
+  const raw =
+    preloaded?.filesByParent !== null
+      ? preloaded.filesByParent.get(dirPath) || []
+      : listFileRowsByParent(db, dirPath)
+  const parsed = raw.map(parseFileRow)
+  _dirParsedRows.set(dirPath, { mtime: expectedMtime, rows: parsed })
+  return parsed
+}
+
+function getRawRowsMapForDir(db, preloaded, dirPath) {
+  if (preloaded?.filesByParent !== null) {
+    const map = new Map()
+    for (const r of preloaded.filesByParent.get(dirPath) || []) map.set(r.path, r)
+    return map
+  }
+  return getFileRowsByParent(db, dirPath)
 }
 
 // Walks the music library and aggregates the index. Modes:
@@ -184,24 +244,28 @@ function preloadCache(db) {
 //                   reuse file rows unless mtime/size changed; tags are only
 //                   read for new or changed files, keeping tag I/O bounded
 async function walkLibrary(mode) {
-  const acc = emptyIndex()
+  const musicRoot = getMusicRoot()
   const db = mode === 'ephemeral' ? null : getDb()
   const useCache = mode === 'incremental'
   const persist = mode !== 'ephemeral'
-  const preloaded = useCache ? preloadCache(db) : null
+  if (mode === 'full' && db) resetMemCache(db, musicRoot)
+  const preloaded = useCache ? preloadCache(db, musicRoot) : null
   const writes = {
     upsertDirs: [],
     upsertFiles: [],
     pruneDirs: [], // { parent, seen }
     pruneFiles: [], // { parent, seen }
   }
-  const ctx = { db, mode, useCache, persist, preloaded, writes }
+  const ctx = { db, mode, useCache, persist, preloaded, writes, playlistsDirty: false }
 
-  await scanPlaylistsDir(ctx, acc)
+  const playlistsDir = path.join(musicRoot, 'Playlists')
+  const [playlistsStat, rootEntries] = await Promise.all([
+    statSafe(playlistsDir),
+    readDirSafe(musicRoot),
+  ])
 
-  const musicRoot = getMusicRoot()
   const seenArtistDirs = new Set()
-  const artistEntries = (await readDirSafe(musicRoot)).filter(
+  const artistEntries = rootEntries.filter(
     (e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'Playlists',
   )
 
@@ -230,8 +294,7 @@ async function walkLibrary(mode) {
     }
   }
 
-  // Stat every child dir of untouched artists concurrently; unchanged ones
-  // aggregate directly from preloaded SQLite rows without touching disk again.
+  // Stat every child dir of untouched artists concurrently.
   const childStatResults = await mapConcurrent(
     cachedChildChecks,
     DIR_STAT_CONCURRENCY,
@@ -241,20 +304,14 @@ async function walkLibrary(mode) {
       childStat: await statSafe(child.path),
     }),
   )
+  const cleanChildDirs = []
   const dirtyChildDirs = []
   for (const { child, artistName, childStat } of childStatResults) {
     if (
       childStat?.isDirectory() &&
       Math.round(childStat.mtimeMs) === child.mtime
     ) {
-      aggregateAudioDirFromRows(
-        preloaded.filesByParent.get(child.path) || [],
-        child.kind,
-        artistName,
-        child.path,
-        child.mtime,
-        acc,
-      )
+      cleanChildDirs.push({ child, artistName })
     } else {
       dirtyChildDirs.push({
         dirPath: child.path,
@@ -263,6 +320,46 @@ async function walkLibrary(mode) {
         dirStat: childStat,
       })
     }
+  }
+
+  const cachedPlaylistsDir = useCache ? preloaded.dirsByPath.get(playlistsDir) || null : null
+  const playlistsClean =
+    useCache &&
+    ((!playlistsStat?.isDirectory() && !cachedPlaylistsDir) ||
+      (playlistsStat?.isDirectory() &&
+        cachedPlaylistsDir &&
+        Math.round(playlistsStat.mtimeMs) === cachedPlaylistsDir.mtime))
+
+  // Zero-change fast path: when every artist, album, and playlist dir has an
+  // identical mtime and no artists vanished, reuse the previous index directly
+  // without rebuilding Maps/Sets or re-sorting.
+  if (
+    useCache &&
+    playlistsClean &&
+    dirtyArtists.length === 0 &&
+    dirtyChildDirs.length === 0 &&
+    !hasVanishedArtists(preloaded, db, seenArtistDirs) &&
+    _lastCleanIndex &&
+    _lastCleanIndex.db === db &&
+    _lastCleanIndex.root === musicRoot &&
+    _lastCleanIndex.dirCount === cleanChildDirs.length &&
+    _lastCleanIndex.artistCount === seenArtistDirs.size
+  ) {
+    return _lastCleanIndex.index
+  }
+
+  const acc = emptyIndex()
+  await scanPlaylistsDir(ctx, acc, playlistsDir, playlistsStat)
+
+  for (const { child, artistName } of cleanChildDirs) {
+    aggregateAudioDirFromParsedRows(
+      getParsedRowsForDir(db, preloaded, child.path, child.mtime),
+      child.kind,
+      artistName,
+      child.path,
+      child.mtime,
+      acc,
+    )
   }
 
   // Read changed/new artist directories concurrently.
@@ -295,13 +392,14 @@ async function walkLibrary(mode) {
   )
 
   if (persist) {
+    const vanished = hasVanishedArtists(preloaded, db, seenArtistDirs)
     const hasChanges =
       mode === 'full' ||
       writes.upsertDirs.length > 0 ||
       writes.upsertFiles.length > 0 ||
       writes.pruneDirs.length > 0 ||
       writes.pruneFiles.length > 0 ||
-      hasVanishedArtists(preloaded, db, seenArtistDirs)
+      vanished
     if (hasChanges) {
       inTransaction((tx) => {
         if (mode === 'full') {
@@ -319,6 +417,15 @@ async function walkLibrary(mode) {
            AND parent NOT IN (SELECT path FROM library_dirs)`,
         )
       })
+      // Drop any removed directories from the per-dir memory cache.
+      if (vanished || writes.pruneDirs.length > 0) {
+        const validDirs = new Set(
+          stmt(db, 'SELECT path FROM library_dirs').all().map((r) => r.path),
+        )
+        for (const k of _dirParsedRows.keys()) {
+          if (!validDirs.has(k)) _dirParsedRows.delete(k)
+        }
+      }
     }
   }
 
@@ -331,6 +438,22 @@ async function walkLibrary(mode) {
   acc.playlists.sort((a, b) =>
     baseCollator.compare(`${a.playlistName}\u0000${a.relPath}`, `${b.playlistName}\u0000${b.relPath}`),
   )
+  if (persist) {
+    const dirCount = stmt(
+      db,
+      "SELECT COUNT(*) AS n FROM library_dirs WHERE kind IN ('album','singles')",
+    ).get().n
+    _memCacheDb = db
+    _memCacheRoot = musicRoot
+    _memCacheChanges = dbChanges(db)
+    _lastCleanIndex = {
+      db,
+      root: musicRoot,
+      dirCount,
+      artistCount: seenArtistDirs.size,
+      index: acc,
+    }
+  }
   return acc
 }
 
@@ -345,54 +468,52 @@ function hasVanishedArtists(preloaded, db, seenArtistDirs) {
   return rows.some((r) => !seenArtistDirs.has(r.path))
 }
 
-async function scanPlaylistsDir(ctx, acc) {
-  const playlistsDir = path.join(getMusicRoot(), 'Playlists')
-  const dirStat = await statSafe(playlistsDir)
+async function scanPlaylistsDir(ctx, acc, playlistsDir, prefetchedStat = null) {
+  const dirStat = prefetchedStat ?? (await statSafe(playlistsDir))
   if (!dirStat?.isDirectory()) return
 
   const cachedDir = ctx.useCache ? ctx.preloaded.dirsByPath.get(playlistsDir) || null : null
   if (cachedDir && Math.round(dirStat.mtimeMs) === cachedDir.mtime) {
-    for (const row of ctx.preloaded.filesByParent.get(playlistsDir) || []) {
-      aggregatePlaylistRow(row, acc)
+    for (const row of getParsedRowsForDir(ctx.db, ctx.preloaded, playlistsDir, cachedDir.mtime)) {
+      aggregateParsedPlaylistRow(row, acc)
     }
     return
   }
 
   const entries = await readDirSafe(playlistsDir)
-  const existingRows = new Map()
-  if (ctx.useCache) {
-    for (const r of ctx.preloaded.filesByParent.get(playlistsDir) || []) {
-      existingRows.set(r.path, r)
-    }
-  }
+  const existingRows = ctx.useCache
+    ? getRawRowsMapForDir(ctx.db, ctx.preloaded, playlistsDir)
+    : new Map()
   const seen = new Set()
   const m3uEntries = entries.filter((e) => e.isFile() && /\.m3u8$/i.test(e.name))
-  const rows = await mapConcurrent(m3uEntries, FILE_TAG_CONCURRENCY, async (entry) => {
-    const absPath = path.join(playlistsDir, entry.name)
-    const st = await statSafe(absPath)
-    if (!st) return null
-    seen.add(absPath)
-    const mtime = Math.round(st.mtimeMs)
-    const size = Number(st.size)
-    let row = existingRows.get(absPath)
-    if (!row || row.mtime !== mtime || row.size !== size) {
-      const meta = await readPlaylistM3uFileMeta(absPath)
-      row = makeFileRow({
-        path: absPath,
-        parent: playlistsDir,
-        mtime,
-        size,
-        kind: 'playlist',
-        meta: { ...meta, addedAt: addedAtFromStat(st) },
-      })
-      if (ctx.persist) ctx.writes.upsertFiles.push(row)
-    }
-    return row
-  })
-  for (const row of rows) {
-    if (row) aggregatePlaylistRow(row, acc)
-  }
+  const rows = (
+    await mapConcurrent(m3uEntries, FILE_TAG_CONCURRENCY, async (entry) => {
+      const absPath = path.join(playlistsDir, entry.name)
+      const st = await statSafe(absPath)
+      if (!st) return null
+      seen.add(absPath)
+      const mtime = Math.round(st.mtimeMs)
+      const size = Number(st.size)
+      let row = existingRows.get(absPath)
+      if (!row || row.mtime !== mtime || row.size !== size) {
+        const meta = await readPlaylistM3uFileMeta(absPath)
+        row = makeFileRow({
+          path: absPath,
+          parent: playlistsDir,
+          mtime,
+          size,
+          kind: 'playlist',
+          meta: { ...meta, addedAt: addedAtFromStat(st) },
+        })
+        if (ctx.persist) ctx.writes.upsertFiles.push(row)
+      }
+      return row
+    })
+  ).filter(Boolean)
+  const parsed = rows.map(parseFileRow)
+  for (const row of parsed) aggregateParsedPlaylistRow(row, acc)
   if (ctx.persist) {
+    _dirParsedRows.set(playlistsDir, { mtime: Math.round(dirStat.mtimeMs), rows: parsed })
     ctx.writes.pruneFiles.push({ parent: playlistsDir, seen })
     ctx.writes.upsertDirs.push({ dirPath: playlistsDir, stat: dirStat, kind: 'playlists', parent: getMusicRoot() })
   }
@@ -410,9 +531,8 @@ async function scanAudioDir(dirPath, kind, artistName, ctx, acc, prefetchedStat 
 
   const cachedDir = ctx.useCache ? ctx.preloaded.dirsByPath.get(dirPath) || null : null
   if (cachedDir && Math.round(dirStat.mtimeMs) === cachedDir.mtime) {
-    const cachedRows = ctx.preloaded.filesByParent.get(dirPath) || []
-    aggregateAudioDirFromRows(
-      cachedRows,
+    aggregateAudioDirFromParsedRows(
+      getParsedRowsForDir(ctx.db, ctx.preloaded, dirPath, cachedDir.mtime),
       kind,
       artistName,
       dirPath,
@@ -427,12 +547,9 @@ async function scanAudioDir(dirPath, kind, artistName, ctx, acc, prefetchedStat 
   const entries = await readDirSafe(dirPath)
   const dirGroup = kind === 'album' ? await readDirGroup(dirPath) : null
   const dirHasFlac = kind === 'album'
-  const existingRows = new Map()
-  if (ctx.useCache) {
-    for (const r of ctx.preloaded.filesByParent.get(dirPath) || []) {
-      existingRows.set(r.path, r)
-    }
-  }
+  const existingRows = ctx.useCache
+    ? getRawRowsMapForDir(ctx.db, ctx.preloaded, dirPath)
+    : new Map()
   // Sibling lyrics detection from the directory listing avoids 2 extra stat()
   // syscalls per audio file during full and dirty scans.
   const lyricsStems = new Set()
@@ -497,8 +614,10 @@ async function scanAudioDir(dirPath, kind, artistName, ctx, acc, prefetchedStat 
     })
   ).filter(Boolean)
 
-  aggregateAudioDirFromRows(rows, kind, artistName, dirPath, addedAtFromStat(dirStat), acc, dirGroup, dirHasFlac)
+  const parsedRows = rows.map(parseFileRow)
+  aggregateAudioDirFromParsedRows(parsedRows, kind, artistName, dirPath, addedAtFromStat(dirStat), acc, dirGroup, dirHasFlac)
   if (ctx.persist) {
+    _dirParsedRows.set(dirPath, { mtime: Math.round(dirStat.mtimeMs), rows: parsedRows })
     ctx.writes.pruneFiles.push({ parent: dirPath, seen })
     ctx.writes.upsertDirs.push({ dirPath, stat: dirStat, kind, parent: path.dirname(dirPath) })
   }
@@ -544,9 +663,8 @@ function parseFileRow(row) {
   return { ...row, metaParsed: meta, format: audioFormat(row.path, meta.codec) }
 }
 
-function aggregateAudioDirFromRows(rawRows, kind, artistName, dirPath, dirAddedAt, acc, dirGroup = null, dirHasFlac = false) {
-    let versionGroup = dirGroup || null
-  const rows = rawRows.map(parseFileRow)
+function aggregateAudioDirFromParsedRows(rows, kind, artistName, dirPath, dirAddedAt, acc, dirGroup = null, dirHasFlac = false) {
+  let versionGroup = dirGroup || null
   if (rows.length === 0) return
   const rel = toRel(dirPath)
 
@@ -737,8 +855,7 @@ export function noteImportedTrack(index, absPath, { isrc = null, upc = null, alb
   noteAlbumDirTrack(index, rel, { isrc: isrcNorm, upc: upcNorm })
 }
 
-function aggregatePlaylistRow(rawRow, acc) {
-  const row = parseFileRow(rawRow)
+function aggregateParsedPlaylistRow(row, acc) {
   const meta = row.metaParsed
   if (meta.catalogPlaylistId) acc.playlistIds.add(meta.catalogPlaylistId)
   if (meta.libraryPlaylistId) acc.playlistIds.add(meta.libraryPlaylistId)

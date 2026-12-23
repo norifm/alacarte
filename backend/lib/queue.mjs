@@ -2293,13 +2293,13 @@ async function runJob(job) {
       currentTrack: null,
     })
 
+    invalidateLibraryCache()
     updateJob(job.id, {
       status: 'done',
       progress: 100,
       message: isSong ? 'Imported track' : `Imported ${audioCount} tracks${partialSuffix}`,
       finalDir,
     })
-    invalidateLibraryCache()
     await appendHistory(job)
     await creditImportedFiles([finalDir], { primaryAlbumArtist: usePrimaryTag })
     triggerNavidromeScan().catch(console.error)
@@ -2669,13 +2669,13 @@ async function runPartialAlbumFill({
     currentTrack: null,
   })
 
+  invalidateLibraryCache()
   updateJob(job.id, {
     status: 'done',
     progress: 100,
     message: `Filled ${trackAlbumPaths.length} missing track${trackAlbumPaths.length === 1 ? '' : 's'}${failedTracksSuffix(job.stats.failedTracks, job.lastTrackError)}`,
     finalDir,
   })
-  invalidateLibraryCache()
   await appendHistory(job)
   await creditImportedFiles([finalDir], { primaryAlbumArtist: usePrimaryTag })
   triggerNavidromeScan().catch(console.error)
@@ -2956,13 +2956,13 @@ async function runLibraryPlaylistFill({
     message: 'Finalizing import',
     currentTrack: null,
   })
+  invalidateLibraryCache()
   updateJob(job.id, {
     status: 'done',
     progress: 100,
     message: playlistDoneMessage(job, importedPaths.length, failedTracksSuffix(job.stats.failedTracks, job.lastTrackError)),
     finalDir: path.dirname(playlistPath),
   })
-  invalidateLibraryCache()
   await appendHistory(job)
   await creditImportedFiles(importedPaths)
   triggerNavidromeScan().catch(console.error)
