@@ -229,7 +229,7 @@
     "letOctoFiestaUseAlacarte": "Autoriser octo-fiesta à utiliser alacarte",
     "octoFiestaLinkText": "octo-fiesta de filipton",
     "octoFiestaDescription": "est un proxy Subsonic qui ajoute Apple Music à vos applis de musique via alacarte.",
-    "octoFiestaSetupHint": "Configurez ceci dans octo-fiesta (utilisez une adresse alacarte accessible depuis octo-fiesta). Les deux doivent monter le même dossier de musique.",
+    "octoFiestaSetupHint": "Utilisez une adresse accessible depuis octo-fiesta. Définissez MUSIC_PATH hors de la bibliothèque Navidrome. Montez ce dossier en lecture et écriture dans octo-fiesta sous /alacarte-music ou adaptez le chemin ci-dessous. octo-fiesta déplace les fichiers hors de ce dossier.",
     "hideToken": "Masquer le jeton",
     "showToken": "Afficher le jeton",
     "copyToken": "Copier le jeton",

@@ -229,7 +229,7 @@
     "letOctoFiestaUseAlacarte": "允许 octo-fiesta 使用 alacarte",
     "octoFiestaLinkText": "filipton 的 octo-fiesta",
     "octoFiestaDescription": "是一个 Subsonic 代理，可通过 alacarte 为你的音乐应用添加 Apple Music。",
-    "octoFiestaSetupHint": "请在 octo-fiesta 中设置以下内容（使用 octo-fiesta 可访问的 alacarte 地址）。两者必须挂载相同的音乐文件夹。",
+    "octoFiestaSetupHint": "使用 octo-fiesta 可访问的地址。将 MUSIC_PATH 设为 Navidrome 音乐库之外的独立目录。在 octo-fiesta 中将其以读写方式挂载到 /alacarte-music，或调整下方路径。octo-fiesta 会将文件移出此目录。",
     "hideToken": "隐藏令牌",
     "showToken": "显示令牌",
     "copyToken": "复制令牌",

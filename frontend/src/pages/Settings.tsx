@@ -1367,6 +1367,7 @@ function OctoIntegrationForm({ settings, onChange, onFlash }: { settings: Public
           </div>
           <pre className="overflow-x-auto rounded-card border-hair bg-[var(--field)] p-3 text-xs text-white/80 select-all">
 {`AppleMusic__AlacarteUrl=${alacarteUrl}
+AppleMusic__AlacarteMusicPath=/alacarte-music
 AppleMusic__ApiToken=${shown && token ? token : '••••••••••••••••'}`}
           </pre>
           <div className="flex gap-2 flex-wrap">
