@@ -208,6 +208,7 @@ async function fillQueue() {
             }
         }
         done.run(row.song_id)
+        invalidateBackfillCache()
         moved += 1
     }
     if (moved > 0) emitState()
