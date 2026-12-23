@@ -71,7 +71,7 @@ export function PlaylistPage() {
   const [followQueuedCount, setFollowQueuedCount] = useState(0)
   const [followBanner, setFollowBanner] = useState<null | 'followed' | 'unfollowed'>(null)
   const [followQuality, setFollowQuality] = useState<QualityPreference>('flac')
-  const { active, getPlaylistJob, getSongJob } = useQueue()
+  const { active, recent, getPlaylistJob, getSongJob } = useQueue()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
   const { playlistFollowingState } = useFollowingLiveState()
   const appSettings = useAppSettings()
@@ -110,13 +110,18 @@ export function PlaylistPage() {
     if (livePlaylistState?.unfollowed) setFollowed(null)
   }, [livePlaylistState?.unfollowed])
 
-  const existingPlaylistJob = useMemo(() => {
-    const job = getPlaylistJob(catalogId, libraryId, true)
-    if (!job) return undefined
-    return job.status === 'queued' || job.status === 'running' || job.status === 'done'
-      ? job
-      : undefined
-  }, [getPlaylistJob, catalogId, libraryId])
+  // A failed retry does not undo an earlier finished download.
+  const existingPlaylistJob = useMemo(
+    () =>
+      getPlaylistJob(catalogId, libraryId) ||
+      recent.find(
+        (j) =>
+          j.kind === 'playlist' &&
+          j.status === 'done' &&
+          ((libraryId && j.libraryPlaylistId === libraryId) || (catalogId && j.playlistId === catalogId)),
+      ),
+    [getPlaylistJob, recent, catalogId, libraryId],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -187,6 +192,7 @@ export function PlaylistPage() {
         ? await api.followLibraryPlaylist(libraryId, downloadNow, quality)
         : await api.followCatalogPlaylist(catalogId!, downloadNow, quality)
       setFollowed(result.playlist)
+      setViewCache(`followedPlaylist:${pageId}`, result.playlist)
       setFollowBanner('followed')
       if (downloadNow) {
         setFollowQueuedCount(result.queued)
@@ -209,6 +215,7 @@ export function PlaylistPage() {
     try {
       await api.unfollowPlaylist(followed.id)
       setFollowed(null)
+      setViewCache(`followedPlaylist:${pageId}`, null)
       setUnfollowModalOpen(false)
       setFollowBanner('unfollowed')
       setFollowQueuedCount(0)

@@ -25,6 +25,7 @@ import { useSongJob } from '../hooks/useQueue'
 import { useTouchMode } from '../hooks/useTouchMode'
 import { stripYear } from '../lib/format'
 import { cx } from '../lib/cx'
+import { getViewCache, setViewCache } from '../lib/viewCache'
 
 type Results = {
   albums: Album[]
@@ -38,17 +39,8 @@ const EMPTY: Results = { albums: [], artists: [], songs: [], playlists: [] }
 type Category = 'albums' | 'artists' | 'songs' | 'playlists'
 const ALL_CATS: Category[] = ['albums', 'artists', 'songs', 'playlists']
 const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000
-const resultCache = new Map<string, { at: number; results: Results }>()
 
-function getCachedSearch(term: string): Results | null {
-  const hit = resultCache.get(term)
-  if (!hit) return null
-  if (Date.now() - hit.at >= SEARCH_CACHE_TTL_MS) {
-    resultCache.delete(term)
-    return null
-  }
-  return hit.results
-}
+const getCachedSearch = (term: string) => getViewCache<Results>(`search:${term}`, SEARCH_CACHE_TTL_MS)
 
 function parseCats(param: string | null): Category[] {
   if (!param) return ALL_CATS
@@ -120,7 +112,7 @@ export function SearchPage() {
           songs: r.songs,
           playlists: r.playlists ?? [],
         }
-        resultCache.set(trimmed, { at: Date.now(), results: next })
+        setViewCache(`search:${trimmed}`, next)
         setResults(next)
       } catch (err: any) {
         if (!ctl.signal.aborted) setError(err?.message || t('search.searchFailed'))

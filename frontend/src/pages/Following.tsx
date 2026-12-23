@@ -152,6 +152,7 @@ export function FollowingPage() {
         setArtists((items) => items.filter((artist) => artist.id !== id));
         try {
             await api.unfollowArtist(id);
+            setViewCache("following:artists", previous.filter((artist) => artist.id !== id));
         } catch (err: any) {
             setArtists(previous);
             setError(err.message || t("following.errorUnfollowArtist"));
@@ -163,6 +164,7 @@ export function FollowingPage() {
         setPlaylists((items) => items.filter((playlist) => playlist.id !== id));
         try {
             await api.unfollowPlaylist(id);
+            setViewCache("following:playlists", previous.filter((playlist) => playlist.id !== id));
         } catch (err: any) {
             setPlaylists(previous);
             setError(err.message || t("following.errorUnfollowPlaylist"));

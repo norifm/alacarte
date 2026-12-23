@@ -32,6 +32,6 @@ export function setViewCache<T>(key: string, value: T): void {
   }
 }
 
-export function deleteViewCache(key: string): void {
-  cache.delete(key)
+export function clearViewCache(): void {
+  cache.clear()
 }

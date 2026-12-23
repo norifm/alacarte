@@ -1,4 +1,5 @@
 import type { Appearance, SeasonSetting } from '../lib/seasons'
+import { clearViewCache } from '../lib/viewCache'
 
 export type Album = {
   id: string
@@ -661,6 +662,9 @@ async function http<T>(
       typeof body?.code === 'string' ? body.code : null,
     )
   }
+  // Storefront, language, rating filter and the Apple account decide what the
+  // kept pages show.
+  if (opts.method && path.startsWith('/api/settings')) clearViewCache()
   return body as T
 }
 

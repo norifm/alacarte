@@ -105,7 +105,7 @@ export function AlbumPage() {
     }
     if (cached) {
       setAlbum(cached)
-      verifyLoaded(cached, false)
+      verifyLoaded(cached, true)
       if (isViewFresh(key)) return
     } else {
       setAlbum(null)

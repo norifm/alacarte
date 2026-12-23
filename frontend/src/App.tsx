@@ -222,7 +222,9 @@ function AuthedApp() {
         <div className="mx-auto w-full max-w-[calc(var(--column)+2*var(--gutter))] px-[var(--gutter)] pt-[var(--top-h)] pb-[calc(140px+env(safe-area-inset-bottom))] md:pb-12">
           {detail && <BackButton mobile />}
           <Suspense fallback={routeFallback}>
-            <Routes location={location}>
+            {/* Keyed so that going from one album or artist to the next starts a new page; without it the last
+                one's errors, banners and follow state stay on screen. */}
+            <Routes location={location} key={location.pathname}>
               <Route path="/" element={<PageWrapper><HomePage /></PageWrapper>} />
               <Route path="/search" element={<PageWrapper><SearchPage /></PageWrapper>} />
               <Route path="/library" element={<PageWrapper><LibraryPage /></PageWrapper>} />
