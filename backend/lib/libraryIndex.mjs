@@ -40,28 +40,46 @@ let _scanVersion = 0
 
 // Surgical per-directory parsed-row cache kept across incremental scans so
 // unchanged directories skip both SQLite file reads and 8,000+ JSON.parse calls.
-// Validated against SQLite's total_changes() so any external SQLite UPDATE/DELETE
-// (e.g. migrations or tests) immediately invalidates the in-memory mirror.
+// Validated via TEMP triggers on library_files and library_dirs so writes to
+// unrelated tables (queue_jobs, meta, artist_ids, history) never invalidate
+// the cache, while any direct edit to library_files/library_dirs does.
 let _memCacheDb = null
 let _memCacheRoot = null
-let _memCacheChanges = -1
+let _memCacheLibSeq = -1
+const _trackedDbs = new WeakSet()
 const _dirParsedRows = new Map() // dirPath -> { mtime, rows: parsedRow[] }
 let _lastCleanIndex = null // { db, root, dirCount, artistCount, index }
 
-function dbChanges(db) {
-  return stmt(db, 'SELECT total_changes() AS n').get().n
+function ensureLibMutTracker(db) {
+  if (_trackedDbs.has(db)) return
+  db.exec(`
+    CREATE TEMP TABLE IF NOT EXISTS _lib_mut (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL);
+    INSERT OR IGNORE INTO temp._lib_mut (id, seq) VALUES (1, 0);
+    CREATE TEMP TRIGGER IF NOT EXISTS _lib_files_ai AFTER INSERT ON library_files BEGIN UPDATE temp._lib_mut SET seq = seq + 1 WHERE id = 1; END;
+    CREATE TEMP TRIGGER IF NOT EXISTS _lib_files_au AFTER UPDATE ON library_files BEGIN UPDATE temp._lib_mut SET seq = seq + 1 WHERE id = 1; END;
+    CREATE TEMP TRIGGER IF NOT EXISTS _lib_files_ad AFTER DELETE ON library_files BEGIN UPDATE temp._lib_mut SET seq = seq + 1 WHERE id = 1; END;
+    CREATE TEMP TRIGGER IF NOT EXISTS _lib_dirs_ai AFTER INSERT ON library_dirs BEGIN UPDATE temp._lib_mut SET seq = seq + 1 WHERE id = 1; END;
+    CREATE TEMP TRIGGER IF NOT EXISTS _lib_dirs_au AFTER UPDATE ON library_dirs BEGIN UPDATE temp._lib_mut SET seq = seq + 1 WHERE id = 1; END;
+    CREATE TEMP TRIGGER IF NOT EXISTS _lib_dirs_ad AFTER DELETE ON library_dirs BEGIN UPDATE temp._lib_mut SET seq = seq + 1 WHERE id = 1; END;
+  `)
+  _trackedDbs.add(db)
+}
+
+function libMutSeq(db) {
+  ensureLibMutTracker(db)
+  return stmt(db, 'SELECT seq FROM temp._lib_mut WHERE id = 1').get().seq
 }
 
 function resetMemCache(db, root) {
   _memCacheDb = db
   _memCacheRoot = root
-  _memCacheChanges = db ? dbChanges(db) : -1
+  _memCacheLibSeq = db ? libMutSeq(db) : -1
   _dirParsedRows.clear()
   _lastCleanIndex = null
 }
 
 function ensureMemCache(db, root) {
-  if (_memCacheDb !== db || _memCacheRoot !== root || dbChanges(db) !== _memCacheChanges) {
+  if (_memCacheDb !== db || _memCacheRoot !== root || libMutSeq(db) !== _memCacheLibSeq) {
     resetMemCache(db, root)
   }
 }
@@ -445,7 +463,7 @@ async function walkLibrary(mode) {
     ).get().n
     _memCacheDb = db
     _memCacheRoot = musicRoot
-    _memCacheChanges = dbChanges(db)
+    _memCacheLibSeq = libMutSeq(db)
     _lastCleanIndex = {
       db,
       root: musicRoot,
