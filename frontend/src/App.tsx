@@ -185,7 +185,7 @@ function AuthedApp() {
   // i18next whenever settings load or change. 'system' means "follow the
   // browser's language", which i18next-browser-languagedetector handles.
   useEffect(() => {
-    applyUiLanguage(settings?.uiLanguage)
+    if (settings) applyUiLanguage(settings.uiLanguage)
   }, [settings?.uiLanguage])
 
   // The season and appearance follow the user across browsers like the language does.

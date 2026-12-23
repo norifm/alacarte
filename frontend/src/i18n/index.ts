@@ -66,7 +66,27 @@ async function ensureLanguageLoaded(lng?: string): Promise<void> {
   await pending
 }
 
-void i18n
+let latestSwitch = 0
+
+// Loads the translations first, then switches. Loading takes a moment, so only
+// the last language asked for is applied.
+async function switchLanguage(lng?: string): Promise<void> {
+  const request = ++latestSwitch
+  try {
+    await ensureLanguageLoaded(lng ?? detectedLanguage())
+  } catch (err) {
+    console.error('could not load the translations:', err)
+  }
+  if (request === latestSwitch) await i18n.changeLanguage(lng)
+}
+
+// What changeLanguage(undefined) is going to pick.
+function detectedLanguage(): string {
+  const { languageDetector, languageUtils } = i18n.services
+  return languageUtils.getBestMatchFromCodes([languageDetector?.detect() ?? []].flat())
+}
+
+const started = i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
@@ -84,7 +104,8 @@ void i18n
       // (it lives in backend settings, not just localStorage).
       order: ['localStorage', 'navigator'],
       caches: ['localStorage'],
-      // Bucket zh-* by script/region before i18next strips regions.
+      // Bucket zh-* by script/region before i18next strips regions, or
+      // zh-TW and zh-HK browsers would get the Simplified translation.
       convertDetectedLanguage: (lng: string) => {
         const lower = lng.toLowerCase()
         if (!lower.startsWith('zh')) return lng
@@ -93,12 +114,11 @@ void i18n
     },
     interpolation: { escapeValue: false },
   })
-  .then(() => {
-    const active = i18n.language
-    if (resourceKeyFor(active) !== 'en') {
-      void ensureLanguageLoaded(active).then(() => i18n.changeLanguage(active))
-    }
-  })
+
+/** Settles once the first language is loaded, so nothing is drawn in English first. */
+export const i18nReady: Promise<void> = started.then(() => {
+  if (resourceKeyFor(i18n.language) !== 'en') return switchLanguage(i18n.language)
+})
 
 // Keep <html lang> in step with the UI language, for screen readers and
 // the browser's own hyphenation and font selection.
@@ -108,23 +128,24 @@ const syncHtmlLang = (lng?: string) => {
 i18n.on('languageChanged', syncHtmlLang)
 syncHtmlLang(i18n.resolvedLanguage)
 
+// The key i18next-browser-languagedetector caches the language under.
 const DETECTOR_CACHE_KEY = 'i18nextLng'
 
 /**
  * Apply the user's uiLanguage setting ('system' | one of SUPPORTED_LANGUAGES).
+ * The detector reads its cache before the browser's languages, so 'system' has
+ * to clear it or it would find the previous explicit pick again.
  */
 export function applyUiLanguage(uiLanguage: string | null | undefined) {
   if (!uiLanguage || uiLanguage === 'system') {
     try {
       window.localStorage.removeItem(DETECTOR_CACHE_KEY)
     } catch {}
-    const detected =
-      typeof navigator !== 'undefined' ? navigator.language : undefined
-    void ensureLanguageLoaded(detected).then(() => i18n.changeLanguage(undefined))
+    void switchLanguage()
     return
   }
   if ((SUPPORTED_LANGUAGES as readonly string[]).includes(uiLanguage)) {
-    void ensureLanguageLoaded(uiLanguage).then(() => i18n.changeLanguage(uiLanguage))
+    void switchLanguage(uiLanguage)
   }
 }
 
