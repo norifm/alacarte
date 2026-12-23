@@ -1,7 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
+import crypto from 'node:crypto'
+import fsp from 'node:fs/promises'
 import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
 import zlib from 'node:zlib'
 
 import { compressionMiddleware } from '../lib/compression.mjs'
@@ -76,4 +80,36 @@ test('compresses large JSON with brotli and gzip and leaves small and SSE respon
     assert.equal(sse.headers['content-encoding'], undefined)
     assert.ok(sse.body.toString('utf8').startsWith('data: '))
   })
+})
+
+test('static files larger than the stream buffers arrive complete', { timeout: 20_000 }, async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'alacarte-static-'))
+  const files = {
+    'repetitive.js': 'const a = 1;\n'.repeat(100_000),
+    'random.js': crypto.randomBytes(600_000).toString('base64'),
+  }
+  for (const [name, body] of Object.entries(files)) await fsp.writeFile(path.join(dir, name), body)
+  const app = express()
+  app.use(compressionMiddleware())
+  app.use(express.static(dir))
+  const server = http.createServer(app)
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const { port } = server.address()
+  try {
+    for (const [name, body] of Object.entries(files)) {
+      const br = await requestRaw(port, `/${name}`, { 'Accept-Encoding': 'br' })
+      assert.equal(zlib.brotliDecompressSync(br.body).toString(), body)
+      const gz = await requestRaw(port, `/${name}`, { 'Accept-Encoding': 'gzip' })
+      assert.equal(zlib.gunzipSync(gz.body).toString(), body)
+    }
+
+    const part = await requestRaw(port, '/repetitive.js', { 'Accept-Encoding': 'gzip', Range: 'bytes=0-4999' })
+    assert.equal(part.status, 206)
+    assert.equal(part.headers['content-encoding'], undefined)
+    assert.equal(part.body.length, 5000)
+  } finally {
+    server.closeAllConnections()
+    await new Promise((r) => server.close(r))
+    await fsp.rm(dir, { recursive: true, force: true })
+  }
 })

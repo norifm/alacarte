@@ -29,7 +29,8 @@ export function pickEncoding(acceptHeader) {
 
 function isCompressible(res) {
   const status = res.statusCode
-  if (status < 200 || status === 204 || status === 304) return false
+  // 206: Content-Range counts bytes of the uncompressed file.
+  if (status < 200 || status === 204 || status === 206 || status === 304) return false
   if (res.getHeader('Content-Encoding')) return false
   const cc = String(res.getHeader('Cache-Control') || '')
   if (/\bno-transform\b/i.test(cc)) return false
@@ -86,20 +87,20 @@ export function compressionMiddleware() {
         if (!origWrite(chunk)) stream.pause()
       })
       origOn('drain', () => {
-        stream?.resume()
+        if (!res.writableNeedDrain) stream.resume()
       })
+      // Whoever pipes into the response waits for its 'drain' when a write
+      // returns false, and that write went to the compressor.
+      stream.on('drain', () => res.emit('drain'))
+      origOn('close', () => stream.destroy())
       stream.on('end', () => {
         if (!ended) {
           ended = true
           origEnd()
         }
       })
-      stream.on('error', () => {
-        if (!ended) {
-          ended = true
-          origEnd()
-        }
-      })
+      // Ending normally would make a cut-off body look complete.
+      stream.on('error', () => res.destroy())
       return true
     }
 
