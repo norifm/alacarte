@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
@@ -17,25 +17,40 @@ import { setLook } from './lib/seasons'
 import { Dots } from './components/Dots'
 import { api, type AuthState, setUnauthorizedHandler } from './api/client'
 
-const SearchPage = lazy(() => routeLoaders.search().then((m) => ({ default: m.SearchPage })))
-const LibraryPage = lazy(() => routeLoaders.library().then((m) => ({ default: m.LibraryPage })))
-const AlbumPage = lazy(() => routeLoaders.album().then((m) => ({ default: m.AlbumPage })))
-const ArtistPage = lazy(() => routeLoaders.artist().then((m) => ({ default: m.ArtistPage })))
-const PlaylistPage = lazy(() => routeLoaders.playlist().then((m) => ({ default: m.PlaylistPage })))
-const CuratorPage = lazy(() => routeLoaders.browse().then((m) => ({ default: m.CuratorPage })))
-const LabelPage = lazy(() => routeLoaders.browse().then((m) => ({ default: m.LabelPage })))
-const StatusPage = lazy(() => routeLoaders.status().then((m) => ({ default: m.StatusPage })))
-const SettingsPage = lazy(() => routeLoaders.settings().then((m) => ({ default: m.SettingsPage })))
-const FollowingPage = lazy(() => routeLoaders.following().then((m) => ({ default: m.FollowingPage })))
-const ImportsPage = lazy(() => routeLoaders.imports().then((m) => ({ default: m.ImportsPage })))
-const CloudLibraryPage = lazy(() => routeLoaders.cloudLibrary().then((m) => ({ default: m.CloudLibraryPage })))
+const RELOADED_KEY = 'alacarte.chunkReload'
+
+// After an update the page files an open tab knows about are gone. Reloading
+// gets the new ones; the address already points at the page being opened.
+function lazyPage(load: () => Promise<ComponentType>) {
+  return lazy(async () => {
+    try {
+      return { default: await load() }
+    } catch (err) {
+      const last = Number(sessionStorage.getItem(RELOADED_KEY) || 0)
+      if (Date.now() - last < 60_000) throw err
+      sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
+      window.location.reload()
+      return new Promise<never>(() => {})
+    }
+  })
+}
+
+const SearchPage = lazyPage(() => routeLoaders.search().then((m) => m.SearchPage))
+const LibraryPage = lazyPage(() => routeLoaders.library().then((m) => m.LibraryPage))
+const AlbumPage = lazyPage(() => routeLoaders.album().then((m) => m.AlbumPage))
+const ArtistPage = lazyPage(() => routeLoaders.artist().then((m) => m.ArtistPage))
+const PlaylistPage = lazyPage(() => routeLoaders.playlist().then((m) => m.PlaylistPage))
+const CuratorPage = lazyPage(() => routeLoaders.browse().then((m) => m.CuratorPage))
+const LabelPage = lazyPage(() => routeLoaders.browse().then((m) => m.LabelPage))
+const StatusPage = lazyPage(() => routeLoaders.status().then((m) => m.StatusPage))
+const SettingsPage = lazyPage(() => routeLoaders.settings().then((m) => m.SettingsPage))
+const FollowingPage = lazyPage(() => routeLoaders.following().then((m) => m.FollowingPage))
+const ImportsPage = lazyPage(() => routeLoaders.imports().then((m) => m.ImportsPage))
+const CloudLibraryPage = lazyPage(() => routeLoaders.cloudLibrary().then((m) => m.CloudLibraryPage))
 
 // Start checking auth state immediately at module load so it overlaps with React boot.
-let initialAuthPromise: Promise<AuthState> | null = api.authState().catch(() => {
-  initialAuthPromise = null
-  return Promise.reject(new Error('auth probe failed'))
-})
-// Prevent unhandled rejection before App mounts.
+let initialAuthPromise: Promise<AuthState> | null = api.authState()
+// App awaits this and shows the error; until it mounts nobody else does.
 initialAuthPromise.catch(() => {})
 
 type AuthLimits = {

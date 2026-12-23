@@ -172,6 +172,8 @@ if (fs.existsSync(publicDir)) {
       },
     }),
   )
+  // Files of an older build are gone, not a page of the app.
+  app.use('/assets', (_req, res) => res.status(404).end())
   app.get(/^\/(?!api\/).*/, (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache')
     res.sendFile(path.join(publicDir, 'index.html'))
