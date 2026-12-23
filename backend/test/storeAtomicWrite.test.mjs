@@ -71,6 +71,26 @@ test('a corrupt settings file is kept aside instead of being overwritten', async
   assert.equal(await fsp.readFile(path.join(tmpDir, backups[0]), 'utf8'), good.slice(0, 40))
 })
 
+test('a read that overlaps a save does not keep serving the old settings', async () => {
+  await writeSettings({ storefront: 'us' })
+  // Drops the cached copy, as an edit from outside would.
+  await fsp.utimes(SETTINGS_FILE, new Date(), new Date())
+  const { readFile } = fsp
+  let saved = null
+  fsp.readFile = async (file, ...rest) => {
+    const content = await readFile(file, ...rest)
+    if (file === SETTINGS_FILE && !saved) await (saved = writeSettings({ storefront: 'pl' }))
+    return content
+  }
+  try {
+    await readSettings()
+  } finally {
+    fsp.readFile = readFile
+  }
+  assert.ok(saved)
+  assert.equal((await readSettings()).storefront, 'pl')
+})
+
 test('concurrent followed-artist updates are not lost', async () => {
   await fsp.writeFile(
     FOLLOWING_FILE,

@@ -239,15 +239,9 @@ export async function readSettings() {
       }
     }
     const normalized = normalizeSettings(await loadSettingsFile())
-    const stAfter = await fsp.stat(SETTINGS_FILE, { bigint: true }).catch(() => null)
-    if (stAfter) {
-      settingsCache = {
-        mtimeNs: stAfter.mtimeNs,
-        size: stAfter.size,
-        ino: stAfter.ino,
-        normalized,
-      }
-    }
+    // Filed under the stat from before the read: if a save landed in between,
+    // the next read sees a different file instead of trusting old settings.
+    settingsCache = { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino, normalized }
     return {
       ...normalized,
       acceptedLanguages: [...normalized.acceptedLanguages],
