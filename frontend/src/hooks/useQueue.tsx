@@ -186,10 +186,14 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       .queue()
       .then((r) => {
         if (requestId !== requestIdRef.current) return
-        const next: Record<string, Job> = {}
-        for (const j of r.jobs) next[j.id] = j
+        // The newer copy wins: an event can overtake this answer, and after a
+        // dropped connection this answer has what the events missed.
+        const byId = { ...store.byId }
+        for (const j of r.jobs) {
+          if (!((byId[j.id]?.updatedAt || 0) > (j.updatedAt || 0))) byId[j.id] = j
+        }
         updateStore({
-          byId: { ...next, ...store.byId },
+          byId,
           queueState: { paused: r.paused, interruption: r.interruption },
           backfill: r.backfill,
           loading: false,

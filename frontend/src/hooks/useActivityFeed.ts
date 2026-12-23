@@ -212,6 +212,10 @@ export function useActivityFeed() {
 
     const appendTerminalLine = (line: ActivityTerminalLine) => {
         pendingTerminalRef.current.push(line);
+        // A background tab gets no frames, so the lines wait here meanwhile.
+        if (pendingTerminalRef.current.length > MAX_TERMINAL_LINES) {
+            pendingTerminalRef.current.shift();
+        }
         if (terminalFlushRafRef.current !== null) return;
         terminalFlushRafRef.current = requestAnimationFrame(() => {
             terminalFlushRafRef.current = null;
