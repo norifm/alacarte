@@ -84,9 +84,14 @@ async function listKind(req, res, kind) {
     }
     const { offset, limit } = parsePaging(req)
     const force = req.query?.refresh === '1' || req.query?.refresh === 'true'
-    const key = `${kind}|${settings.storefront}|${settings.language}|${offset}|${limit}`
+    // The token is part of the key: another Apple account has another library.
+    const listKey = `${mediaUserToken}|${kind}|`
+    const key = `${listKey}${settings.storefront}|${settings.language}|${offset}|${limit}`
     const now = Date.now()
-    if (!force) {
+    if (force) {
+      // The later pages were cut from the old list and no longer line up.
+      for (const k of pageCache.keys()) if (k.startsWith(listKey)) pageCache.delete(k)
+    } else {
       const hit = pageCache.get(key)
       if (hit && hit.expiresAt > now) {
         return res.json(hit.payload)
@@ -272,7 +277,7 @@ cloudLibraryRouter.post('/download-all', async (req, res) => {
     })
   } catch (err) {
     if (err.code === 'NO_MEDIA_USER_TOKEN' || err.code === 'MEDIA_USER_TOKEN_REJECTED') {
-      healthCache = { value: null, expiresAt: 0 }
+      clearCloudCaches()
       return res.status(err.statusCode || 412).json({ error: err.message })
     }
     res.status(500).json({ error: err.message })
