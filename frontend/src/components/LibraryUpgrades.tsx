@@ -136,11 +136,8 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
         placement="center"
         className="max-h-[calc(100dvh-4rem)] overflow-hidden flex flex-col"
       >
-        <header className="shrink-0 flex items-start justify-between gap-4 p-5 border-b border-[var(--line)]">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold md:text-xl">{t('library.upgradeTitle')}</h2>
-            <p className="mt-1 text-sm text-quiet">{t('library.upgradeBody', { format: formatNames([format]) })}</p>
-          </div>
+        <header className="shrink-0 flex items-start justify-between gap-4 px-5 pt-5">
+          <h2 className="text-lg font-semibold md:text-xl">{t('library.upgradeTitle')}</h2>
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -152,7 +149,7 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
         </header>
 
         {checking ? (
-          <div className="flex flex-col gap-2 p-5">
+          <div className="flex flex-col gap-2 px-5 pt-3">
             <ProgressBar
               value={check!.total ? (check!.checked / check!.total) * 100 : 0}
               label={t('library.upgradeChecking', { done: check!.checked, total: check!.total })}
@@ -162,14 +159,17 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
             )}
           </div>
         ) : (
-          <div className={`shrink-0 px-5 pt-4 ${offered.length > 0 ? 'pb-2' : 'pb-5'}`}>
+          <div className="shrink-0 px-5 pt-1">
             <p className="text-[15px]">
               {t('library.lossyTracks', { count: lossy })}{' '}
               {answered > 0 && t('library.upgradeable', { count: upgradeable })}
             </p>
-            {unchecked > 0 && (
+            {available.length > 0 && (
+              <p className="mt-1 text-sm text-quiet">{t('library.upgradeBody', { format: formatNames([format]) })}</p>
+            )}
+            {answered > 0 && unchecked > 0 && (
               <p className="mt-1 text-sm text-quiet">
-                {answered > 0 ? t('library.upgradeUnchecked', { count: unchecked }) : t('library.upgradeCheckHint')}
+                {t('library.upgradeUnchecked', { count: unchecked })}
               </p>
             )}
           </div>
@@ -209,12 +209,12 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
         )}
 
         {error && (
-          <div className="px-5 pb-2">
+          <div className="px-5 pt-2">
             <Badge variant="bad">{error}</Badge>
           </div>
         )}
 
-        <footer className="shrink-0 p-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)]">
+        <footer className="shrink-0 p-4 flex flex-wrap items-center justify-end gap-2">
           {checking ? (
             <Button variant="ghost" onClick={() => void api.stopUpgradeCheck().catch(() => {})}>
               {t('library.upgradeCheckStop')}
