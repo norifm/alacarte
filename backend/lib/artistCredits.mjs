@@ -287,9 +287,13 @@ export async function creditArtists(
 }
 
 // Download hook: fail-soft, a credit lookup must never fail a finished job.
+// Apple requests are already paced by appleGateway, so skip the extra backfill sleep.
 export async function creditImportedFiles(targets, opts = {}) {
   try {
-    await creditArtists(targets.filter(Boolean), opts)
+    await creditArtists(targets.filter(Boolean), {
+      deps: { ...defaultDeps, delayMs: 0 },
+      ...opts,
+    })
   } catch (err) {
     console.error('artist credits failed:', err.message)
   }

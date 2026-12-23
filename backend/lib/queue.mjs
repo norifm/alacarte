@@ -2138,21 +2138,22 @@ async function runJob(job) {
       await convertStagingToFlac(job, albumPath, progressState)
     }
 
-    if (!isSong && !isPlaylist) {
-      const tagTracks = job.trackNameOverrides?.length ? job.trackNameOverrides : job.trackIsrcs
-      await stampAlbumIdentityTags(albumPath, job.upc, tagTracks, {
-        originalAlbum: job.originalAlbumTitle,
-        originalArtist: job.originalArtist,
-      })
-    }
-
     if (!isSong) {
       progressState.finalizeProgress = Math.max(progressState.finalizeProgress, 0.35)
       applyProgress(job, progressState, {
         message: 'Extracting cover art',
         currentTrack: null,
       })
-      await extractFolderArt(albumPath, { size: 1000 }).catch(() => null)
+      const tagTracks = job.trackNameOverrides?.length ? job.trackNameOverrides : job.trackIsrcs
+      await Promise.all([
+        !isPlaylist
+          ? stampAlbumIdentityTags(albumPath, job.upc, tagTracks, {
+              originalAlbum: job.originalAlbumTitle,
+              originalArtist: job.originalArtist,
+            })
+          : Promise.resolve(),
+        extractFolderArt(albumPath, { size: 1000 }).catch(() => null),
+      ])
     }
 
     await restoreTrackFileNames(albumPath)
@@ -2166,6 +2167,7 @@ async function runJob(job) {
     beginLibraryImport(job)
 
     let finalDir
+    let creditTargets = null
     let usePrimaryTag = Boolean(settings.primaryAlbumArtist)
     if (isSong) {
       // Songs import into the parent album folder, same layout as an album.
@@ -2213,6 +2215,7 @@ async function runJob(job) {
         destAudioPaths.push(destAudioPath)
       }
       job.file = path.relative(MUSIC_ROOT, destAudioPaths[0]).split(path.sep).join('/')
+      creditTargets = destAudioPaths
       await copyFolderArtIfAny(albumPath, finalDir)
       const songExtra = {}
       if (job.originalTrackTitle) songExtra.ORIGINAL_TITLE = job.originalTrackTitle
@@ -2301,7 +2304,7 @@ async function runJob(job) {
       finalDir,
     })
     await appendHistory(job)
-    await creditImportedFiles([finalDir], { primaryAlbumArtist: usePrimaryTag })
+    await creditImportedFiles(creditTargets || [finalDir], { primaryAlbumArtist: usePrimaryTag })
     triggerNavidromeScan().catch(console.error)
   } catch (err) {
     if (err.name === 'AbortError' || job.cancelled) {
@@ -2828,45 +2831,18 @@ async function runLibraryPlaylistFill({
 
   const importedPaths = []
   let importContext = null
+  const libIndex = await scanLibraryOnce()
 
   for (let i = 0; i < tracks.length; i += 1) {
     throwIfCancelled(job)
     const track = tracks[i]
-    const trackStaging = path.join(jobStaging, `t${i}`)
-    await ensureDir(trackStaging)
-    await writeAmdpConfig({
-      settings,
-      mediaUserToken: creds.mediaUserToken,
-      stagingRoot: trackStaging,
-    })
 
-    applyProgress(job, progressState, {
-      message: `Downloading playlist (${i}/${tracks.length})`,
-      currentTrack: track.name || null,
-    })
-
-    let albumCatalogId = null
-    let fillTrackIsrc = null
-    try {
-      const raw = await getSong({
-        storefront: job.storefront,
-        id: track.catalogId,
-        language: settings.language,
-      })
-      const songData = raw?.data?.[0]
-      fillTrackIsrc = songData?.attributes?.isrc || null
-      const albumRel = songData?.relationships?.albums?.data?.[0]?.id
-      if (albumRel) albumCatalogId = String(albumRel)
-    } catch (err) {
-      console.error('library playlist song lookup failed', track.catalogId, err.message)
-    }
-    // Tracks already in the library (e.g. from an earlier album download)
-    // are referenced in the m3u8 instead of being downloaded again.
-    const existingPath = await findSongPathInLibrary(
+    // Fast path: check local library before touching staging disk or calling Apple.
+    let existingPath = await findSongPathInLibrary(
       track.artistName,
       track.name,
-      fillTrackIsrc,
-      null,
+      track.isrc || null,
+      libIndex,
       { album: track.albumName },
     )
     if (existingPath) {
@@ -2879,10 +2855,59 @@ async function runLibraryPlaylistFill({
       })
       continue
     }
+
+    applyProgress(job, progressState, {
+      message: `Downloading playlist (${i}/${tracks.length})`,
+      currentTrack: track.name || null,
+    })
+
+    let albumCatalogId = null
+    let fillTrackIsrc = track.isrc || null
+    try {
+      const raw = await getSong({
+        storefront: job.storefront,
+        id: track.catalogId,
+        language: settings.language,
+      })
+      const songData = raw?.data?.[0]
+      fillTrackIsrc = songData?.attributes?.isrc || fillTrackIsrc
+      const albumRel = songData?.relationships?.albums?.data?.[0]?.id
+      if (albumRel) albumCatalogId = String(albumRel)
+    } catch (err) {
+      console.error('library playlist song lookup failed', track.catalogId, err.message)
+    }
+    // Re-check by ISRC if getSong revealed one not present on the playlist track.
+    if (fillTrackIsrc && fillTrackIsrc !== track.isrc) {
+      existingPath = await findSongPathInLibrary(
+        track.artistName,
+        track.name,
+        fillTrackIsrc,
+        libIndex,
+        { album: track.albumName },
+      )
+      if (existingPath) {
+        importedPaths.push(existingPath)
+        job.stats.reused = (job.stats.reused || 0) + 1
+        progressState.downloadDone = i + 1
+        job.stats.done = i + 1
+        applyProgress(job, progressState, {
+          message: `Already in library: ${track.name || track.catalogId}`,
+        })
+        continue
+      }
+    }
     if (!albumCatalogId) {
       recordSkippedTrack(job, progressState, i, track.name || track.catalogId, new Error('no album found on Apple Music'))
       continue
     }
+
+    const trackStaging = path.join(jobStaging, `t${i}`)
+    await ensureDir(trackStaging)
+    await writeAmdpConfig({
+      settings,
+      mediaUserToken: creds.mediaUserToken,
+      stagingRoot: trackStaging,
+    })
 
     const url = `https://music.apple.com/${encodeURIComponent(job.storefront)}/album/_/${encodeURIComponent(albumCatalogId)}?i=${encodeURIComponent(track.catalogId)}`
     progressState.downloadDone = i
@@ -2921,7 +2946,10 @@ async function runLibraryPlaylistFill({
       }
     }
     endLibraryImport(job)
-    for (const p of importedHere) importedPaths.push(p)
+    for (const p of importedHere) {
+      importedPaths.push(p)
+      noteImportedTrack(libIndex, p, { isrc: fillTrackIsrc, songName: track.name })
+    }
 
     progressState.downloadDone = i + 1
     progressState.downloadPartial = 0
