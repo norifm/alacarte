@@ -119,6 +119,7 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
   const [error, setError] = useState<string | null>(null)
   const requestIdRef = useRef(0)
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const etagRef = useRef<string | null>(null)
   const snapshotRef = useRef(snapshot)
   snapshotRef.current = snapshot
 
@@ -127,8 +128,14 @@ export function LibraryPresenceProvider({ children }: { children: React.ReactNod
     if (!silent) setLoading(true)
     setError(null)
     try {
-      const r = await api.library(force)
+      const res = await api.libraryConditional(etagRef.current, force)
       if (requestId !== requestIdRef.current) return
+      if (res.etag) etagRef.current = res.etag
+      if (res.notModified) {
+        setReady(true)
+        return
+      }
+      const r = res.data
       const variants = r.albumVersionGroups || r.albumVariants || {}
       setSnapshot((prev) => ({
         ...buildSnapshot(

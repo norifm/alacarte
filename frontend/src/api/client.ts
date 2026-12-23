@@ -375,6 +375,20 @@ export type LibraryPlaylist = {
   addedAt?: number
 }
 
+export type LibraryResponse = {
+  albums: LibraryAlbum[]
+  singles: LibrarySingle[]
+  playlists: LibraryPlaylist[]
+  albumKeys?: string[]
+  songKeys?: string[]
+  playlistIds?: string[]
+  isrcs?: string[]
+  upcs?: string[]
+  albumVariants?: Record<string, QualityGroup[]>
+  albumVersionGroups?: Record<string, QualityGroup[]>
+  totals: { albums: number; singles: number; playlists?: number }
+}
+
 export type CloudLibraryAlbum = {
   libraryId: string
   catalogId: string | null
@@ -935,19 +949,42 @@ export const api = {
   retryFailedAndResume: () =>
     http<QueueState & { retried: number }>('/api/queue/retry-failed', { method: 'POST' }),
   library: (refresh = false) =>
-    http<{
-      albums: LibraryAlbum[]
-      singles: LibrarySingle[]
-      playlists: LibraryPlaylist[]
-      albumKeys?: string[]
-      songKeys?: string[]
-      playlistIds?: string[]
-      isrcs?: string[]
-      upcs?: string[]
-      albumVariants?: Record<string, QualityGroup[]>
-      albumVersionGroups?: Record<string, QualityGroup[]>
-      totals: { albums: number; singles: number; playlists?: number }
-    }>(refresh ? '/api/library?refresh=1' : '/api/library'),
+    http<LibraryResponse>(refresh ? '/api/library?refresh=1' : '/api/library'),
+  libraryConditional: async (
+    etag: string | null,
+    refresh = false,
+  ): Promise<
+    | { notModified: true; etag: string | null }
+    | { notModified: false; etag: string | null; data: LibraryResponse }
+  > => {
+    const url = refresh ? '/api/library?refresh=1' : '/api/library'
+    const headers: Record<string, string> = {}
+    if (etag && !refresh) headers['If-None-Match'] = etag
+    const res = await fetch(url, { credentials: 'include', headers })
+    if (res.status === 304) {
+      return { notModified: true, etag: res.headers.get('etag') || etag }
+    }
+    const text = await res.text()
+    let body: any = null
+    try {
+      body = text ? JSON.parse(text) : null
+    } catch {
+      body = { raw: text }
+    }
+    if (!res.ok) {
+      if (res.status === 401) {
+        const needsSetup = Boolean(body?.needsSetup)
+        if (onUnauthorized) onUnauthorized({ needsSetup })
+        throw new HttpError(401, body?.error || 'unauthorized', needsSetup)
+      }
+      throw new HttpError(res.status, body?.error || `HTTP ${res.status}`)
+    }
+    return {
+      notModified: false,
+      etag: res.headers.get('etag'),
+      data: body as LibraryResponse,
+    }
+  },
   libraryUpgrades: () =>
     http<{ groups: LibraryUpgrade[]; quality: 'flac' | 'alac' }>('/api/library/upgrades'),
   startLibraryUpgrades: (ids: string[]) =>

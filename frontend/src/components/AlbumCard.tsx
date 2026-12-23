@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -8,7 +8,7 @@ import { cx } from '../lib/cx'
 import { useAppSettings } from '../hooks/useAppSettings'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
-import { useQueue } from '../hooks/useQueue'
+import { useAlbumJob } from '../hooks/useQueue'
 import { useTouchMode } from '../hooks/useTouchMode'
 import { DownloadButton } from './DownloadButton'
 import { ResolvedMediaLink } from './ResolvedMediaLink'
@@ -22,7 +22,6 @@ type Props = {
 
 export const AlbumCard = memo(function AlbumCard({ album, size = 'md', alreadyInLibrary = false, hideArtist = false }: Props) {
   const { t } = useTranslation()
-  const { getAlbumJob } = useQueue()
   const { ready, isAlbumInLibrary, verifyAlbumPresence, getAlbumTrackPresence } = useLibraryPresence()
   const touchMode = useTouchMode()
   const appSettings = useAppSettings()
@@ -39,10 +38,7 @@ export const AlbumCard = memo(function AlbumCard({ album, size = 'md', alreadyIn
   )
   const fullByTracks = Boolean(trackPresence?.complete)
   const blocked = alreadyInLibrary || fullByTracks || (!trackPresence && isAlbumInLibrary(album))
-  const matching = useMemo(
-    () => getAlbumJob(album.id, blocked),
-    [getAlbumJob, album.id, blocked],
-  )
+  const matching = useAlbumJob(album.id, blocked)
   const busyOrDone =
     (!!matching &&
       (matching.status === 'running' ||

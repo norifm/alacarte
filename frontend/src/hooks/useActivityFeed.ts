@@ -149,6 +149,17 @@ export function useActivityFeed() {
     const sequenceRef = useRef(0);
     const jobFeedSignatureRef = useRef(new Map<string, string>());
     const wrapperPhaseRef = useRef("");
+    const pendingTerminalRef = useRef<ActivityTerminalLine[]>([]);
+    const terminalFlushRafRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (terminalFlushRafRef.current !== null) {
+                cancelAnimationFrame(terminalFlushRafRef.current);
+                terminalFlushRafRef.current = null;
+            }
+        };
+    }, []);
 
     const nextId = () => {
         sequenceRef.current += 1;
@@ -200,11 +211,19 @@ export function useActivityFeed() {
     };
 
     const appendTerminalLine = (line: ActivityTerminalLine) => {
-        setTerminalLines((prev) => {
-            const next = [...prev, line];
-            return next.length <= MAX_TERMINAL_LINES
-                ? next
-                : next.slice(next.length - MAX_TERMINAL_LINES);
+        pendingTerminalRef.current.push(line);
+        if (terminalFlushRafRef.current !== null) return;
+        terminalFlushRafRef.current = requestAnimationFrame(() => {
+            terminalFlushRafRef.current = null;
+            const batch = pendingTerminalRef.current;
+            if (batch.length === 0) return;
+            pendingTerminalRef.current = [];
+            setTerminalLines((prev) => {
+                const next = [...prev, ...batch];
+                return next.length <= MAX_TERMINAL_LINES
+                    ? next
+                    : next.slice(next.length - MAX_TERMINAL_LINES);
+            });
         });
     };
 

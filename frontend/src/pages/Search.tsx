@@ -21,7 +21,7 @@ import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
 import { StaggeredList, StaggeredItem } from '../components/StaggeredList'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
-import { useQueue } from '../hooks/useQueue'
+import { useSongJob } from '../hooks/useQueue'
 import { useTouchMode } from '../hooks/useTouchMode'
 import { stripYear } from '../lib/format'
 import { cx } from '../lib/cx'
@@ -319,7 +319,6 @@ function Section({ title, children, empty }: { title: string; empty?: boolean; c
 
 function SongRow({ song }: { song: Song }) {
   const { t } = useTranslation()
-  const { getSongJob } = useQueue()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
   const {
     ready,
@@ -329,10 +328,7 @@ function SongRow({ song }: { song: Song }) {
     verifyAlbumPresence,
   } = useLibraryPresence()
   const touchMode = useTouchMode()
-  const matching = useMemo(() => {
-    if (!song.id) return null
-    return getSongJob(song.id, true)
-  }, [getSongJob, song.id])
+  const matching = useSongJob(song.id || '', true)
 
   const canDownload = Boolean(song.albumId)
   const albumLookup = song.albumName

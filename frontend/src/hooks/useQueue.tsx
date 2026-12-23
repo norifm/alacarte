@@ -1,10 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 
@@ -22,15 +22,161 @@ type QueueContextValue = {
   getPlaylistJob: (playlistId: string | null, libraryId?: string | null, includeFinished?: boolean) => Job | null
 } & QueueState
 
-const QueueContext = createContext<QueueContextValue | null>(null)
+const QueueContext = createContext<boolean>(false)
 
 const isActiveJob = (j: Job) => j.status === 'queued' || j.status === 'running'
 
+type InternalState = {
+  byId: Record<string, Job>
+  loading: boolean
+  queueState: QueueState
+  backfill: PlaylistBackfill
+  snapshot: QueueContextValue
+}
+
+function buildSnapshot(
+  byId: Record<string, Job>,
+  loading: boolean,
+  queueState: QueueState,
+  backfill: PlaylistBackfill,
+): QueueContextValue {
+  const list = Object.values(byId).sort(
+    (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
+  )
+  const seq = (j: Job) => j.queueSeq ?? j.createdAt ?? 0
+  const active = list
+    .filter(isActiveJob)
+    .sort((a, b) =>
+      a.status !== b.status ? (a.status === 'running' ? -1 : 1) : seq(a) - seq(b),
+    )
+
+  const activeByAlbumAny = new Map<string, Job>()
+  const anyByAlbumAny = new Map<string, Job>()
+  const activeByAlbumKind = new Map<string, Job>()
+  const doneByAlbumKind = new Map<string, Job>()
+  const activeBySong = new Map<string, Job>()
+  const anyBySong = new Map<string, Job>()
+  const activeByPlaylist = new Map<string, Job>()
+  const anyByPlaylist = new Map<string, Job>()
+  const activeByLibPlaylist = new Map<string, Job>()
+  const anyByLibPlaylist = new Map<string, Job>()
+
+  for (const j of list) {
+    const act = isActiveJob(j)
+    if (j.albumId) {
+      if (act && !activeByAlbumAny.has(j.albumId)) activeByAlbumAny.set(j.albumId, j)
+      if (!anyByAlbumAny.has(j.albumId)) anyByAlbumAny.set(j.albumId, j)
+      if (j.kind === 'album') {
+        if (act && !activeByAlbumKind.has(j.albumId)) activeByAlbumKind.set(j.albumId, j)
+        if (j.status === 'done' && !doneByAlbumKind.has(j.albumId)) doneByAlbumKind.set(j.albumId, j)
+      }
+    }
+    if (j.kind === 'song' && j.songId) {
+      if (act && !activeBySong.has(j.songId)) activeBySong.set(j.songId, j)
+      if (!anyBySong.has(j.songId)) anyBySong.set(j.songId, j)
+    }
+    if (j.kind === 'playlist') {
+      if (j.playlistId) {
+        if (act && !activeByPlaylist.has(j.playlistId)) activeByPlaylist.set(j.playlistId, j)
+        if (!anyByPlaylist.has(j.playlistId)) anyByPlaylist.set(j.playlistId, j)
+      }
+      if (j.libraryPlaylistId) {
+        if (act && !activeByLibPlaylist.has(j.libraryPlaylistId)) activeByLibPlaylist.set(j.libraryPlaylistId, j)
+        if (!anyByLibPlaylist.has(j.libraryPlaylistId)) anyByLibPlaylist.set(j.libraryPlaylistId, j)
+      }
+    }
+  }
+
+  const getAlbumJob = (albumId: string, includeFinished = false, kind?: Job['kind']) => {
+    if (!albumId) return null
+    if (kind === 'album') {
+      return activeByAlbumKind.get(albumId) || (includeFinished ? doneByAlbumKind.get(albumId) || null : null)
+    }
+    return activeByAlbumAny.get(albumId) || (includeFinished ? anyByAlbumAny.get(albumId) || null : null)
+  }
+
+  const getSongJob = (songId: string, includeFinished = false) => {
+    if (!songId) return null
+    return activeBySong.get(songId) || (includeFinished ? anyBySong.get(songId) || null : null)
+  }
+
+  const getPlaylistJob = (
+    playlistId: string | null,
+    libraryId: string | null = null,
+    includeFinished = false,
+  ) => {
+    const act =
+      (libraryId && activeByLibPlaylist.get(libraryId)) ||
+      (playlistId && activeByPlaylist.get(playlistId)) ||
+      null
+    if (act) return act
+    if (!includeFinished) return null
+    return (
+      (libraryId && anyByLibPlaylist.get(libraryId)) ||
+      (playlistId && anyByPlaylist.get(playlistId)) ||
+      null
+    )
+  }
+
+  return {
+    jobs: list,
+    active,
+    recent: list.filter((j) => j.status === 'done' || j.status === 'failed'),
+    loading,
+    backfill,
+    getAlbumJob,
+    getSongJob,
+    getPlaylistJob,
+    ...queueState,
+  }
+}
+
+const initialQueueState: QueueState = { paused: false, interruption: null }
+const initialBackfill: PlaylistBackfill = { waiting: 0, playlists: {} }
+
+// Module-level external store so per-item hooks (useAlbumJob, useSongJob,
+// usePlaylistJob) only re-render the single card/row whose Job reference
+// actually changed instead of every card on the page on each progress tick.
+let store: InternalState = {
+  byId: {},
+  loading: true,
+  queueState: initialQueueState,
+  backfill: initialBackfill,
+  snapshot: buildSnapshot({}, true, initialQueueState, initialBackfill),
+}
+const listeners = new Set<() => void>()
+
+function emitStore() {
+  for (const l of listeners) l()
+}
+
+function updateStore(patch: Partial<Pick<InternalState, 'byId' | 'loading' | 'queueState' | 'backfill'>>) {
+  const byId = patch.byId ?? store.byId
+  const loading = patch.loading ?? store.loading
+  const queueState = patch.queueState ?? store.queueState
+  const backfill = patch.backfill ?? store.backfill
+  store = {
+    byId,
+    loading,
+    queueState,
+    backfill,
+    snapshot: buildSnapshot(byId, loading, queueState, backfill),
+  }
+  emitStore()
+}
+
+function subscribeQueue(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function getQueueSnapshot() {
+  return store.snapshot
+}
+
 export function QueueProvider({ children }: { children: ReactNode }) {
-  const [jobs, setJobs] = useState<Record<string, Job>>({})
-  const [loading, setLoading] = useState(true)
-  const [queueState, setQueueState] = useState<QueueState>({ paused: false, interruption: null })
-  const [backfill, setBackfill] = useState<PlaylistBackfill>({ waiting: 0, playlists: {} })
   const requestIdRef = useRef(0)
   const wasOpenRef = useRef(false)
 
@@ -40,17 +186,19 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       .queue()
       .then((r) => {
         if (requestId !== requestIdRef.current) return
-        setQueueState({ paused: r.paused, interruption: r.interruption })
-        setBackfill(r.backfill)
-        setJobs((prev) => {
-          const next: Record<string, Job> = {}
-          for (const j of r.jobs) next[j.id] = j
-          return { ...next, ...prev }
+        const next: Record<string, Job> = {}
+        for (const j of r.jobs) next[j.id] = j
+        updateStore({
+          byId: { ...next, ...store.byId },
+          queueState: { paused: r.paused, interruption: r.interruption },
+          backfill: r.backfill,
+          loading: false,
         })
       })
-      .catch(() => {})
-      .finally(() => {
-        if (requestId === requestIdRef.current) setLoading(false)
+      .catch(() => {
+        if (requestId === requestIdRef.current && store.loading) {
+          updateStore({ loading: false })
+        }
       })
   }
 
@@ -64,11 +212,13 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   useEventStream(
     (type, data) => {
       if (type === 'job.created' || type === 'job.update') {
-        setJobs((prev) => ({ ...prev, [data.id]: { ...prev[data.id], ...data } }))
+        const prevJob = store.byId[data.id]
+        const merged = prevJob ? { ...prevJob, ...data } : data
+        updateStore({ byId: { ...store.byId, [data.id]: merged } })
       } else if (type === 'queue.state') {
-        setQueueState({ paused: data.paused, interruption: data.interruption })
+        updateStore({ queueState: { paused: data.paused, interruption: data.interruption } })
       } else if (type === 'playlist-following.backfill') {
-        setBackfill(data)
+        updateStore({ backfill: data })
       }
     },
     {
@@ -80,105 +230,43 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     },
   )
 
-  const value = useMemo<QueueContextValue>(() => {
-    const list = Object.values(jobs).sort(
-      (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
-    )
-    // running first, then queued jobs in the order they will run
-    const seq = (j: Job) => j.queueSeq ?? j.createdAt ?? 0
-    const active = list
-      .filter(isActiveJob)
-      .sort((a, b) =>
-        a.status !== b.status ? (a.status === 'running' ? -1 : 1) : seq(a) - seq(b),
-      )
-
-    // Pre-indexed O(1) maps so album/playlist/song cards never scan all 300+ jobs.
-    const activeByAlbumAny = new Map<string, Job>()
-    const anyByAlbumAny = new Map<string, Job>()
-    const activeByAlbumKind = new Map<string, Job>()
-    const doneByAlbumKind = new Map<string, Job>()
-    const activeBySong = new Map<string, Job>()
-    const anyBySong = new Map<string, Job>()
-    const activeByPlaylist = new Map<string, Job>()
-    const anyByPlaylist = new Map<string, Job>()
-    const activeByLibPlaylist = new Map<string, Job>()
-    const anyByLibPlaylist = new Map<string, Job>()
-
-    for (const j of list) {
-      const act = isActiveJob(j)
-      if (j.albumId) {
-        if (act && !activeByAlbumAny.has(j.albumId)) activeByAlbumAny.set(j.albumId, j)
-        if (!anyByAlbumAny.has(j.albumId)) anyByAlbumAny.set(j.albumId, j)
-        if (j.kind === 'album') {
-          if (act && !activeByAlbumKind.has(j.albumId)) activeByAlbumKind.set(j.albumId, j)
-          if (j.status === 'done' && !doneByAlbumKind.has(j.albumId)) doneByAlbumKind.set(j.albumId, j)
-        }
-      }
-      if (j.kind === 'song' && j.songId) {
-        if (act && !activeBySong.has(j.songId)) activeBySong.set(j.songId, j)
-        if (!anyBySong.has(j.songId)) anyBySong.set(j.songId, j)
-      }
-      if (j.kind === 'playlist') {
-        if (j.playlistId) {
-          if (act && !activeByPlaylist.has(j.playlistId)) activeByPlaylist.set(j.playlistId, j)
-          if (!anyByPlaylist.has(j.playlistId)) anyByPlaylist.set(j.playlistId, j)
-        }
-        if (j.libraryPlaylistId) {
-          if (act && !activeByLibPlaylist.has(j.libraryPlaylistId)) activeByLibPlaylist.set(j.libraryPlaylistId, j)
-          if (!anyByLibPlaylist.has(j.libraryPlaylistId)) anyByLibPlaylist.set(j.libraryPlaylistId, j)
-        }
-      }
-    }
-
-    const getAlbumJob = (albumId: string, includeFinished = false, kind?: Job['kind']) => {
-      if (!albumId) return null
-      if (kind === 'album') {
-        return activeByAlbumKind.get(albumId) || (includeFinished ? doneByAlbumKind.get(albumId) || null : null)
-      }
-      return activeByAlbumAny.get(albumId) || (includeFinished ? anyByAlbumAny.get(albumId) || null : null)
-    }
-
-    const getSongJob = (songId: string, includeFinished = false) => {
-      if (!songId) return null
-      return activeBySong.get(songId) || (includeFinished ? anyBySong.get(songId) || null : null)
-    }
-
-    const getPlaylistJob = (
-      playlistId: string | null,
-      libraryId: string | null = null,
-      includeFinished = false,
-    ) => {
-      const act =
-        (libraryId && activeByLibPlaylist.get(libraryId)) ||
-        (playlistId && activeByPlaylist.get(playlistId)) ||
-        null
-      if (act) return act
-      if (!includeFinished) return null
-      return (
-        (libraryId && anyByLibPlaylist.get(libraryId)) ||
-        (playlistId && anyByPlaylist.get(playlistId)) ||
-        null
-      )
-    }
-
-    return {
-      jobs: list,
-      active,
-      recent: list.filter((j) => j.status === 'done' || j.status === 'failed'),
-      loading,
-      backfill,
-      getAlbumJob,
-      getSongJob,
-      getPlaylistJob,
-      ...queueState,
-    }
-  }, [jobs, loading, backfill, queueState])
-
-  return <QueueContext.Provider value={value}>{children}</QueueContext.Provider>
+  return <QueueContext.Provider value={true}>{children}</QueueContext.Provider>
 }
 
 export function useQueue(): QueueContextValue {
-  const ctx = useContext(QueueContext)
-  if (!ctx) throw new Error('useQueue must be used within QueueProvider')
-  return ctx
+  const mounted = useContext(QueueContext)
+  if (!mounted) throw new Error('useQueue must be used within QueueProvider')
+  return useSyncExternalStore(subscribeQueue, getQueueSnapshot)
+}
+
+export function useAlbumJob(
+  albumId: string,
+  includeFinished = false,
+  kind?: Job['kind'],
+): Job | null {
+  const selector = useCallback(
+    () => store.snapshot.getAlbumJob(albumId, includeFinished, kind),
+    [albumId, includeFinished, kind],
+  )
+  return useSyncExternalStore(subscribeQueue, selector)
+}
+
+export function useSongJob(songId: string, includeFinished = false): Job | null {
+  const selector = useCallback(
+    () => store.snapshot.getSongJob(songId, includeFinished),
+    [songId, includeFinished],
+  )
+  return useSyncExternalStore(subscribeQueue, selector)
+}
+
+export function usePlaylistJob(
+  playlistId: string | null,
+  libraryId: string | null = null,
+  includeFinished = false,
+): Job | null {
+  const selector = useCallback(
+    () => store.snapshot.getPlaylistJob(playlistId, libraryId, includeFinished),
+    [playlistId, libraryId, includeFinished],
+  )
+  return useSyncExternalStore(subscribeQueue, selector)
 }

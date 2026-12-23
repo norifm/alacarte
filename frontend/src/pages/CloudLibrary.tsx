@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
@@ -41,7 +41,7 @@ import { useAppSettings } from '../hooks/useAppSettings'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useEventStream } from '../hooks/useEventStream'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
-import { useQueue } from '../hooks/useQueue'
+import { useSongJob } from '../hooks/useQueue'
 import { cx } from '../lib/cx'
 
 type TabKey = CloudLibraryKind
@@ -700,14 +700,10 @@ function SongList({ items }: { items: CloudLibrarySong[] }) {
 
 function CloudSongRow({ song }: { song: CloudLibrarySong }) {
   const { t } = useTranslation()
-  const { getSongJob } = useQueue()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
   const { isAlbumInLibrary, isSongInLibrary, verifySongPresence, verifyAlbumPresence, ready } =
     useLibraryPresence()
-  const matching = useMemo(() => {
-    if (!song.catalogId) return null
-    return getSongJob(song.catalogId, true)
-  }, [getSongJob, song.catalogId])
+  const matching = useSongJob(song.catalogId || '', true)
 
   const albumCatalog = song.catalogAlbumId
   const thumb = artworkUrl(song.artworkTemplate, 100)
