@@ -12,6 +12,10 @@ import { filterReleasesByScope, normalizeReleaseScope } from './releaseScope.mjs
 const SCHEDULER_TICK_MS = Math.max(60_000, Number(process.env.AMDL_FOLLOW_TICK_MS) || 5 * 60 * 1000)
 const MAX_PER_TICK = Math.max(1, Number(process.env.AMDL_FOLLOW_MAX_PER_TICK) || 6)
 
+// Release dates have no time or timezone, so one from just before the follow
+// can still be the same day somewhere.
+const FOLLOW_DATE_BUFFER_MS = 2 * 24 * 60 * 60 * 1000
+
 let timer = null
 let running = false
 
@@ -102,6 +106,13 @@ async function runAutoDownloadCheckNow({ reason = 'manual', force = false } = {}
   }
 }
 
+// An unknown id alone does not make a release new: Apple reorders long
+// catalogs and gives old releases new ids.
+function releasedBeforeFollow(album, followedAt) {
+  const released = Date.parse(album.releaseDate || '')
+  return Number.isFinite(released) && released < followedAt - FOLLOW_DATE_BUFFER_MS
+}
+
 async function checkFollowedArtist(artist, settings, libIndex, followedCount) {
   emitEvent('following.check', {
     phase: 'artist-started',
@@ -121,12 +132,14 @@ async function checkFollowedArtist(artist, settings, libIndex, followedCount) {
   const scope = normalizeReleaseScope(artist.releaseScope)
   const albums = filterReleasesByScope(catalog?.albums || [], scope)
   const known = new Set(artist.knownReleaseIds || [])
-  const newAlbums = albums.filter((album) => album.id && !known.has(album.id))
+  const unknownAlbums = albums.filter((album) => album.id && !known.has(album.id))
+  const oldAlbums = unknownAlbums.filter((album) => releasedBeforeFollow(album, artist.followedAt))
+  const newAlbums = unknownAlbums.filter((album) => !oldAlbums.includes(album))
   const releaseDates = albums
     .map((album) => album.releaseDate)
     .filter(Boolean)
     .sort()
-  const successfulIds = new Set(artist.knownReleaseIds || [])
+  const successfulIds = new Set([...known, ...oldAlbums.map((album) => album.id)])
   let queued = 0
 
   for (const album of newAlbums) {

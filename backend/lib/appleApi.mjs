@@ -280,14 +280,33 @@ export async function resolveSongTrack({ storefront, songId, albumId, language =
   return { album, track }
 }
 
+const ARTIST_NEWEST_VIEWS = ['singles', 'full-albums', 'live-albums', 'compilation-albums']
+
+// The albums list comes most popular first and stops at 50, so a new release
+// can be missing from it. The views are newest first; what only they have is
+// added to the end of the list.
 export async function getArtist({ storefront, id, language = 'en-US' }) {
   const qs = new URLSearchParams({
     include: 'albums',
     'limit[albums]': '50',
+    views: ARTIST_NEWEST_VIEWS.join(','),
     l: language,
   })
   const url = `${BASE}/${encodeURIComponent(storefront)}/artists/${encodeURIComponent(id)}?${qs.toString()}`
-  return apiGet(url, { language })
+  const raw = await apiGet(url, { language })
+  const artist = raw?.data?.[0]
+  const albums = artist?.relationships?.albums?.data
+  if (albums) {
+    const listed = new Set(albums.map((album) => album.id))
+    for (const view of ARTIST_NEWEST_VIEWS) {
+      for (const album of artist.views?.[view]?.data || []) {
+        if (album.type !== 'albums' || !album.attributes || listed.has(album.id)) continue
+        listed.add(album.id)
+        albums.push(album)
+      }
+    }
+  }
+  return raw
 }
 
 export async function getPlaylist({ storefront, id, language = 'en-US' }) {
