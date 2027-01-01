@@ -71,6 +71,7 @@ function mapSong(x, resolveArtistId) {
     albumName: x.attributes?.albumName,
     albumId,
     durationMs: x.attributes?.durationInMillis,
+    releaseDate: x.attributes?.releaseDate || null,
     artworkTemplate: x.attributes?.artwork?.url || null,
     artworkColor: x.attributes?.artwork?.bgColor || null,
     url: songUrl,

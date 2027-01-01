@@ -20,6 +20,7 @@ import {
 } from "../api/client";
 import { AlbumCard } from "../components/AlbumCard";
 import { SelectDownloadsModal } from "../components/SelectDownloadsModal";
+import { SortButton } from "../components/SortButton";
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { Modal } from "../components/Modal";
@@ -32,7 +33,14 @@ import { useCoverTint } from "../hooks/useCoverTint";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
 import { useFollowingLiveState } from "../hooks/useFollowingLiveState";
 import { useAppSettings } from "../hooks/useAppSettings";
+import { useSort } from "../hooks/useSort";
+import { shelves, sortItems, type SortFields, type SortOption } from "../lib/sort";
 import { getViewCache, isViewFresh, setViewCache } from "../lib/viewCache";
+
+const SORT_FIELDS: SortFields<Album> = {
+    released: { kind: "date", of: (a) => a.releaseDate },
+    title: { kind: "text", of: (a) => a.name },
+};
 
 export function ArtistPage() {
     const { t } = useTranslation();
@@ -67,6 +75,12 @@ export function ArtistPage() {
     const { isAlbumInLibrary } = useLibraryPresence();
     const { followingState } = useFollowingLiveState();
     const appSettings = useAppSettings();
+    const sortOptions: SortOption[] = [
+        { key: "popular", label: t("sort.popular"), dir: null },
+        { key: "released", label: t("sort.released"), dir: "down", kind: "date" },
+        { key: "title", label: t("sort.title"), dir: "up" },
+    ];
+    const [sort, setSort] = useSort("artist", sortOptions);
 
     useEffect(() => {
         if (!id) return;
@@ -108,7 +122,8 @@ export function ArtistPage() {
         let cancelled = false;
         api.artist(id)
             .then((r) => {
-                setViewCache(key, { artist: r.artist, albums: r.albums });
+                // A discography cut short is asked for again on the next visit.
+                if (!r.partial) setViewCache(key, { artist: r.artist, albums: r.albums });
                 if (!cancelled) {
                     setArtist(r.artist);
                     setAlbums(r.albums);
@@ -141,6 +156,13 @@ export function ArtistPage() {
             cancelled = true;
         };
     }, [id]);
+
+    const sections = useMemo(
+        () => shelves(sortItems(albums, sort, SORT_FIELDS, (a) => a.name)),
+        [albums, sort],
+    );
+    // The same releases in the order the page shows them.
+    const shownAlbums = useMemo(() => sections.flatMap((s) => s.releases), [sections]);
 
     const inLibraryAlbums = useMemo(
         () =>
@@ -312,15 +334,21 @@ export function ArtistPage() {
                             )}
                         </div>
                     </header>
-                    <section className="mt-[var(--gap-section)]">
-                        <h2 className="section-title">{t("artist.albums")}</h2>
-                        {albums.length === 0 ? (
-                            <p className="py-10 text-center font-medium text-quiet">
-                                {t("artist.noAlbumsFound")}
-                            </p>
-                        ) : (
+                    {albums.length > 1 && (
+                        <div className="list-bar mt-[var(--gap-section)]">
+                            <SortButton value={sort} options={sortOptions} onChange={setSort} />
+                        </div>
+                    )}
+                    {albums.length === 0 && (
+                        <p className="py-10 text-center font-medium text-quiet">
+                            {t("artist.noAlbumsFound")}
+                        </p>
+                    )}
+                    {sections.map(({ shelf, releases }) => (
+                        <section key={shelf} className="mb-[30px]">
+                            <h2 className="section-title">{t(`artist.${shelf}`)}</h2>
                             <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
-                                {albums.map((a) => (
+                                {releases.map((a) => (
                                     <AlbumCard
                                         key={a.id}
                                         album={a}
@@ -328,15 +356,15 @@ export function ArtistPage() {
                                     />
                                 ))}
                             </div>
-                        )}
-                    </section>
+                        </section>
+                    ))}
                 </>
             )}
             <SelectDownloadsModal
                 open={modalOpen}
                 onClose={() => setModalOpen(false)}
                 artistName={artist?.name || t("artist.artistLabel")}
-                albums={albums}
+                albums={shownAlbums}
                 inLibraryMap={inLibraryAlbums}
                 onQueued={setQueuedCount}
             />
@@ -347,7 +375,7 @@ export function ArtistPage() {
                 placement="center"
                 className="!max-w-[40rem]"
             >
-                <div className="p-6">
+                <div className="p-[var(--pad-dialog)]">
                     <div className="flex items-start gap-4">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
                             <Radar className="h-5 w-5" />
@@ -356,7 +384,7 @@ export function ArtistPage() {
                             <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                                 {t("artist.followArtist")}
                             </div>
-                            <h2 className="mt-1 text-lg font-semibold text-white">
+                            <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                                 {artist?.name || t("artist.artistLabel")}
                             </h2>
                             <p className="mt-2 text-sm text-quiet">
@@ -427,7 +455,7 @@ export function ArtistPage() {
                 placement="center"
                 className="!max-w-[36rem]"
             >
-                <div className="p-6">
+                <div className="p-[var(--pad-dialog)]">
                     <div className="flex items-start gap-4">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
                             <UserRoundMinus className="h-5 w-5" />
@@ -436,7 +464,7 @@ export function ArtistPage() {
                             <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                                 {t("artist.unfollowArtist")}
                             </div>
-                            <h2 className="mt-1 text-lg font-semibold text-white">
+                            <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                                 {artist?.name || t("artist.artistLabel")}
                             </h2>
                             <p className="mt-2 text-sm text-quiet">

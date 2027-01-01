@@ -2,7 +2,7 @@ import express from 'express'
 
 import { sendAppleError } from '../lib/appleErrors.mjs'
 import { readSettings } from '../lib/settingsStore.mjs'
-import { loadArtistCatalogCached } from '../lib/artistCatalogCache.mjs'
+import { loadWholeArtistCatalogCached } from '../lib/artistCatalogCache.mjs'
 
 export const artistRouter = express.Router()
 
@@ -15,7 +15,7 @@ artistRouter.get('/:id', async (req, res) => {
       req.query.storefront || settings.storefront || 'us',
     )
     const language = settings.language || 'en-US'
-    const catalog = await loadArtistCatalogCached({
+    const catalog = await loadWholeArtistCatalogCached({
       artistId: id,
       storefront,
       language,
@@ -26,6 +26,7 @@ artistRouter.get('/:id', async (req, res) => {
       artist: catalog.artist,
       albums: catalog.albums,
       storefront,
+      ...(catalog.partial ? { partial: true } : {}),
     })
   } catch (err) {
     sendAppleError(res, err)

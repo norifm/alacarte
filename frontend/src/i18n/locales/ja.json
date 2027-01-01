@@ -19,8 +19,6 @@
     "downloads": "ダウンロード",
     "appleMusic": "Apple Music",
     "following": "フォロー中",
-    "system": "システム",
-    "status": "ステータス",
     "settings": "設定",
     "signOut": "サインアウト",
     "confirmSignOut": "サインアウトしますか？",
@@ -28,9 +26,7 @@
     "imports": "インポート"
   },
   "topbar": {
-    "search": "検索",
-    "home": "ホーム",
-    "library": "ライブラリ"
+    "search": "検索"
   },
   "settings": {
     "libraryOutput": "ライブラリ出力",
@@ -120,7 +116,6 @@
     "coverSize5000": "5000×5000（最大・大容量）",
     "showOtherVersionOptions": "アルバムページに他のバージョンの選択肢を表示",
     "versionsToOffer": "提供するバージョン",
-    "offer": "提供:",
     "versionLossless": "ロスレス",
     "versionAtmos": "Atmos",
     "versionAac": "AAC",
@@ -252,8 +247,6 @@
     "artistsUpdatedCount": "{{count}} 件更新",
     "lastRunArtistsUpdated": "前回の実行: {{count}} 件更新",
     "alreadyCorrectCount": "{{count}} 件は修正不要",
-    "namingModeOriginalIfAcceptedHelp": "原語が許可リストにある場合は原語の名前を使います。",
-    "namingModeDualHelp": "表示名に原語を併記します（例: Bubbles (泡沫)）。",
     "cardLibraryMaintenance": "ライブラリのメンテナンス",
     "cardAppleApi": "Apple Music API",
     "appleStatusOk": "Apple はリクエストを受け付けています",
@@ -279,7 +272,6 @@
     "appearance": "外観",
     "season": "季節",
     "seasonFollow": "暦に合わせる",
-    "seasonNext": "いまは{{season}} · {{date}}から{{next}}",
     "theme": "テーマ",
     "seasons": {
       "spring": "春",
@@ -307,7 +299,6 @@
     "downloading": "ダウンロード中…",
     "fillMissingTracks": "不足しているトラックを補完・{{count}}",
     "download": "ダウンロード",
-    "albumLabel": "アルバム",
     "trackCount_one": "{{count}} 曲",
     "trackCount_other": "{{count}} 曲",
     "hiResLossless": "ハイレゾロスレス",
@@ -339,6 +330,11 @@
     "follow": "フォロー",
     "downloadMultiple": "複数をダウンロード",
     "albums": "アルバム",
+    "eps": "EP",
+    "singles": "シングル",
+    "compilations": "コンピレーション",
+    "releaseCount_one": "{{count}} 作品",
+    "releaseCount_other": "{{count}} 作品",
     "noAlbumsFound": "アルバムが見つかりません。",
     "followArtist": "アーティストをフォロー",
     "trackScopeForFutureReleases": "今後のリリースについて{{scope}}を追跡し、該当するリリースを今すぐダウンロードすることもできます。",
@@ -421,8 +417,6 @@
     "tooManyAttemptsWait": "試行回数が多すぎます。しばらく待ってから再試行してください。",
     "createAccountTitle": "アカウントを作成",
     "welcomeBackTitle": "おかえりなさい",
-    "createAccountSubtitle": "ユーザー名とパスワードを設定してください。",
-    "signInSubtitle": "続けるにはサインインしてください。",
     "setupTokenLabel": "サーバーログのセットアップトークン",
     "usernameLabel": "ユーザー名",
     "passwordLabel": "パスワード",
@@ -482,8 +476,6 @@
     "stalled": "停止中",
     "stalledTitle": "ダウンロードラッパーがしばらく応答していません。復旧しない場合はダウンロードを中止します。",
     "ready": "準備完了",
-    "issue": "問題あり",
-    "somethingNotReady": "準備ができていない項目があります",
     "signInRequired": "サインインが必要です",
     "wrapperOfflineTitle": "Apple Music ラッパーがオフラインです — 設定で認証情報を追加してください。",
     "appleToken": "Apple トークン",
@@ -544,13 +536,8 @@
     "singleCount_one": "{{count}} 曲のシングル",
     "singleCount_other": "{{count}} 曲のシングル",
     "refresh": "更新",
-    "filterLabel": "ライブラリ項目を絞り込み",
-    "filterPlaceholder": "このライブラリページを絞り込み",
-    "sortLabel": "ライブラリ項目を並べ替え",
-    "sortDateNewest": "追加日（新しい順）",
-    "sortDateOldest": "追加日（古い順）",
-    "sortName": "名前",
-    "sortArtist": "アーティスト",
+    "find": "ダウンロード内を検索",
+    "closeFind": "検索を閉じる",
     "albums": "アルバム",
     "noAlbumsFound": "アルバムが見つかりません。",
     "noAlbumsMatch": "絞り込み条件に一致するアルバムがありません。",
@@ -629,7 +616,6 @@
     "kindSingularSong": "曲",
     "failedToLoad": "読み込みに失敗しました",
     "bulkDownloadFailed": "一括ダウンロードに失敗しました",
-    "checkingAccess": "Apple Music へのアクセスを確認しています…",
     "queuedPrefix": "キュー追加済み",
     "alreadyInLibrary": "{{count}} 件はライブラリに追加済み",
     "notDownloadable": "{{count}} 件はダウンロード不可",
@@ -668,7 +654,9 @@
     "inLibrary": "ライブラリ内",
     "unavailable": "利用不可",
     "inLibraryLower": "ライブラリ内",
-    "downloadAriaLabel": "{{name}} をダウンロード"
+    "downloadAriaLabel": "{{name}} をダウンロード",
+    "songCount_one": "{{count}} 曲",
+    "songCount_other": "{{count}} 曲"
   },
   "following": {
     "errorLoad": "フォロー中の項目の読み込みに失敗しました",
@@ -752,7 +740,9 @@
     "playlists": "プレイリスト",
     "albumsSearching": "アルバム・検索中",
     "playlistsSearching": "プレイリスト・検索中",
-    "downloadAriaLabel": "{{name}} をダウンロード"
+    "downloadAriaLabel": "{{name}} をダウンロード",
+    "nothingFound": "見つかりませんでした",
+    "nothingFoundFor": "Apple Music に「{{query}}」の結果はありません。"
   },
   "status": {
     "title": "ステータス",
@@ -836,5 +826,42 @@
     "errorAdd": "ファイルのインポートに失敗しました",
     "errorResync": "ファイルの再同期に失敗しました",
     "errorRemove": "ファイルの削除に失敗しました"
+  },
+  "sort": {
+    "sortBy": "並べ替え: {{label}}",
+    "sortByWay": "並べ替え: {{label}}、{{way}}",
+    "popular": "人気",
+    "relevance": "関連度",
+    "released": "リリース日",
+    "title": "タイトル",
+    "artist": "アーティスト",
+    "album": "アルバム",
+    "added": "追加日",
+    "length": "長さ",
+    "name": "名前",
+    "latestRelease": "最新リリース",
+    "followed": "フォローした日",
+    "missing": "不足数",
+    "playlistOrder": "プレイリスト順",
+    "appleOrder": "Apple Musicの順",
+    "default": "デフォルト",
+    "ways": {
+      "date": {
+        "up": "古い順",
+        "down": "新しい順"
+      },
+      "text": {
+        "up": "昇順",
+        "down": "降順"
+      },
+      "count": {
+        "up": "少ない順",
+        "down": "多い順"
+      },
+      "length": {
+        "up": "短い順",
+        "down": "長い順"
+      }
+    }
   }
 }

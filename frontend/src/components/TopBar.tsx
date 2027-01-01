@@ -33,7 +33,7 @@ export function BackButton({ mobile = false }: { mobile?: boolean }) {
     <button
       type="button"
       aria-label={t('nav.back')}
-      title={t('nav.back')}
+      data-hint=""
       disabled={home}
       onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true })}
       className={cx(
@@ -69,6 +69,7 @@ export function TopBar({ health, loading }: Props) {
       onFocus={() => prefetchRoute('/settings')}
       className={({ isActive }) => cx('glyph quiet h-9 w-9', isActive && 'on')}
       aria-label={t('nav.settings')}
+      data-hint=""
     >
       <Settings2 className="h-5 w-5" />
     </NavLink>
@@ -76,6 +77,8 @@ export function TopBar({ health, loading }: Props) {
 
   return (
     <>
+      <div className="edge" aria-hidden />
+
       {/* A wide window: the bar along the top. */}
       <header className="chrome top-pill fixed left-[calc(50%-var(--scrollbar,0px)/2)] top-3 z-30 hidden h-12 w-[min(var(--column),calc(100%-32px-var(--scrollbar,0px)))] -translate-x-1/2 items-center gap-0.5 rounded-full px-2 md:flex">
         <BackButton />
@@ -85,13 +88,13 @@ export function TopBar({ health, loading }: Props) {
               <NavLink
                 to={tab.to}
                 end={tab.end}
-                title={tab.label}
+                data-hint=""
                 aria-label={tab.label}
                 onMouseEnter={() => prefetchRoute(tab.to)}
                 onFocus={() => prefetchRoute(tab.to)}
                 className={({ isActive }) =>
                   cx(
-                    'top-tab flex h-9 items-center gap-[7px] whitespace-nowrap rounded-full px-3 text-[13px] hover:bg-[var(--hover)] hover:text-ink',
+                    'top-tab flex h-9 items-center gap-[7px] whitespace-nowrap rounded-full px-3 text-[13px] hover:bg-[var(--hover)] hover:text-ink active:bg-[var(--press)]',
                     isActive && '!text-accent font-bold',
                   )
                 }
@@ -168,7 +171,7 @@ function SearchPill() {
   return (
     <label
       className={cx(
-        'top-search group/search mx-1 flex h-9 min-w-[36px] cursor-text items-center gap-[7px] rounded-full border border-[var(--hair)] bg-surface pl-2.5 pr-3 text-quiet transition-[width] duration-200 ease-out focus-within:border-accent',
+        'top-search group/search mx-1 flex h-9 min-w-[36px] cursor-text items-center gap-[7px] rounded-full border border-[var(--hair)] bg-surface pl-2.5 pr-3 text-quiet focus-within:border-accent',
         q && 'has-query',
       )}
     >

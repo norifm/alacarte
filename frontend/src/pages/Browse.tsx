@@ -15,13 +15,23 @@ import { PlaylistCard } from "../components/PlaylistCard";
 import { SelectDownloadsModal } from "../components/SelectDownloadsModal";
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
+import { SortButton } from "../components/SortButton";
 import { StaggeredList, StaggeredItem } from "../components/StaggeredList";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
 import { useCoverTint } from "../hooks/useCoverTint";
+import { useSort } from "../hooks/useSort";
+import { sortItems, type SortFields, type SortOption } from "../lib/sort";
 import { getViewCache, setViewCache } from "../lib/viewCache";
 
 const GRID =
     "grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]";
+
+const ALBUM_FIELDS: SortFields<Album> = {
+    released: { kind: "date", of: (a) => a.releaseDate },
+    title: { kind: "text", of: (a) => a.name },
+    artist: { kind: "text", of: (a) => a.artistName },
+};
+const PLAYLIST_FIELDS: SortFields<Playlist> = { title: { kind: "text", of: (p) => p.name } };
 
 function useBrowse<T>(
     kind: string,
@@ -80,7 +90,7 @@ function Section({ title, empty, emptyText, children }: { title: string; empty: 
         <section>
             <h2 className="section-title">{title}</h2>
             {empty ? (
-                <p className="px-2 py-2 text-[15px] text-quiet">{emptyText}</p>
+                <p className="py-2 text-[15px] text-quiet">{emptyText}</p>
             ) : (
                 children
             )}
@@ -92,19 +102,33 @@ export function CuratorPage() {
     const { t } = useTranslation();
     const { id } = useParams<{ id: string }>();
     const { data, error } = useBrowse("curator", id, api.curator);
+    const sortOptions: SortOption[] = [
+        { key: "default", label: t("sort.default"), dir: null },
+        { key: "title", label: t("sort.title"), dir: "up" },
+    ];
+    const [sort, setSort] = useSort("curator", sortOptions);
+    const playlists = useMemo(
+        () => sortItems(data?.playlists || [], sort, PLAYLIST_FIELDS, (p) => p.name),
+        [data, sort],
+    );
     return (
         <div className="flex w-full flex-col gap-[var(--gap-section)]">
             {error && <Badge variant="bad">{error}</Badge>}
             {data && (
                 <>
                     <Header kind={t("browse.curatorLabel")} item={data.curator} />
+                    {playlists.length > 1 && (
+                        <div className="list-bar !mb-0">
+                            <SortButton value={sort} options={sortOptions} onChange={setSort} />
+                        </div>
+                    )}
                     <Section
                         title={t("search.playlists")}
-                        empty={data.playlists.length === 0}
+                        empty={playlists.length === 0}
                         emptyText={t("library.noPlaylistsFound")}
                     >
                         <StaggeredList className={GRID}>
-                            {data.playlists.map((p: Playlist) => (
+                            {playlists.map((p) => (
                                 <StaggeredItem key={p.id}>
                                     <PlaylistCard playlist={p} />
                                 </StaggeredItem>
@@ -131,7 +155,20 @@ export function LabelPage() {
         return () => clearTimeout(timer);
     }, [queuedCount]);
 
-    const albums = useMemo(() => data?.albums || [], [data]);
+    const sortOptions: SortOption[] = [
+        { key: "default", label: t("sort.default"), dir: null },
+        { key: "released", label: t("sort.released"), dir: "down", kind: "date" },
+        { key: "title", label: t("sort.title"), dir: "up" },
+        { key: "artist", label: t("sort.artist"), dir: "up" },
+    ];
+    const [sort, setSort] = useSort("label", sortOptions);
+    const [albums, latestReleases, topReleases] = useMemo(
+        () =>
+            [data?.albums, data?.latestReleases, data?.topReleases].map((list) =>
+                sortItems(list || [], sort, ALBUM_FIELDS, (a) => a.name),
+            ),
+        [data, sort],
+    );
 
     const inLibraryAlbums = useMemo(
         () => Object.fromEntries(albums.map((a) => [a.id, isAlbumInLibrary(a)])),
@@ -190,20 +227,25 @@ export function LabelPage() {
                             </div>
                         )}
                     </Header>
+                    {albums.length > 1 && (
+                        <div className="list-bar !mb-0">
+                            <SortButton value={sort} options={sortOptions} onChange={setSort} />
+                        </div>
+                    )}
                     <Section
                         title={t("browse.latestReleases")}
-                        empty={data.latestReleases.length === 0}
+                        empty={latestReleases.length === 0}
                         emptyText={t("artist.noAlbumsFound")}
                     >
-                        {grid(data.latestReleases)}
+                        {grid(latestReleases)}
                     </Section>
-                    {data.topReleases.length > 0 && (
+                    {topReleases.length > 0 && (
                         <Section
                             title={t("browse.topReleases")}
                             empty={false}
                             emptyText=""
                         >
-                            {grid(data.topReleases)}
+                            {grid(topReleases)}
                         </Section>
                     )}
                 </>

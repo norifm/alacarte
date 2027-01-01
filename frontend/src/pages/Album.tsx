@@ -216,6 +216,8 @@ export function AlbumPage() {
     ? t('album.fillMissingTracks', { count: missingCount })
     : t('album.download')
 
+  // The header names the album's artist, so a row names only someone else.
+  const bare = !album?.tracks.some((track) => track.artistName !== album.artistName)
   const caption = album
     ? [
         album.year,
@@ -261,7 +263,7 @@ export function AlbumPage() {
               </div>
             )}
             caption={
-              <span className="truncate">
+              <span>
                 {caption.map((part, i) => (
                   <span key={i}>
                     {i > 0 && ' · '}
@@ -316,6 +318,7 @@ export function AlbumPage() {
                 ? primaryArtistId
                 : album.artists?.find(a => a.name === track.artistName)?.id
               const trackDownloaded = Boolean(trackPresence?.tracks?.[track.id])
+              const guest = track.artistName !== album.artistName
               const notOut = track.released === false && !trackDownloaded
               const trackJob = trackDownloaded
                 ? null
@@ -327,32 +330,38 @@ export function AlbumPage() {
               return (
               <div
                 key={track.id}
-                className="group/track track-row with-download"
+                className={cx('group/track track-row with-download', bare && 'bare')}
               >
                 <div className="text-right text-[13px] text-quiet tabular-nums">{track.trackNumber ?? '—'}</div>
                 <div className={cx('min-w-0', notOut && 'opacity-50')}>
                   <div className="truncate text-base leading-[21px] md:text-[13px] md:leading-[17px]">{track.name}</div>
-                  <div className="truncate text-[13px] text-quiet md:hidden">
-                    <ResolvedMediaLink
-                      kind="artist"
-                      artistId={tArtistId}
-                      artistName={track.artistName}
-                      className="transition-colors hover:text-white"
-                    >
-                      {track.artistName}
-                    </ResolvedMediaLink>
+                  {guest && (
+                    <div className="truncate text-[13px] text-quiet md:hidden">
+                      <ResolvedMediaLink
+                        kind="artist"
+                        artistId={tArtistId}
+                        artistName={track.artistName}
+                        className="transition-colors hover:text-white"
+                      >
+                        {track.artistName}
+                      </ResolvedMediaLink>
+                    </div>
+                  )}
+                </div>
+                {!bare && (
+                  <div className="hidden truncate text-quiet md:block">
+                    {guest && (
+                      <ResolvedMediaLink
+                        kind="artist"
+                        artistId={tArtistId}
+                        artistName={track.artistName}
+                        className="transition-colors hover:text-white"
+                      >
+                        {track.artistName}
+                      </ResolvedMediaLink>
+                    )}
                   </div>
-                </div>
-                <div className="hidden truncate text-quiet md:block">
-                  <ResolvedMediaLink
-                    kind="artist"
-                    artistId={tArtistId}
-                    artistName={track.artistName}
-                    className="transition-colors hover:text-white"
-                  >
-                    {track.artistName}
-                  </ResolvedMediaLink>
-                </div>
+                )}
                 <div className="text-right text-[13px] text-quiet tabular-nums">
                   {formatDur(track.durationMs)}
                   {track.hasHiRes && (

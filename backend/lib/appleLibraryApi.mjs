@@ -41,9 +41,11 @@ async function apiGet(url, { mediaUserToken, language = 'en-US' } = {}) {
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '')
-    throw new Error(
+    const err = new Error(
       `Apple library ${res.status} on ${new URL(url).pathname}: ${body.slice(0, 200)}`,
     )
+    err.appleStatus = res.status
+    throw err
   }
   return res.json()
 }
@@ -53,7 +55,7 @@ export async function getMyStorefront({ mediaUserToken, language } = {}) {
   return json?.data?.[0]?.id || null
 }
 
-function buildLibraryUrl(kind, { offset = 0, limit = LIBRARY_PAGE_SIZE, language = 'en-US' } = {}) {
+function buildLibraryUrl(kind, { offset = 0, limit = LIBRARY_PAGE_SIZE, language = 'en-US', sort } = {}) {
   const qs = new URLSearchParams({
     include: 'catalog',
     extend: 'playParams,catalogId',
@@ -69,6 +71,7 @@ function buildLibraryUrl(kind, { offset = 0, limit = LIBRARY_PAGE_SIZE, language
   } else if (kind === 'playlists') {
     qs.set('include[library-playlists]', 'catalog')
   }
+  if (sort) qs.set('sort', sort)
   return `${ME}/library/${kind}?${qs.toString()}`
 }
 
@@ -183,15 +186,44 @@ function buildSongAlbumLookup(included) {
   return map
 }
 
+// Apple's names for the orders its web player sends; a leading minus turns one around.
+const LIBRARY_SORTS = { added: 'dateAdded', title: 'name', artist: 'artistName' }
+
+// Apple's value for an order, or null when that kind of list has no such order.
+export function librarySort(kind, key, dir = 'up') {
+  if (!Object.hasOwn(LIBRARY_SORTS, key) || (kind === 'playlists' && key === 'artist')) return null
+  if (dir !== 'up' && dir !== 'down') return null
+  return `${dir === 'down' ? '-' : ''}${LIBRARY_SORTS[key]}`
+}
+
+// Orders Apple answered with a 400, so the next pages don't ask again.
+const rejectedSorts = new Set()
+
+async function fetchSortedPage(kind, { sort, mediaUserToken, language, ...paging }) {
+  const load = (by) =>
+    apiGet(buildLibraryUrl(kind, { ...paging, language, sort: by }), { mediaUserToken, language })
+  const rejectKey = `${kind}|${sort}`
+  if (!sort || rejectedSorts.has(rejectKey)) return { json: await load(), sorted: false }
+  try {
+    return { json: await load(sort), sorted: true }
+  } catch (err) {
+    if (err.appleStatus !== 400) throw err
+    const json = await load()
+    console.warn(`[apple] library ${kind} can't be sorted by ${sort}: ${err.message}`)
+    rejectedSorts.add(rejectKey)
+    return { json, sorted: false }
+  }
+}
+
+// `sorted` is false when Apple does not take the order and the list came without it.
 export async function fetchLibraryPage(
   kind,
-  { mediaUserToken, language, offset, limit, storefront } = {},
+  { mediaUserToken, language, offset, limit, storefront, sort } = {},
 ) {
   if (!['albums', 'playlists', 'songs'].includes(kind)) {
     throw new Error(`unknown library kind: ${kind}`)
   }
-  const url = buildLibraryUrl(kind, { offset, limit, language })
-  const json = await apiGet(url, { mediaUserToken, language })
+  const { json, sorted } = await fetchSortedPage(kind, { sort, mediaUserToken, language, offset, limit })
   const data = json?.data || []
   let items
   if (kind === 'albums') {
@@ -209,7 +241,7 @@ export async function fetchLibraryPage(
   })
   const next = typeof json?.next === 'string' ? json.next : null
   const total = typeof json?.meta?.total === 'number' ? json.meta.total : null
-  return { items, next, total }
+  return { items, next, total, sorted }
 }
 
 export async function* iterateLibrary(kind, { mediaUserToken, language, pageSize, storefront } = {}) {
@@ -234,6 +266,7 @@ export function normalizeLibraryTrack(raw) {
   if (!raw) return null
   const a = raw.attributes || {}
   const catalogId = pickCatalogId(raw)
+  const song = raw.relationships?.catalog?.data?.[0]
   return {
     id: catalogId || raw.id,
     libraryId: raw.id,
@@ -243,6 +276,7 @@ export function normalizeLibraryTrack(raw) {
     artistName: a.artistName || 'Unknown artist',
     albumName: a.albumName || '',
     durationMs: Number(a.durationInMillis || 0),
+    releaseDate: song?.attributes?.releaseDate || a.releaseDate || null,
     artworkTemplate: a.artwork?.url || null,
     artworkColor: a.artwork?.bgColor || null,
     contentRating: a.contentRating || null,

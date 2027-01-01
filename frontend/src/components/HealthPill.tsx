@@ -70,7 +70,7 @@ export function HealthGlyph({ health, loading }: Props) {
     <Link
       to={getHealthPillTarget(health)}
       aria-label={`${s.title}. ${getHealthPillAriaLabel(health)}`}
-      title={s.title}
+      data-hint={s.title}
       className={cx('glyph h-9 w-9', s.tone === 'warn' ? '!text-amber-500' : here ? 'on' : 'quiet')}
     >
       <Activity className="h-5 w-5" />
@@ -88,7 +88,7 @@ export function HealthRow({ health, loading }: Props) {
     <Link
       to={getHealthPillTarget(health)}
       aria-label={getHealthPillAriaLabel(health)}
-      className="flex min-h-11 w-full items-center gap-2.5 px-4 text-[13px] transition-colors active:bg-[var(--hover)]"
+      className="flex min-h-11 w-full items-center gap-2.5 px-4 text-[13px] transition-colors active:bg-[var(--press)]"
     >
       <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[s.tone])} />
       <span className={cx('shrink-0 font-semibold', s.tone === 'warn' ? 'text-amber-500' : 'text-white')}>{s.label}</span>

@@ -1,24 +1,13 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
 import {
   WarningCircle as AlertCircle,
   NavArrowDown as ChevronDown,
+  NavArrowRight as ChevronRight,
   NavArrowUp as ChevronUp,
   Copy,
-  Lock,
-  Key,
-  Globe,
-  Folder as FolderOpen,
-  PlaylistPlus as ListPlus,
   QuoteMessage as MicVocal,
-  Server as Plug,
-  AntennaSignal,
-  Antenna as Radar,
-  ShieldCheck,
   Label as Tags,
-  User as UserIcon,
   Community as Users,
-  Tools as Wrench,
-  Palette,
 } from 'iconoir-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
@@ -40,6 +29,7 @@ import i18n, { SUPPORTED_LANGUAGES, LANGUAGE_NATIVE_LABELS } from '../i18n'
 
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
+import { ChoiceRow } from '../components/ChoiceRow'
 import { Input } from '../components/Input'
 import { Modal } from '../components/Modal'
 import { ProgressBar } from '../components/ProgressBar'
@@ -197,452 +187,258 @@ export function SettingsPage() {
         )}
       </AnimatePresence>
 
-      <StaggeredList className="flex w-full flex-col gap-[var(--gap-section)]">
-        <PageTitle>{t('nav.settings')}</PageTitle>
+      {/* A column narrower than the page, centered, its title's words where the rows' start. */}
+      <StaggeredList className="mx-auto flex w-full max-w-[720px] flex-col gap-[var(--gap-section)]">
+        <div className="md:px-4">
+          <PageTitle>{t('nav.settings')}</PageTitle>
+        </div>
 
         <StaggeredItem>
           <AppearanceSection settings={settings} update={update} />
         </StaggeredItem>
         <StaggeredItem>
-          <SettingsCard icon={<Lock className="h-4 w-4" />} title={t('settings.cardAppleCredentials')}>
-            <AppleCredsForm
-              settings={settings}
-              onChange={reload}
-              disabled={saving}
-              setSaving={setSaving}
+          <SettingsCard title={t('settings.cardAppleCredentials')}>
+            <FormRow>
+              <AppleCredsForm
+                settings={settings}
+                onChange={reload}
+                disabled={saving}
+                setSaving={setSaving}
+              />
+            </FormRow>
+          </SettingsCard>
+        </StaggeredItem>
+
+        <StaggeredItem>
+          <SettingsCard title={t('settings.cardMediaUserToken')}>
+            <FormRow>
+              <MediaUserTokenForm settings={settings} onChange={reload} />
+            </FormRow>
+          </SettingsCard>
+        </StaggeredItem>
+
+        <StaggeredItem>
+          <SettingsCard title={t('settings.cardCatalog')}>
+            <SelectRow
+              label={t('settings.language')}
+              value={settings.uiLanguage}
+              options={[
+                { value: 'system', label: t('settings.followSystemDefault') },
+                ...SUPPORTED_LANGUAGES.map((code) => ({ value: code, label: LANGUAGE_NATIVE_LABELS[code] })),
+              ]}
+              onChange={(v) => update({ uiLanguage: v as PublicSettings['uiLanguage'] })}
+            />
+            <SelectRow
+              label={t('settings.storefront')}
+              value={settings.storefront}
+              options={[
+                ...(storefronts.some((s) => s.id === settings.storefront)
+                  ? []
+                  : [{ value: settings.storefront, label: settings.storefront.toUpperCase() }]),
+                ...storefronts.map((s) => ({ value: s.id, label: `${s.name} (${s.id.toUpperCase()})` })),
+              ]}
+              onChange={(storefront) => update({ storefront })}
+            />
+            <SwitchRow
+              label={t('settings.autoStorefront')}
+              checked={settings.autoStorefront}
+              onChange={(autoStorefront) => update({ autoStorefront })}
+            />
+            <ChoicesRow
+              label={t('settings.contentRating')}
+              value={settings.explicitFilter}
+              options={[
+                { value: 'explicit', label: t('settings.preferExplicit') },
+                { value: 'clean', label: t('settings.preferClean') },
+                { value: 'both', label: t('settings.showBoth') },
+              ]}
+              onChange={(explicitFilter) => update({ explicitFilter })}
             />
           </SettingsCard>
         </StaggeredItem>
 
         <StaggeredItem>
-          <SettingsCard icon={<Key className="h-4 w-4" />} title={t('settings.cardMediaUserToken')}>
-            <MediaUserTokenForm settings={settings} onChange={reload} />
-          </SettingsCard>
-        </StaggeredItem>
-
-        <StaggeredItem>
-          <SettingsCard icon={<Globe className="h-4 w-4" />} title={t('settings.cardCatalog')}>
-            <div className="space-y-4">
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3">
-                <span className="text-[15px] md:w-40">{t('settings.language')}</span>
-                <select
-                  value={settings.uiLanguage}
-                  onChange={(e) => update({ uiLanguage: e.target.value as PublicSettings['uiLanguage'] })}
-                  className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)] md:flex-1"
-                >
-                  <option value="system">
-                    {t('settings.followSystemDefault')}
-                  </option>
-                  {SUPPORTED_LANGUAGES.map((code) => (
-                    <option key={code} value={code}>
-                      {LANGUAGE_NATIVE_LABELS[code]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3">
-                <span className="text-[15px] md:w-40">{t('settings.storefront')}</span>
-                <select
-                  value={settings.storefront}
-                  onChange={(e) => update({ storefront: e.target.value })}
-                  className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)] md:flex-1"
-                >
-                  {!storefronts.some((s) => s.id === settings.storefront) && (
-                    <option value={settings.storefront}>
-                      {settings.storefront.toUpperCase()}
-                    </option>
-                  )}
-                  {storefronts.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.id.toUpperCase()})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <div>
-                  <div className="text-[15px]">{t('settings.autoStorefront')}</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.autoStorefront}
-                  onChange={(e) => update({ autoStorefront: e.target.checked })}
-                  className="switch"
-                />
-              </label>
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
-                <span className="text-[15px] md:w-40 md:pt-2">
-                  {t('settings.contentRating')}
-                </span>
-                <div className="md:flex-1">
-                  <select
-                    value={settings.explicitFilter}
-                    onChange={(e) =>
-                      update({
-                        explicitFilter: e.target
-                          .value as PublicSettings['explicitFilter'],
-                      })
-                    }
-                    className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)]"
-                  >
-                    <option value="explicit">
-                      {t('settings.preferExplicit')}
-                    </option>
-                    <option value="clean">
-                      {t('settings.preferClean')}
-                    </option>
-                    <option value="both">
-                      {t('settings.showBoth')}
-                    </option>
-                  </select>
-
-                </div>
-              </label>
-            </div>
-          </SettingsCard>
-        </StaggeredItem>
-
-        <StaggeredItem>
-          <SettingsCard icon={<FolderOpen className="h-4 w-4" />} title={t('settings.libraryOutput')}>
-            <div className="space-y-4">
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
-                <span className="text-[15px] md:w-40 md:pt-2">{t('settings.quality')}</span>
-                <div className="md:flex-1">
-                  <select
-                    value={settings.quality}
-                    onChange={(e) =>
-                      update({ quality: e.target.value as PublicSettings['quality'] })
-                    }
-                    className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)]"
-                  >
-                    {QUALITY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {t(option.labelKey)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </label>
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <div>
-                  <div className="text-[15px]">{t('settings.askQualityBeforeManual')}</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.promptForDownloadQuality}
-                  onChange={(e) => update({ promptForDownloadQuality: e.target.checked })}
-                  className="switch"
-                />
-              </label>
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <div>
-                  <div className="text-[15px]">{t('settings.stagingInsideLibrary')}</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.stagingInsideMusicLibrary}
-                  onChange={(e) => update({ stagingInsideMusicLibrary: e.target.checked })}
-                  className="switch"
-                />
-              </label>
-              <div className="flex items-start gap-3">
-                <div className="flex-1">
-                  <div className="text-[15px]">{t('settings.namingConvention')}</div>
-                  <select
-                    value={settings.namingConvention ?? 'apple'}
-                    onChange={(e) => update({ namingConvention: e.target.value as 'apple' | 'qobuz' })}
-                    className="mt-2 w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)]"
-                  >
-                    <option value="apple">{t('settings.namingApple')}</option>
-                    <option value="qobuz">{t('settings.qobuzCompatible')}</option>
-                  </select>
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <div className="text-[15px]">{t('settings.pathTemplate')}</div>
-                <Input
-                  value={pathDraft ?? settings.pathTemplate ?? ''}
-                  placeholder="$artist/$album/$track. $title"
-                  spellCheck={false}
-                  aria-invalid={Boolean(pathError)}
-                  disabled={moveRunning}
-                  onChange={(e) => setPathDraft(e.target.value)}
-                  onBlur={() => {
-                    const raw = (pathDraft ?? settings.pathTemplate ?? '').trim()
-                    requestMove(raw, primaryDraft ?? Boolean(settings.primaryAlbumArtist))
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur()
-                  }}
-                />
-                <HintSlot hint={pathError ? { tone: 'error', text: t(`settings.pathTemplateErrors.${pathError}`) } : null} />
-                <div className="text-[13px] text-quiet">{t('settings.pathTemplateHelp')}</div>
-              </div>
-              <div>
-                <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                  <div className="text-[15px]">{t('settings.primaryAlbumArtist')}</div>
-                  <input
-                    type="checkbox"
-                    checked={primaryDraft ?? Boolean(settings.primaryAlbumArtist)}
-                    disabled={moveRunning}
-                    onChange={(e) => {
-                      const next = e.target.checked
-                      setPrimaryDraft(next)
-                      const raw = (pathDraft ?? settings.pathTemplate ?? '').trim()
-                      requestMove(raw, next)
-                    }}
-                    className="switch"
-                  />
-                </label>
-                <div className="mt-1 text-[13px] text-quiet">{t('settings.primaryAlbumArtistHelp')}</div>
-              </div>
-              <LibraryMovePanel
-                epoch={moveEpoch}
-                onRunning={setMoveRunning}
-                onSettled={reload}
-              />
-              <LibraryMoveDialog
-                request={moveRequest}
-                onClose={cancelMove}
-                onStarted={() => {
-                  setMoveRequest(null)
-                  setPathDraft(null)
-                  setPrimaryDraft(null)
-                  setMoveEpoch((n) => n + 1)
-                  reload()
+          <SettingsCard title={t('settings.libraryOutput')}>
+            <SelectRow
+              label={t('settings.quality')}
+              value={settings.quality}
+              options={QUALITY_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              onChange={(quality) => update({ quality })}
+            />
+            <SwitchRow
+              label={t('settings.askQualityBeforeManual')}
+              checked={settings.promptForDownloadQuality}
+              onChange={(promptForDownloadQuality) => update({ promptForDownloadQuality })}
+            />
+            <SwitchRow
+              label={t('settings.stagingInsideLibrary')}
+              checked={settings.stagingInsideMusicLibrary}
+              onChange={(stagingInsideMusicLibrary) => update({ stagingInsideMusicLibrary })}
+            />
+            <ChoicesRow
+              label={t('settings.namingConvention')}
+              value={settings.namingConvention ?? 'apple'}
+              options={[
+                { value: 'apple', label: t('settings.namingApple') },
+                { value: 'qobuz', label: t('settings.qobuzCompatible') },
+              ]}
+              onChange={(namingConvention) => update({ namingConvention })}
+            />
+            <FormRow className="flex flex-col gap-1.5">
+              <div>{t('settings.pathTemplate')}</div>
+              <Input
+                value={pathDraft ?? settings.pathTemplate ?? ''}
+                placeholder="$artist/$album/$track. $title"
+                spellCheck={false}
+                aria-invalid={Boolean(pathError)}
+                disabled={moveRunning}
+                onChange={(e) => setPathDraft(e.target.value)}
+                onBlur={() => {
+                  const raw = (pathDraft ?? settings.pathTemplate ?? '').trim()
+                  requestMove(raw, primaryDraft ?? Boolean(settings.primaryAlbumArtist))
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
                 }}
               />
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <div>
-                  <div
-                    className={`text-[15px] ${settings.hasMediaUserToken ? '' : 'text-quiet'}`}
-                  >
-                    {t('settings.downloadLyrics')}
-                  </div>
-
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.downloadLyrics}
-                  onChange={(e) => update({ downloadLyrics: e.target.checked })}
-                  className="switch"
-                  disabled={!settings.hasMediaUserToken}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
-                <span className="text-[15px] md:w-40 md:pt-2">{t('settings.lyricsFormat')}</span>
-                <div className="md:flex-1">
-                  <select
-                    id="lyrics-format-select"
-                    value={settings.lyricsFormat}
-                    disabled={!settings.downloadLyrics}
-                    onChange={(e) =>
-                      update({ lyricsFormat: e.target.value as PublicSettings['lyricsFormat'] })
-                    }
-                    className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <option value="lrc">{t('settings.lyricsFormatLrc')}</option>
-                    <option value="ttml">{t('settings.lyricsFormatTtml')}</option>
-                    <option value="both">{t('settings.lyricsFormatBoth')}</option>
-                  </select>
-
-                </div>
-              </label>
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
-                <span className="text-[15px] md:w-40 md:pt-2">
-                  {t('settings.coverSize')}
-                </span>
-                <div className="md:flex-1">
-                  <select
-                    value={settings.coverSize}
-                    onChange={(e) => update({ coverSize: e.target.value })}
-                    className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)]"
-                  >
-                    <option value="1400x1400">{t('settings.coverSize1400')}</option>
-                    <option value="2000x2000">{t('settings.coverSize2000')}</option>
-                    <option value="3000x3000">{t('settings.coverSize3000')}</option>
-                    <option value="5000x5000">{t('settings.coverSize5000')}</option>
-                  </select>
-
-                </div>
-              </label>
-
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
-                <span className="text-[15px] md:w-40 md:pt-2">
-                  {t('settings.namingLanguageMode')}
-                </span>
-                <div className="md:flex-1">
-                  <select
-                    value={settings.namingLanguageMode}
-                    onChange={(e) =>
-                      update({
-                        namingLanguageMode: e.target.value as PublicSettings['namingLanguageMode'],
-                      })
-                    }
-                    className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)]"
-                  >
-                    {NAMING_LANGUAGE_MODE_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {t(option.labelKey)}
-                      </option>
-                    ))}
-                  </select>
-                  {settings.namingLanguageMode !== 'display' && (
-                    <div className="mt-1.5 text-[13px] text-quiet">
-                      {t(`${NAMING_LANGUAGE_MODE_OPTIONS.find((o) => o.value === settings.namingLanguageMode)?.labelKey}Help`)}
-                    </div>
-                  )}
-                </div>
-              </label>
-
-              <div className="border-t border-[var(--line)] pt-4">
-                <div className="text-sm text-white/70">{t('settings.acceptedLanguages')}</div>
-                <div className="mt-2">
-                  <LanguageChipInput
-                    value={settings.acceptedLanguages}
-                    onChange={(next) => update({ acceptedLanguages: next })}
-                    options={ACCEPTED_LANGUAGE_OPTIONS}
-                    placeholder={t('settings.acceptedLanguagesPlaceholder')}
-                    emptyHint={t('settings.acceptedLanguagesEmpty')}
-                  />
-                </div>
-              </div>
-            </div>
+              <HintSlot hint={pathError ? { tone: 'error', text: t(`settings.pathTemplateErrors.${pathError}`) } : null} />
+              <div className="sub">{t('settings.pathTemplateHelp')}</div>
+            </FormRow>
+            <SwitchRow
+              label={t('settings.primaryAlbumArtist')}
+              sub={t('settings.primaryAlbumArtistHelp')}
+              checked={primaryDraft ?? Boolean(settings.primaryAlbumArtist)}
+              disabled={moveRunning}
+              onChange={(next) => {
+                setPrimaryDraft(next)
+                const raw = (pathDraft ?? settings.pathTemplate ?? '').trim()
+                requestMove(raw, next)
+              }}
+            />
+            <LibraryMovePanel
+              epoch={moveEpoch}
+              onRunning={setMoveRunning}
+              onSettled={reload}
+            />
+            <LibraryMoveDialog
+              request={moveRequest}
+              onClose={cancelMove}
+              onStarted={() => {
+                setMoveRequest(null)
+                setPathDraft(null)
+                setPrimaryDraft(null)
+                setMoveEpoch((n) => n + 1)
+                reload()
+              }}
+            />
+            <SwitchRow
+              label={t('settings.downloadLyrics')}
+              checked={settings.downloadLyrics}
+              disabled={!settings.hasMediaUserToken}
+              onChange={(downloadLyrics) => update({ downloadLyrics })}
+            />
+            <SelectRow
+              label={t('settings.lyricsFormat')}
+              value={settings.lyricsFormat}
+              disabled={!settings.downloadLyrics}
+              options={[
+                { value: 'lrc', label: t('settings.lyricsFormatLrc') },
+                { value: 'ttml', label: t('settings.lyricsFormatTtml') },
+                { value: 'both', label: t('settings.lyricsFormatBoth') },
+              ]}
+              onChange={(lyricsFormat) => update({ lyricsFormat })}
+            />
+            <SelectRow
+              label={t('settings.coverSize')}
+              value={settings.coverSize}
+              options={[
+                { value: '1400x1400', label: t('settings.coverSize1400') },
+                { value: '2000x2000', label: t('settings.coverSize2000') },
+                { value: '3000x3000', label: t('settings.coverSize3000') },
+                { value: '5000x5000', label: t('settings.coverSize5000') },
+              ]}
+              onChange={(coverSize) => update({ coverSize })}
+            />
+            <SelectRow
+              label={t('settings.namingLanguageMode')}
+              sub={
+                settings.namingLanguageMode === 'display'
+                  ? undefined
+                  : t(`${NAMING_LANGUAGE_MODE_OPTIONS.find((o) => o.value === settings.namingLanguageMode)?.labelKey}Help`)
+              }
+              value={settings.namingLanguageMode}
+              options={NAMING_LANGUAGE_MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              onChange={(namingLanguageMode) => update({ namingLanguageMode })}
+            />
+            <FormRow className="flex flex-col gap-2">
+              <div>{t('settings.acceptedLanguages')}</div>
+              <LanguageChipInput
+                value={settings.acceptedLanguages}
+                onChange={(next) => update({ acceptedLanguages: next })}
+                options={ACCEPTED_LANGUAGE_OPTIONS}
+                placeholder={t('settings.acceptedLanguagesPlaceholder')}
+                emptyHint={t('settings.acceptedLanguagesEmpty')}
+              />
+            </FormRow>
           </SettingsCard>
         </StaggeredItem>
 
         <StaggeredItem>
-          <SettingsCard icon={<ListPlus className="h-4 w-4" />} title={t('settings.cardOtherVersions')}>
-            <div className="space-y-4">
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <div>
-                  <div className="text-[15px]">
-                    {t('settings.showOtherVersionOptions')}
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.versionOptionsEnabled}
-                  onChange={(e) =>
-                    update({ versionOptionsEnabled: e.target.checked })
-                  }
-                  className="switch"
-                />
-              </label>
-              {settings.versionOptionsEnabled && (
-                <div
-                  className="flex flex-wrap items-center gap-2 pt-1"
-                  role="group"
-                  aria-label={t('settings.versionsToOffer')}
-                >
-                  <span className="mr-1 text-[13px] text-quiet">{t('settings.offer')}</span>
-                  {(['lossless', 'atmos', 'aac'] as const).map((group) => {
-                    const on = settings.versionOptions.includes(group)
-                    return (
-                      <button
-                        key={group}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => {
-                          const next = on
-                            ? settings.versionOptions.filter((g) => g !== group)
-                            : [...settings.versionOptions, group]
-                          update({ versionOptions: next })
-                        }}
-                        className={'chip' + (on ? ' on' : '')}
-                      >
-                        {group === 'lossless'
-                          ? t('settings.versionLossless')
-                          : group === 'atmos'
-                            ? t('settings.versionAtmos')
-                            : t('settings.versionAac')}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+          <SettingsCard title={t('settings.cardOtherVersions')}>
+            <SwitchRow
+              label={t('settings.showOtherVersionOptions')}
+              checked={settings.versionOptionsEnabled}
+              onChange={(versionOptionsEnabled) => update({ versionOptionsEnabled })}
+            />
+            {settings.versionOptionsEnabled && (
+              <VersionsRow
+                value={settings.versionOptions}
+                onChange={(versionOptions) => update({ versionOptions })}
+              />
+            )}
           </SettingsCard>
         </StaggeredItem>
 
         <StaggeredItem>
-          <SettingsCard icon={<Radar className="h-4 w-4" />} title={t('settings.cardAutoDownloads')}>
-            <div className="space-y-4">
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <div>
-                  <div className="text-[15px]">{t('settings.enableAutoDownloads')}</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.autoDownloadsEnabled}
-                  onChange={(e) => update({ autoDownloadsEnabled: e.target.checked })}
-                  className="switch"
-                />
-              </label>
-              <label className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
-                <span className="text-[15px] md:w-40 md:pt-2">{t('settings.checkFrequency')}</span>
-                <div className="md:flex-1">
-                  <select
-                    value={settings.autoDownloadCheckFrequency}
-                    onChange={(e) =>
-                      update({
-                        autoDownloadCheckFrequency:
-                          e.target.value as PublicSettings['autoDownloadCheckFrequency'],
-                      })
-                    }
-                    className="w-full rounded-card bg-[var(--field)] px-4 py-3 pr-10 text-white outline-none focus:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)]"
-                  >
-                    {AUTO_DOWNLOAD_FREQUENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {t(option.labelKey)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </label>
-            </div>
+          <SettingsCard title={t('settings.cardAutoDownloads')}>
+            <SwitchRow
+              label={t('settings.enableAutoDownloads')}
+              checked={settings.autoDownloadsEnabled}
+              onChange={(autoDownloadsEnabled) => update({ autoDownloadsEnabled })}
+            />
+            <SelectRow
+              label={t('settings.checkFrequency')}
+              value={settings.autoDownloadCheckFrequency}
+              options={AUTO_DOWNLOAD_FREQUENCY_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              onChange={(autoDownloadCheckFrequency) => update({ autoDownloadCheckFrequency })}
+            />
           </SettingsCard>
         </StaggeredItem>
 
         <StaggeredItem>
-          <SettingsCard icon={<AntennaSignal className="h-4 w-4" />} title={t('settings.cardAppleApi')}>
+          <SettingsCard title={t('settings.cardAppleApi')}>
             <AppleStatusCard flash={flash} />
           </SettingsCard>
         </StaggeredItem>
 
         <StaggeredItem>
-          <SettingsCard icon={<Wrench className="h-4 w-4" />} title={t('settings.cardLibraryMaintenance')}>
-            <div className="space-y-5">
-              <TagBackfillCard flash={flash} />
-              <div className="border-t border-[var(--line)] pt-5">
-                <LyricsBackfillCard flash={flash} />
-              </div>
-              <div className="border-t border-[var(--line)] pt-5">
-                <ArtistBackfillCard flash={flash} />
-              </div>
-            </div>
+          <SettingsCard title={t('settings.cardLibraryMaintenance')}>
+            <TagBackfillCard flash={flash} />
+            <LyricsBackfillCard flash={flash} />
+            <ArtistBackfillCard flash={flash} />
           </SettingsCard>
         </StaggeredItem>
 
         <StaggeredItem>
-          <SettingsCard icon={<ShieldCheck className="h-4 w-4" />} title={t('settings.cardAccount')}>
+          <SettingsCard title={t('settings.cardAccount')}>
             <AccountSection onFlash={flash} />
           </SettingsCard>
         </StaggeredItem>
 
         <StaggeredItem>
-          <SettingsCard icon={<Plug className="h-4 w-4" />} title={t('settings.cardIntegrations')}>
-            <div className="space-y-6">
-              <div className="space-y-3">
-                <div className="text-sm font-semibold text-white/80">Navidrome</div>
-                <NavidromeForm settings={settings} onChange={reload} onFlash={flash} />
-              </div>
-              <div className="border-t border-[var(--line)]" />
-              <div className="space-y-3">
-                <div className="text-sm font-semibold text-white/80">octo-fiesta</div>
-                <OctoIntegrationForm settings={settings} onChange={reload} onFlash={flash} />
-              </div>
-            </div>
+          <SettingsCard title={t('settings.cardIntegrations')}>
+            <NavidromeForm settings={settings} onChange={reload} onFlash={flash} />
+            <OctoIntegrationForm settings={settings} onChange={reload} onFlash={flash} />
           </SettingsCard>
         </StaggeredItem>
 
@@ -674,7 +470,7 @@ function AppearanceSection({
   settings: PublicSettings
   update: (patch: Partial<PublicSettings>) => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const look = useLook()
   const now = calendarNow()
   const following = settings.season === 'follow'
@@ -683,16 +479,9 @@ function AppearanceSection({
     setLook(patch)
     update(patch)
   }
-  const nextDate = new Date(2001, now.nextMonth - 1, now.nextDay).toLocaleDateString(i18n.language, {
-    day: 'numeric',
-    month: 'long',
-  })
   return (
     <section>
-      <h2 className="group-label !mt-0 flex items-center gap-2 [&_svg]:h-3.5 [&_svg]:w-3.5">
-        <Palette />
-        {t('settings.appearance')}
-      </h2>
+      <h2 className="group-label !mt-0">{t('settings.appearance')}</h2>
       <div className="mb-2.5 flex gap-2.5" role="radiogroup" aria-label={t('settings.season')}>
         {seasonTiles().map((tile) => {
           const on = worn === tile.season
@@ -703,7 +492,7 @@ function AppearanceSection({
               role="radio"
               aria-checked={on}
               onClick={() => (!on || following) && set({ season: tile.season })}
-              className={cx('flex min-w-0 flex-1 flex-col items-center gap-1.5 text-quiet', on && '!text-accent')}
+              className={cx('flex min-w-0 flex-1 flex-col items-center gap-1.5 text-quiet', on && '!text-ink')}
             >
               <span
                 className="grid h-[72px] self-stretch place-items-center rounded-tile"
@@ -721,65 +510,201 @@ function AppearanceSection({
         })}
       </div>
       <div className="grouped">
-        <label className="group-row cursor-pointer justify-between">
-          <span className="flex min-w-0 flex-col">
-            <span className="text-[15px]">{t('settings.seasonFollow')}</span>
-            {following && (
-              <span className="text-[13px] text-quiet">
-                {t('settings.seasonNext', {
-                  season: t(`settings.seasons.${now.season}`),
-                  next: t(`settings.seasons.${now.next}`),
-                  date: nextDate,
-                })}
-              </span>
-            )}
-          </span>
-          <input
-            type="checkbox"
-            className="switch"
-            checked={following}
-            onChange={(e) => set({ season: e.target.checked ? 'follow' : now.season })}
-          />
-        </label>
-        <div className="group-row flex-col !items-stretch gap-2.5 py-3">
-          <span className="text-[15px]">{t('settings.theme')}</span>
-          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t('settings.theme')}>
-            {(['system', 'day', 'night', 'midnight'] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={look.appearance === id}
-                className={cx('chip', look.appearance === id && 'on')}
-                onClick={() => look.appearance !== id && set({ appearance: id })}
-              >
-                {t(`settings.appearances.${id}`)}
-              </button>
-            ))}
-          </div>
-        </div>
+        <SwitchRow
+          label={t('settings.seasonFollow')}
+          checked={following}
+          onChange={(on) => set({ season: on ? 'follow' : now.season })}
+        />
+        <ChoicesRow
+          label={t('settings.theme')}
+          value={look.appearance}
+          options={(['system', 'day', 'night', 'midnight'] as const).map((id) => ({
+            value: id,
+            label: t(`settings.appearances.${id}`),
+          }))}
+          onChange={(appearance) => set({ appearance })}
+        />
       </div>
     </section>
   )
 }
 
-function SettingsCard({
-  title,
-  icon,
-  children,
-}: {
-  title: string
-  icon?: React.ReactNode
-  children: React.ReactNode
-}) {
+function SettingsCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="group-label !mt-0 flex items-center gap-2 [&_svg]:h-3.5 [&_svg]:w-3.5">
-        {icon}
-        {title}
-      </h2>
-      <div className="grouped px-3.5 py-3.5">{children}</div>
+      <h2 className="group-label !mt-0">{title}</h2>
+      <div className="grouped">{children}</div>
     </section>
+  )
+}
+
+type Option<T extends string> = { value: T; label: string }
+
+// A block of a group that is more than one line: a form, or a field with its help.
+function FormRow({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={cx('group-row !items-stretch py-3', className || '!block')}>{children}</div>
+}
+
+function Words({ label, sub }: { label: string; sub?: React.ReactNode }) {
+  return (
+    <span className="words">
+      <span>{label}</span>
+      {sub && <span className="sub">{sub}</span>}
+    </span>
+  )
+}
+
+function SwitchRow({ label, sub, checked, disabled, onChange }: {
+  label: string
+  sub?: React.ReactNode
+  checked: boolean
+  disabled?: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <label className={cx('group-row', disabled ? 'cursor-not-allowed text-quiet' : 'cursor-pointer')}>
+      <Words label={label} sub={sub} />
+      <input
+        type="checkbox"
+        className="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  )
+}
+
+// Lays a row's choices out as nori's: on one line sharing its width, or when their words don't fit, in
+// equal columns, as few rows as fit (two of two, not three and one), else one to a line.
+function useChoices(words: string) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = ref.current?.querySelector<HTMLElement>('.choices')
+    if (!row) return
+    const fit = () => {
+      const chips = [...row.querySelectorAll<HTMLElement>(':scope > .chip')]
+      row.style.gridTemplateColumns = `repeat(${chips.length}, max-content)`
+      const widths = chips.map((chip) => chip.offsetWidth)
+      const gap = parseFloat(getComputedStyle(row).columnGap)
+      const room = (columns: number) => row.clientWidth - gap * (columns - 1)
+      if (widths.reduce((a, b) => a + b, 0) <= room(chips.length)) {
+        row.style.gridTemplateColumns = `repeat(${chips.length}, minmax(max-content, 1fr))`
+        return
+      }
+      let columns = chips.length - 1
+      while (columns > 1 && (chips.length % columns === 1 || Math.max(...widths) > room(columns) / columns)) columns--
+      row.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`
+    }
+    const sizes = new ResizeObserver(fit)
+    sizes.observe(row)
+    fit()
+    void document.fonts.ready.then(fit)
+    return () => sizes.disconnect()
+  }, [words])
+  return ref
+}
+
+// A short choice: every option in sight, the one picked underlined.
+function ChoicesRow<T extends string>({ label, value, options, onChange }: {
+  label: string
+  value: T
+  options: Array<Option<T>>
+  onChange: (value: T) => void
+}) {
+  const row = useChoices(options.map((o) => o.label).join())
+  return (
+    <div ref={row} className="group-row chips-row">
+      <span>{label}</span>
+      <ChoiceRow className="choices" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={o.value === value}
+            className={cx('chip', o.value === value && 'on')}
+            onClick={() => o.value !== value && onChange(o.value)}
+          >
+            <span>{o.label}</span>
+          </button>
+        ))}
+      </ChoiceRow>
+    </div>
+  )
+}
+
+// The versions offered, any number of them, each with its own underline.
+function VersionsRow({ value, onChange }: {
+  value: PublicSettings['versionOptions']
+  onChange: (value: PublicSettings['versionOptions']) => void
+}) {
+  const { t } = useTranslation()
+  const versions = [
+    { group: 'lossless', label: t('settings.versionLossless') },
+    { group: 'atmos', label: t('settings.versionAtmos') },
+    { group: 'aac', label: t('settings.versionAac') },
+  ] as const
+  const row = useChoices(versions.map((v) => v.label).join())
+  return (
+    <div ref={row} className="group-row chips-row">
+      <span>{t('settings.versionsToOffer')}</span>
+      <ChoiceRow className="choices" role="group" aria-label={t('settings.versionsToOffer')}>
+        {versions.map(({ group, label }) => {
+          const on = value.includes(group)
+          return (
+            <button
+              key={group}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(on ? value.filter((g) => g !== group) : [...value, group])}
+              className={cx('chip', on && 'on')}
+            >
+              <span>{label}</span>
+            </button>
+          )
+        })}
+      </ChoiceRow>
+    </div>
+  )
+}
+
+// A long choice: its value at the row's end. The select lies over the whole row, so the system's own
+// picker opens from anywhere on it.
+function SelectRow<T extends string>({ label, sub, value, options, disabled, onChange }: {
+  label: string
+  sub?: string
+  value: T
+  options: Array<Option<T>>
+  disabled?: boolean
+  onChange: (value: T) => void
+}) {
+  return (
+    <div
+      className={cx(
+        'group-row has-[:focus-visible]:bg-[var(--hover)]',
+        disabled ? 'opacity-40' : 'hover:bg-[var(--hover)]',
+      )}
+    >
+      <Words label={label} sub={sub} />
+      <span className="value max-w-[60%]" aria-hidden>
+        {options.find((o) => o.value === value)?.label ?? value}
+      </span>
+      <ChevronRight className="-ml-2.5 h-5 w-5 shrink-0 text-quiet" aria-hidden />
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value as T)}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
   )
 }
 
@@ -1096,8 +1021,8 @@ function TwoFaModal({ onClose, onCancel }: { onClose: () => void; onCancel: () =
   }
 
   return (
-    <Modal open={true} onClose={onCancel} className="max-w-sm p-6" label={t('settings.twoFactorCode')}>
-      <h3 className="text-lg font-semibold mb-1">{t('settings.twoFactorCode')}</h3>
+    <Modal open={true} onClose={onCancel} className="max-w-sm p-[var(--pad-dialog)]" label={t('settings.twoFactorCode')}>
+      <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px] mb-1">{t('settings.twoFactorCode')}</h3>
       <p className="text-sm text-quiet mb-4">
         {t('settings.twoFactorCodeHelp')}
       </p>
@@ -1223,11 +1148,9 @@ function NavidromeForm({ settings, onChange, onFlash }: { settings: PublicSettin
   }
 
   return (
-    <form className="space-y-4" onSubmit={save}>
-      <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-        <div>
-          <div className="text-[15px]">{t('settings.enableNavidromeScan')}</div>
-        </div>
+    <form className="group-row !block py-3" onSubmit={save}>
+      <label className="flex cursor-pointer items-center gap-3">
+        <Words label={t('settings.enableNavidromeScan')} />
         <input
           type="checkbox"
           checked={enabled}
@@ -1237,7 +1160,7 @@ function NavidromeForm({ settings, onChange, onFlash }: { settings: PublicSettin
       </label>
 
       {enabled && (
-        <div className="space-y-3 pt-2">
+        <div className="mt-3 space-y-3">
           {settings.hasNavidromeCreds ? (
             <div className="text-sm text-white/70">
               {t('settings.current')} <span className="text-white">{settings.navidromeUser}</span>
@@ -1272,7 +1195,7 @@ function NavidromeForm({ settings, onChange, onFlash }: { settings: PublicSettin
         </div>
       )}
 
-      <div className="flex gap-2 flex-wrap min-h-[40px]">
+      <div className="mt-3 flex gap-2 flex-wrap min-h-[40px]">
         <Button type="submit">{t('settings.saveNavidromeSettings')}</Button>
       </div>
     </form>
@@ -1341,17 +1264,19 @@ function OctoIntegrationForm({ settings, onChange, onFlash }: { settings: Public
   }
 
   return (
-    <div className="space-y-4">
-      <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-        <div>
-          <div className="text-[15px]">{t('settings.letOctoFiestaUseAlacarte')}</div>
-          <div className="text-xs text-quiet mt-0.5">
-            <a href={OCTO_FIESTA_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
-              {t('settings.octoFiestaLinkText')}
-            </a>{' '}
-            {t('settings.octoFiestaDescription')}
-          </div>
-        </div>
+    <div className="group-row !block py-3">
+      <label className="flex cursor-pointer items-center gap-3">
+        <Words
+          label={t('settings.letOctoFiestaUseAlacarte')}
+          sub={
+            <>
+              <a href={OCTO_FIESTA_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
+                {t('settings.octoFiestaLinkText')}
+              </a>{' '}
+              {t('settings.octoFiestaDescription')}
+            </>
+          }
+        />
         <input
           type="checkbox"
           checked={enabled}
@@ -1361,8 +1286,8 @@ function OctoIntegrationForm({ settings, onChange, onFlash }: { settings: Public
       </label>
 
       {enabled && (
-        <div className="space-y-3 pt-2">
-          <div className="text-xs text-quiet">
+        <div className="mt-3 space-y-3">
+          <div className="sub">
             {t('settings.octoFiestaSetupHint')}
           </div>
           <pre className="overflow-x-auto rounded-card border-hair bg-[var(--field)] p-3 text-xs text-white/80 select-all">
@@ -1415,20 +1340,11 @@ function AccountSection({ onFlash }: { onFlash: (msg: string, err?: boolean) => 
   }, [])
 
   return (
-    <motion.div
-      layout
-      transition={{ layout: { type: 'spring', stiffness: 380, damping: 32 } }}
-      className="space-y-6"
-    >
+    <>
       {username && (
-        <div className="flex items-center gap-3 rounded-tile border-hair bg-white/[0.025] px-4 py-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
-            <UserIcon className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs uppercase tracking-wide text-quiet">{t('settings.signedInAs')}</div>
-            <div className="text-sm font-medium text-white truncate">{username}</div>
-          </div>
+        <div className="group-row">
+          <Words label={t('settings.signedInAs')} />
+          <span className="value">{username}</span>
         </div>
       )}
 
@@ -1440,13 +1356,9 @@ function AccountSection({ onFlash }: { onFlash: (msg: string, err?: boolean) => 
         }}
       />
 
-      <div className="border-t border-[var(--line)]" />
-
       <ChangePasswordForm onUpdated={() => onFlash(t('settings.passwordUpdated'))} />
 
-      <div className="border-t border-[var(--line)]" />
-
-      <div className="space-y-3">
+      <div className="group-row !block py-3 space-y-3">
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setConfirmSignOut(true)}>{t('nav.signOut')}</Button>
           <Button
@@ -1515,8 +1427,8 @@ function AccountSection({ onFlash }: { onFlash: (msg: string, err?: boolean) => 
         label="Confirm sign out"
         className="!max-w-[24rem]"
       >
-        <div className="p-6">
-          <h2 className="text-base font-semibold text-white">{t('nav.confirmSignOut')}</h2>
+        <div className="p-[var(--pad-dialog)]">
+          <h2 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{t('nav.confirmSignOut')}</h2>
           <div className="mt-6 flex justify-end gap-1">
             <Button onClick={() => setConfirmSignOut(false)} disabled={signingOut} variant="ghost">
               {t('nav.cancel')}
@@ -1527,7 +1439,7 @@ function AccountSection({ onFlash }: { onFlash: (msg: string, err?: boolean) => 
           </div>
         </div>
       </Modal>
-    </motion.div>
+    </>
   )
 }
 
@@ -1571,8 +1483,8 @@ function ChangeUsernameForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="text-sm font-medium text-white/85">{t('settings.changeUsername')}</div>
+    <form onSubmit={submit} className="group-row !block py-3 space-y-3">
+      <div>{t('settings.changeUsername')}</div>
       <div className="grid gap-3 md:grid-cols-2">
         <Input
           type="text"
@@ -1667,8 +1579,8 @@ function ChangePasswordForm({ onUpdated }: { onUpdated: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="text-sm font-medium text-white/85">{t('settings.changePassword')}</div>
+    <form onSubmit={submit} className="group-row !block py-3 space-y-3">
+      <div>{t('settings.changePassword')}</div>
       <div className="grid gap-3 md:grid-cols-3">
         <Input
           type="password"
@@ -1851,14 +1763,24 @@ function BackfillCard<S extends BackfillStatusBase>({
       : 0
 
   return (
-    <section>
+    <section className="group-row !block py-3">
       <div className="space-y-3">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <Icon className="h-4 w-4 text-quiet" />
-            {title}
-          </div>
-          <div className="mt-1 text-[13px] text-quiet">{description}</div>
+        <div className="flex flex-col items-start gap-3 md:flex-row md:items-center">
+          <Words label={title} sub={description} />
+          {running ? (
+            <button
+              type="button"
+              onClick={stop}
+              disabled={busy || status!.stopRequested}
+              className="pill small quiet max-w-full py-1.5 !whitespace-normal !text-rose-500"
+            >
+              {status!.stopRequested ? t('settings.stopping') : t('settings.stopBackfill')}
+            </button>
+          ) : (
+            <button type="button" onClick={() => setConfirmOpen(true)} className="pill small quiet max-w-full py-1.5 !whitespace-normal">
+              {actionLabel}
+            </button>
+          )}
         </div>
 
         {running && (
@@ -1907,23 +1829,6 @@ function BackfillCard<S extends BackfillStatusBase>({
         )}
 
         {error && <Badge variant="bad">{error}</Badge>}
-
-        <div>
-          {running ? (
-            <Button
-              onClick={stop}
-              disabled={busy || status!.stopRequested}
-              variant="ghost" className="!text-rose-500"
-            >
-              {status!.stopRequested ? t('settings.stopping') : t('settings.stopBackfill')}
-            </Button>
-          ) : (
-            <Button onClick={() => setConfirmOpen(true)}>
-              <Icon className="h-4 w-4" />
-              {actionLabel}
-            </Button>
-          )}
-        </div>
       </div>
 
       <Modal
@@ -1933,7 +1838,7 @@ function BackfillCard<S extends BackfillStatusBase>({
         placement="center"
         className="!max-w-[36rem]"
       >
-        <div className="p-6">
+        <div className="p-[var(--pad-dialog)]">
           <div className="flex items-start gap-4">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
               <Icon className="h-5 w-5" />
@@ -1942,7 +1847,7 @@ function BackfillCard<S extends BackfillStatusBase>({
               <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                 {actionLabel}
               </div>
-              <h2 className="mt-1 text-lg font-semibold text-white">
+              <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                 {confirmTitle}
               </h2>
             </div>
@@ -2072,19 +1977,13 @@ function AppleStatusCard({ flash }: { flash: (msg: string, err?: boolean) => voi
   }
 
   return (
-    <div>
-      <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-        <div>
-          <div className="text-[15px]">{t('settings.appleLimitLabel')}</div>
-        </div>
-        <input
-          type="checkbox"
-          checked={status.config.enabled}
-          disabled={busy}
-          onChange={(e) => toggle(e.target.checked)}
-          className="switch"
-        />
-      </label>
+    <>
+      <SwitchRow
+        label={t('settings.appleLimitLabel')}
+        checked={status.config.enabled}
+        disabled={busy}
+        onChange={toggle}
+      />
       <AnimatePresence initial={false}>
         {status.config.enabled && (
           <motion.div
@@ -2095,8 +1994,7 @@ function AppleStatusCard({ flash }: { flash: (msg: string, err?: boolean) => voi
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             style={{ overflow: 'hidden' }}
           >
-            <div className="space-y-4 pt-4">
-            <div className="space-y-2.5">
+            <FormRow className="!block space-y-2.5">
               <Badge variant={status.state === 'ok' ? 'ok' : status.state === 'cooldown' ? 'bad' : 'warn'}>
                 {status.state === 'cooldown'
                   ? t('settings.appleStatusCooldown', { time: wait })
@@ -2121,50 +2019,38 @@ function AppleStatusCard({ flash }: { flash: (msg: string, err?: boolean) => voi
                   </Button>
                 </div>
               )}
-            </div>
-
-            <div className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="space-y-1 text-sm text-white/70">
-                  <span>{t('settings.appleIntervalLabel')}</span>
-                  <Input type="number" min="0.1" max="30" step="0.1" value={form.interval}
-                    onChange={(e) => setForm({ ...form, interval: e.target.value })} {...numberProps} />
-                </label>
-                <label className="space-y-1 text-sm text-white/70">
-                  <span>{t('settings.appleMinIntervalLabel')}</span>
-                  <Input type="number" min="0.1" max="30" step="0.1" value={form.min}
-                    onChange={(e) => setForm({ ...form, min: e.target.value })} {...numberProps} />
-                </label>
-                <label className="space-y-1 text-sm text-white/70">
-                  <span>{t('settings.appleCooldownLabel')}</span>
-                  <Input type="number" min="1" max="240" step="1" value={form.cooldown}
-                    onChange={(e) => setForm({ ...form, cooldown: e.target.value })} {...numberProps} />
-                </label>
-              </div>
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <span className="text-sm text-white/70">{t('settings.appleAdaptiveLabel')}</span>
-                <input
-                  type="checkbox"
-                  checked={form.adaptive}
-                  onChange={(e) => change({ adaptive: e.target.checked })}
-                  className="switch"
-                />
+            </FormRow>
+            <FormRow className="!grid gap-3 sm:grid-cols-3">
+              <label className="space-y-1 text-[13px] text-quiet">
+                <span>{t('settings.appleIntervalLabel')}</span>
+                <Input type="number" min="0.1" max="30" step="0.1" value={form.interval}
+                  onChange={(e) => setForm({ ...form, interval: e.target.value })} {...numberProps} />
               </label>
-              <label className="flex cursor-pointer items-center justify-between gap-4 has-[:disabled]:cursor-not-allowed">
-                <span className="text-sm text-white/70">{t('settings.appleLimitIntegrationLabel')}</span>
-                <input
-                  type="checkbox"
-                  checked={form.pace}
-                  onChange={(e) => change({ pace: e.target.checked })}
-                  className="switch"
-                />
+              <label className="space-y-1 text-[13px] text-quiet">
+                <span>{t('settings.appleMinIntervalLabel')}</span>
+                <Input type="number" min="0.1" max="30" step="0.1" value={form.min}
+                  onChange={(e) => setForm({ ...form, min: e.target.value })} {...numberProps} />
               </label>
-            </div>
-            </div>
+              <label className="space-y-1 text-[13px] text-quiet">
+                <span>{t('settings.appleCooldownLabel')}</span>
+                <Input type="number" min="1" max="240" step="1" value={form.cooldown}
+                  onChange={(e) => setForm({ ...form, cooldown: e.target.value })} {...numberProps} />
+              </label>
+            </FormRow>
+            <SwitchRow
+              label={t('settings.appleAdaptiveLabel')}
+              checked={form.adaptive}
+              onChange={(adaptive) => change({ adaptive })}
+            />
+            <SwitchRow
+              label={t('settings.appleLimitIntegrationLabel')}
+              checked={form.pace}
+              onChange={(pace) => change({ pace })}
+            />
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </>
   )
 }
 
@@ -2236,8 +2122,8 @@ function LibraryMoveDialog({
 
   return (
     <Modal open={Boolean(request)} onClose={onClose} label={t('settings.moveLibraryTitle')} placement="center" className="!max-w-[36rem]">
-      <div className="p-6">
-        <h2 className="text-lg font-semibold text-white">{t('settings.moveLibraryTitle')}</h2>
+      <div className="p-[var(--pad-dialog)]">
+        <h2 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{t('settings.moveLibraryTitle')}</h2>
         {preview && (
           <div className="mt-4 space-y-3">
             <div className="space-y-1">
@@ -2373,7 +2259,7 @@ function LibraryMovePanel({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="group-row !block py-3 space-y-2">
       {status.running && (
         <>
           <ProgressBar value={status.phase === 'moving' ? pct : 0} label={label} />

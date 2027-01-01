@@ -19,8 +19,6 @@
     "downloads": "다운로드",
     "appleMusic": "Apple Music",
     "following": "팔로잉",
-    "system": "시스템",
-    "status": "상태",
     "settings": "설정",
     "signOut": "로그아웃",
     "confirmSignOut": "로그아웃하시겠습니까?",
@@ -28,9 +26,7 @@
     "imports": "가져오기"
   },
   "topbar": {
-    "search": "검색",
-    "home": "홈",
-    "library": "보관함"
+    "search": "검색"
   },
   "settings": {
     "libraryOutput": "라이브러리 출력",
@@ -120,7 +116,6 @@
     "coverSize5000": "5000×5000(최대, 대용량)",
     "showOtherVersionOptions": "앨범 페이지에 다른 버전 옵션 표시",
     "versionsToOffer": "제공할 버전",
-    "offer": "제공:",
     "versionLossless": "무손실",
     "versionAtmos": "Atmos",
     "versionAac": "AAC",
@@ -252,8 +247,6 @@
     "artistsUpdatedCount": "{{count}}개 업데이트됨",
     "lastRunArtistsUpdated": "마지막 실행: {{count}}개 업데이트됨",
     "alreadyCorrectCount": "{{count}}개는 이미 올바름",
-    "namingModeOriginalIfAcceptedHelp": "원어가 허용 목록에 있으면 원어 이름을 사용합니다.",
-    "namingModeDualHelp": "표시 이름에 원어를 덧붙입니다. 예: Bubbles (泡沫).",
     "cardLibraryMaintenance": "라이브러리 관리",
     "cardAppleApi": "Apple Music API",
     "appleStatusOk": "Apple이 요청을 받고 있습니다",
@@ -279,7 +272,6 @@
     "appearance": "모양",
     "season": "계절",
     "seasonFollow": "달력 따르기",
-    "seasonNext": "지금은 {{season}} · {{date}}부터 {{next}}",
     "theme": "테마",
     "seasons": {
       "spring": "봄",
@@ -307,7 +299,6 @@
     "downloading": "다운로드 중…",
     "fillMissingTracks": "누락된 트랙 채우기 · {{count}}",
     "download": "다운로드",
-    "albumLabel": "앨범",
     "trackCount_one": "트랙 {{count}}개",
     "trackCount_other": "트랙 {{count}}개",
     "hiResLossless": "고해상도 무손실",
@@ -339,6 +330,11 @@
     "follow": "팔로우",
     "downloadMultiple": "여러 개 다운로드",
     "albums": "앨범",
+    "eps": "EP",
+    "singles": "싱글",
+    "compilations": "컴필레이션",
+    "releaseCount_one": "발매작 {{count}}개",
+    "releaseCount_other": "발매작 {{count}}개",
     "noAlbumsFound": "앨범을 찾을 수 없습니다.",
     "followArtist": "아티스트 팔로우",
     "trackScopeForFutureReleases": "앞으로 발매될 {{scope}}을(를) 추적하며, 지금 일치하는 발매작을 다운로드할 수도 있습니다.",
@@ -421,8 +417,6 @@
     "tooManyAttemptsWait": "시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.",
     "createAccountTitle": "계정 만들기",
     "welcomeBackTitle": "다시 오신 것을 환영합니다",
-    "createAccountSubtitle": "사용자 이름과 비밀번호를 정하세요.",
-    "signInSubtitle": "계속하려면 로그인하세요.",
     "setupTokenLabel": "서버 로그의 설정 토큰",
     "usernameLabel": "사용자 이름",
     "passwordLabel": "비밀번호",
@@ -482,8 +476,6 @@
     "stalled": "멈춤",
     "stalledTitle": "다운로드 래퍼가 한동안 응답이 없습니다. 복구되지 않으면 다운로드가 중단됩니다.",
     "ready": "준비됨",
-    "issue": "문제",
-    "somethingNotReady": "일부 항목이 준비되지 않았습니다",
     "signInRequired": "로그인 필요",
     "wrapperOfflineTitle": "Apple Music 래퍼가 오프라인 상태입니다 — 설정에서 로그인 정보를 추가하세요.",
     "appleToken": "Apple 토큰",
@@ -544,13 +536,8 @@
     "singleCount_one": "싱글 {{count}}개",
     "singleCount_other": "싱글 {{count}}개",
     "refresh": "새로고침",
-    "filterLabel": "라이브러리 항목 필터",
-    "filterPlaceholder": "이 라이브러리 페이지 필터링",
-    "sortLabel": "라이브러리 항목 정렬",
-    "sortDateNewest": "추가된 날짜(최신순)",
-    "sortDateOldest": "추가된 날짜(오래된순)",
-    "sortName": "이름",
-    "sortArtist": "아티스트",
+    "find": "다운로드에서 찾기",
+    "closeFind": "검색 닫기",
     "albums": "앨범",
     "noAlbumsFound": "앨범을 찾을 수 없습니다.",
     "noAlbumsMatch": "필터와 일치하는 앨범이 없습니다.",
@@ -629,7 +616,6 @@
     "kindSingularSong": "곡",
     "failedToLoad": "불러오지 못했습니다",
     "bulkDownloadFailed": "일괄 다운로드 실패",
-    "checkingAccess": "Apple Music 접근 권한 확인 중…",
     "queuedPrefix": "대기열에 추가됨",
     "alreadyInLibrary": "{{count}}개는 이미 라이브러리에 있음",
     "notDownloadable": "{{count}}개는 다운로드할 수 없음",
@@ -668,7 +654,9 @@
     "inLibrary": "라이브러리에 있음",
     "unavailable": "사용할 수 없음",
     "inLibraryLower": "라이브러리에 있음",
-    "downloadAriaLabel": "{{name}} 다운로드"
+    "downloadAriaLabel": "{{name}} 다운로드",
+    "songCount_one": "노래 {{count}}곡",
+    "songCount_other": "노래 {{count}}곡"
   },
   "following": {
     "errorLoad": "팔로우한 항목을 불러오지 못했습니다",
@@ -752,7 +740,9 @@
     "playlists": "플레이리스트",
     "albumsSearching": "앨범 · 검색 중",
     "playlistsSearching": "플레이리스트 · 검색 중",
-    "downloadAriaLabel": "{{name}} 다운로드"
+    "downloadAriaLabel": "{{name}} 다운로드",
+    "nothingFound": "검색 결과 없음",
+    "nothingFoundFor": "Apple Music에 “{{query}}”에 대한 결과가 없습니다."
   },
   "status": {
     "title": "상태",
@@ -836,5 +826,42 @@
     "errorAdd": "파일 가져오기 실패",
     "errorResync": "파일 다시 동기화 실패",
     "errorRemove": "파일 삭제 실패"
+  },
+  "sort": {
+    "sortBy": "정렬 기준: {{label}}",
+    "sortByWay": "정렬 기준: {{label}}, {{way}}",
+    "popular": "인기",
+    "relevance": "관련도",
+    "released": "발매일",
+    "title": "제목",
+    "artist": "아티스트",
+    "album": "앨범",
+    "added": "추가한 날짜",
+    "length": "길이",
+    "name": "이름",
+    "latestRelease": "최신 발매",
+    "followed": "팔로우한 날짜",
+    "missing": "누락",
+    "playlistOrder": "플레이리스트 순서",
+    "appleOrder": "Apple Music 순서",
+    "default": "기본",
+    "ways": {
+      "date": {
+        "up": "오래된 순",
+        "down": "최신순"
+      },
+      "text": {
+        "up": "오름차순",
+        "down": "내림차순"
+      },
+      "count": {
+        "up": "적은 순",
+        "down": "많은 순"
+      },
+      "length": {
+        "up": "짧은 순",
+        "down": "긴 순"
+      }
+    }
   }
 }

@@ -4,27 +4,27 @@ import { useTranslation } from 'react-i18next'
 import {
   Search as SearchIcon,
   Xmark as X,
-  CompactDisc as Disc3,
-  User as UserRound,
-  MusicNote as Music2,
-  TaskList as ListChecks,
-  Playlist as ListMusic,
+  NavArrowRight,
 } from 'iconoir-react'
 
 import { api, artworkUrl, type Album, type Artist, type Song, type Playlist } from '../api/client'
 import { AlbumCard } from '../components/AlbumCard'
 import { PlaylistCard } from '../components/PlaylistCard'
 import { Badge } from '../components/Badge'
+import { CategoryChip, CategoryRow } from '../components/CategoryChip'
 import { PageTitle } from '../components/PageTitle'
 import { DownloadButton } from '../components/DownloadButton'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
+import { SortButton } from '../components/SortButton'
 import { StaggeredList, StaggeredItem } from '../components/StaggeredList'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
 import { useSongJob } from '../hooks/useQueue'
+import { useSort } from '../hooks/useSort'
 import { useTouchMode } from '../hooks/useTouchMode'
 import { stripYear } from '../lib/format'
 import { cx } from '../lib/cx'
+import { sortItems, type SortFields, type SortOption } from '../lib/sort'
 import { getViewCache, setViewCache } from '../lib/viewCache'
 
 type Results = {
@@ -39,6 +39,14 @@ const EMPTY: Results = { albums: [], artists: [], songs: [], playlists: [] }
 type Category = 'albums' | 'artists' | 'songs' | 'playlists'
 const ALL_CATS: Category[] = ['albums', 'artists', 'songs', 'playlists']
 const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000
+
+const RELEASE_FIELDS: SortFields<Album | Song> = {
+  released: { kind: 'date', of: (x) => x.releaseDate },
+  title: { kind: 'text', of: (x) => x.name },
+  artist: { kind: 'text', of: (x) => x.artistName },
+}
+// Playlists have neither a date nor an artist, so those orders leave them as found.
+const PLAYLIST_FIELDS: SortFields<Playlist> = { title: { kind: 'text', of: (p) => p.name } }
 
 const getCachedSearch = (term: string) => getViewCache<Results>(`search:${term}`, SEARCH_CACHE_TTL_MS)
 
@@ -130,7 +138,29 @@ export function SearchPage() {
     if (!matchMedia('(min-width: 768px)').matches) inputRef.current?.focus()
   }, [])
 
+  const sortOptions: SortOption[] = [
+    { key: 'relevance', label: t('sort.relevance'), dir: null },
+    { key: 'released', label: t('sort.released'), dir: 'down', kind: 'date' },
+    { key: 'title', label: t('sort.title'), dir: 'up' },
+    { key: 'artist', label: t('sort.artist'), dir: 'up' },
+  ]
+  const [sort, setSort] = useSort('search', sortOptions)
+  const sorted = useMemo(
+    () => ({
+      albums: sortItems(results.albums, sort, RELEASE_FIELDS, (a) => a.name),
+      songs: sortItems(results.songs, sort, RELEASE_FIELDS, (s) => s.name),
+      playlists: sortItems(results.playlists, sort, PLAYLIST_FIELDS, (p) => p.name),
+    }),
+    [results, sort],
+  )
+
   const allCatsSelected = cats.length === ALL_CATS.length
+  // Beside other kinds only the first songs show: the first of all the ones found, in the order picked.
+  const shownSongs = sorted.songs.slice(0, cats.length === 1 ? 50 : 10)
+  const sortable =
+    (catSet.has('albums') && results.albums.length > 1) ||
+    (catSet.has('songs') && results.songs.length > 1) ||
+    (catSet.has('playlists') && results.playlists.length > 1)
 
   const selectAllCats = () => {
     setParams(
@@ -142,6 +172,16 @@ export function SearchPage() {
       { replace: true },
     )
   }
+
+  const showOnly = (c: Category) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('cats', c)
+        return next
+      },
+      { replace: true },
+    )
 
   const toggleCat = (c: Category) => {
     setParams(
@@ -198,25 +238,31 @@ export function SearchPage() {
 
       {!trimmed && (
         <div className="empty-note font-medium text-quiet">
-          <SearchIcon className="mb-3.5 box-content h-7 w-7 rounded-full bg-[var(--veil)] p-[18px]" />
+          <SearchIcon className="mb-3.5 box-content h-8 w-8 rounded-full bg-[var(--veil)] p-5" />
           {t('search.emptyStateHint')}
         </div>
       )}
 
       {trimmed && (
         <>
-          <div className="flex flex-wrap gap-1" role="group" aria-label={t('search.filterResultsAriaLabel')}>
-            <CatPill label={t('search.showAll')} icon={ListChecks} active={allCatsSelected} onClick={selectAllCats} />
-            <CatPill label={t('search.albums')} icon={Disc3} active={!allCatsSelected && catSet.has('albums')} onClick={() => toggleCat('albums')} count={results.albums.length} />
-            <CatPill label={t('search.artists')} icon={UserRound} active={!allCatsSelected && catSet.has('artists')} onClick={() => toggleCat('artists')} count={results.artists.length} />
-            <CatPill label={t('search.songs')} icon={Music2} active={!allCatsSelected && catSet.has('songs')} onClick={() => toggleCat('songs')} count={results.songs.length} />
-            <CatPill label={t('search.playlists')} icon={ListMusic} active={!allCatsSelected && catSet.has('playlists')} onClick={() => toggleCat('playlists')} count={results.playlists.length} />
+          <div className="flex flex-col gap-1">
+            <CategoryRow label={t('search.filterResultsAriaLabel')}>
+              <CategoryChip label={t('search.showAll')} active={allCatsSelected} onClick={selectAllCats} />
+              {ALL_CATS.map((c) => (
+                <CategoryChip key={c} label={t(`search.${c}`)} active={!allCatsSelected && catSet.has(c)} onClick={() => toggleCat(c)} count={results[c].length} />
+              ))}
+            </CategoryRow>
+            {sortable && (
+              <div className="list-bar !mb-0">
+                <SortButton value={sort} options={sortOptions} onChange={setSort} />
+              </div>
+            )}
           </div>
 
           {catSet.has('albums') && (
             <Section title={loading ? t('search.albumsSearching') : t('search.albums')} empty={results.albums.length === 0 && !loading}>
               <StaggeredList className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
-                {results.albums.map((a) => (
+                {sorted.albums.map((a) => (
                   <StaggeredItem key={a.id}>
                     <AlbumCard album={a} />
                   </StaggeredItem>
@@ -230,7 +276,7 @@ export function SearchPage() {
               <StaggeredList className="flex flex-wrap gap-2">
                 {results.artists.map((a) => (
                   <StaggeredItem key={a.id}>
-                    <Link to={`/artist/${a.id}`} className="chip on hover:bg-[color-mix(in_srgb,var(--ink)_4%,var(--surface))]">
+                    <Link to={`/artist/${a.id}`} className="pill small quiet">
                       {a.name}
                     </Link>
                   </StaggeredItem>
@@ -240,15 +286,17 @@ export function SearchPage() {
           )}
 
           {catSet.has('songs') && (
-            <Section title={t('search.songs')} empty={results.songs.length === 0}>
+            <Section
+              title={t('search.songs')}
+              empty={results.songs.length === 0}
+              onShowAll={shownSongs.length < results.songs.length ? () => showOnly('songs') : undefined}
+            >
               <StaggeredList className="rows">
-                {results.songs
-                  .slice(0, cats.length === 1 ? 50 : 10)
-                  .map((s) => (
-                    <StaggeredItem key={s.id}>
-                      <SongRow song={s} />
-                    </StaggeredItem>
-                  ))}
+                {shownSongs.map((s) => (
+                  <StaggeredItem key={s.id}>
+                    <SongRow song={s} />
+                  </StaggeredItem>
+                ))}
               </StaggeredList>
             </Section>
           )}
@@ -256,7 +304,7 @@ export function SearchPage() {
           {catSet.has('playlists') && (
             <Section title={loading ? t('search.playlistsSearching') : t('search.playlists')} empty={results.playlists.length === 0 && !loading}>
               <StaggeredList className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
-                {results.playlists.map((p) => (
+                {sorted.playlists.map((p) => (
                   <StaggeredItem key={p.id}>
                     <PlaylistCard playlist={p} />
                   </StaggeredItem>
@@ -270,40 +318,20 @@ export function SearchPage() {
   )
 }
 
-function CatPill({
-  label,
-  icon: Icon,
-  active,
-  onClick,
-  count,
-}: {
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-  active: boolean
-  onClick: () => void
-  count?: number
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cx('chip select-none', active && 'on')}
-    >
-      <Icon className="h-4 w-4" />
-      {label}
-      {typeof count === 'number' && count > 0 && (
-        <span className="text-[12px] font-normal text-quiet tabular-nums">{count}</span>
-      )}
-    </button>
-  )
-}
-
-function Section({ title, children, empty }: { title: string; empty?: boolean; children: React.ReactNode }) {
+function Section({ title, children, empty, onShowAll }: { title: string; empty?: boolean; onShowAll?: () => void; children: React.ReactNode }) {
   if (empty) return null
   return (
     <section>
-      <h2 className="section-title">{title}</h2>
+      <h2 className="section-title">
+        {onShowAll ? (
+          <button type="button" onClick={onShowAll} className="flex w-full items-center gap-2 text-left">
+            <span className="flex-1">{title}</span>
+            <NavArrowRight className="h-5 w-5 text-quiet" aria-hidden />
+          </button>
+        ) : (
+          title
+        )}
+      </h2>
       {children}
     </section>
   )
@@ -330,7 +358,7 @@ function SongRow({ song }: { song: Song }) {
     isSongInLibrary(song) || (albumLookup ? isAlbumInLibrary(albumLookup) : false)
 
   return (
-    <div className="group relative flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+    <div className="group relative flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
       <div className="plate relative h-10 w-10 shrink-0 overflow-hidden rounded-cover">
         {song.albumId ? (
           <Link to={`/album/${song.albumId}`}>

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import {
   CheckCircle as CheckCircle2,
   Clock,
+  Filter,
   Playlist as ListMusic,
   Refresh as RefreshCw,
   UserBadgeCheck as UserRoundCheck,
@@ -27,17 +28,22 @@ import {
 } from "../api/client";
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
+import { CategoryChip, CategoryRow } from "../components/CategoryChip";
+import { ChoiceRow } from "../components/ChoiceRow";
 import { FollowedPlaylistTable } from "../components/FollowedPlaylistTable";
 import { Card } from "../components/Card";
 import { PageTitle } from "../components/PageTitle";
+import { SortButton } from "../components/SortButton";
 import { StaggeredItem, StaggeredList } from "../components/StaggeredList";
 import type { FollowingArtistState } from "../hooks/useActivityFeed";
 import { useFollowingLiveState } from "../hooks/useFollowingLiveState";
 import { useDownloadQualityPrompt } from "../hooks/useDownloadQualityPrompt";
 import { useQueue } from "../hooks/useQueue";
+import { useSort } from "../hooks/useSort";
 import { ReleaseScopePicker } from "../components/ReleaseScopePicker";
 import { cx } from "../lib/cx";
 import { formatRelativeTime } from "../lib/format";
+import { sortItems, type SortFields, type SortOption } from "../lib/sort";
 import { getViewCache, setViewCache } from "../lib/viewCache";
 
 type FollowTab = "artists" | "playlists";
@@ -47,6 +53,13 @@ function isFollowTab(value: string | null): value is FollowTab {
 }
 
 const VIEW_KEY = "alacarte-following-view";
+
+const nameOf = (item: { name: string }) => item.name;
+const PLAYLIST_FIELDS: SortFields<FollowedPlaylist> = {
+    name: { kind: "text", of: nameOf },
+    followed: { kind: "count", of: (p) => p.followedAt || null },
+    missing: { kind: "count", of: (p) => p.missingTrackCount },
+};
 
 export function FollowingPage() {
     const { t } = useTranslation();
@@ -114,16 +127,41 @@ export function FollowingPage() {
             }),
         [playlists, playlistFollowingState],
     );
-    const missingPlaylists = livePlaylists.filter((p) => p.missingTrackCount > 0);
-    const shownPlaylists = missingOnly ? missingPlaylists : livePlaylists;
-    const anyArtistMissing = artists.some((a) => {
-        const live = followingState[a.id];
-        const missing =
-            typeof live?.missingReleaseCount === "number"
-                ? live.missingReleaseCount
-                : a.missingReleaseCount;
-        return (a.totalReleaseCount || 0) > 0 && missing > 0;
-    });
+    const missingPlaylists = useMemo(
+        () => livePlaylists.filter((p) => p.missingTrackCount > 0),
+        [livePlaylists],
+    );
+    const byName: SortOption = { key: "name", label: t("sort.name"), dir: "up" };
+    const byFollowed: SortOption = { key: "followed", label: t("sort.followed"), dir: "down", kind: "date" };
+    const byMissing: SortOption = { key: "missing", label: t("sort.missing"), dir: "down", kind: "count" };
+    const artistOptions: SortOption[] = [
+        byName,
+        { key: "latest", label: t("sort.latestRelease"), dir: "down", kind: "date" },
+        byFollowed,
+        byMissing,
+    ];
+    const playlistOptions = [byName, byFollowed, byMissing];
+    const [artistSort, setArtistSort] = useSort("followed-artists", artistOptions);
+    const [playlistSort, setPlaylistSort] = useSort("followed-playlists", playlistOptions);
+    const shownPlaylists = useMemo(
+        () => sortItems(missingOnly ? missingPlaylists : livePlaylists, playlistSort, PLAYLIST_FIELDS, nameOf),
+        [missingOnly, missingPlaylists, livePlaylists, playlistSort],
+    );
+    const missingOf = (a: FollowedArtist) =>
+        followingState[a.id]?.missingReleaseCount ?? a.missingReleaseCount;
+    const shownArtists = useMemo(() => {
+        const fields: SortFields<FollowedArtist> = {
+            name: { kind: "text", of: nameOf },
+            latest: { kind: "date", of: (a) => a.latestReleaseDate },
+            followed: { kind: "count", of: (a) => a.followedAt || null },
+            missing: { kind: "count", of: missingOf },
+        };
+        return sortItems(artists, artistSort, fields, nameOf);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [artists, artistSort, followingState]);
+    const anyArtistMissing = artists.some(
+        (a) => (a.totalReleaseCount || 0) > 0 && missingOf(a) > 0,
+    );
     const showBulkButton = anyArtistMissing || activeJobsTotal > 0;
 
     const reload = (silent = false) => {
@@ -336,26 +374,20 @@ export function FollowingPage() {
 
             <PageTitle
                 sub={
-                    <div
-                        className="flex flex-wrap gap-1"
-                        role="group"
-                        aria-label={t("following.sectionAriaLabel")}
-                    >
-                        <FollowTabPill
+                    <CategoryRow label={t("following.sectionAriaLabel")}>
+                        <CategoryChip
                             label={t("following.tabArtists")}
-                            icon={UserRoundCheck}
                             active={activeTab === "artists"}
                             onClick={() => setActiveTab("artists")}
                             count={artists.length}
                         />
-                        <FollowTabPill
+                        <CategoryChip
                             label={t("following.tabPlaylists")}
-                            icon={ListMusic}
                             active={activeTab === "playlists"}
                             onClick={() => setActiveTab("playlists")}
                             count={playlists.length}
                         />
-                    </div>
+                    </CategoryRow>
                 }
                 aside={
                     <>
@@ -417,34 +449,35 @@ export function FollowingPage() {
 
             {error && <Badge variant="bad">{error}</Badge>}
 
+            {activeTab === "artists" && artists.length > 1 && (
+                <div className="list-bar !mb-0">
+                    <SortButton value={artistSort} options={artistOptions} onChange={setArtistSort} />
+                </div>
+            )}
             {activeTab === "playlists" && playlists.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <FollowTabPill
-                        label={t("following.missingOnly")}
-                        icon={Download}
-                        active={missingOnly}
+                <div className="list-bar !mb-0">
+                    <SortButton value={playlistSort} options={playlistOptions} onChange={setPlaylistSort} />
+                    <button
+                        type="button"
+                        aria-pressed={missingOnly}
                         onClick={() => setMissingOnly(!missingOnly)}
-                        count={missingPlaylists.length}
-                    />
-                    <div className="flex gap-1">
-                        <FollowTabPill
-                            label={t("following.viewCards")}
-                            icon={ViewGrid}
-                            active={!listView}
-                            onClick={() => showListView(false)}
-                        />
-                        <FollowTabPill
-                            label={t("following.viewList")}
-                            icon={List}
-                            active={listView}
-                            onClick={() => showListView(true)}
-                        />
-                    </div>
+                        className={cx("chip list-action select-none", missingOnly ? "on [&>svg]:text-accent" : "!text-quiet")}
+                    >
+                        <Filter aria-hidden />
+                        <span>{t("following.missingOnly")}</span>
+                        {missingPlaylists.length > 0 && (
+                            <small className="text-[12.5px] tabular-nums text-quiet">{missingPlaylists.length}</small>
+                        )}
+                    </button>
+                    <ChoiceRow className="list-tools !gap-0">
+                        <ViewChip label={t("following.viewCards")} icon={ViewGrid} active={!listView} onClick={() => showListView(false)} />
+                        <ViewChip label={t("following.viewList")} icon={List} active={listView} onClick={() => showListView(true)} />
+                    </ChoiceRow>
                 </div>
             )}
 
             {loading ? (
-                <p className="px-2 py-2 text-[15px] text-quiet">
+                <p className="py-2 text-[15px] text-quiet">
                     {activeTab === "artists"
                         ? t("following.loadingArtists")
                         : t("following.loadingPlaylists")}
@@ -460,7 +493,7 @@ export function FollowingPage() {
                 ) : (
                     <StaggeredList className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                         <AnimatePresence initial={false}>
-                            {artists.map((artist) => (
+                            {shownArtists.map((artist) => (
                                 <StaggeredItem key={artist.id}>
                                     <ArtistFollowCard
                                         artist={artist}
@@ -488,7 +521,7 @@ export function FollowingPage() {
                     linkHref="/cloud-library?tab=playlists"
                 />
             ) : shownPlaylists.length === 0 ? (
-                <p className="px-2 py-2 text-[15px] text-quiet">
+                <p className="py-2 text-[15px] text-quiet">
                     {t("following.nothingMissing")}
                 </p>
             ) : listView ? (
@@ -528,36 +561,30 @@ export function FollowingPage() {
     );
 }
 
-function FollowTabPill({
+function ViewChip({
     label,
     icon: Icon,
     active,
     onClick,
-    count = 0,
 }: {
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     active: boolean;
     onClick: () => void;
-    count?: number;
 }) {
     return (
         <button
             type="button"
+            aria-label={label}
+            data-hint=""
             aria-pressed={active}
             onClick={onClick}
-            className={cx(
-                "chip select-none",
-                active && "on",
-            )}
+            className={cx("chip select-none [--chip-inset:8px]", active && "on")}
         >
-            <Icon className="h-3.5 w-3.5" />
-            {label}
-            {count > 0 && (
-                <span className="text-quiet text-[11px] font-normal">
-                    {count}
-                </span>
-            )}
+            <span className="flex items-center gap-1.5">
+                <Icon className="h-4 w-4" />
+                <span className="max-[539px]:hidden">{label}</span>
+            </span>
         </button>
     );
 }
@@ -578,10 +605,10 @@ function EmptyState({
     return (
         <div className="empty-note">
             <div className="flex max-w-md flex-col items-center gap-2">
-                <div className="mb-2 grid h-16 w-16 place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-7 [&_svg]:w-7">
+                <div className="mb-4 grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-8 [&_svg]:w-8">
                     {icon}
                 </div>
-                <h2 className="text-[19px] font-semibold tracking-[-0.2px] text-white">{title}</h2>
+                <h2 className="font-display text-[22px] font-bold leading-[30px] text-white">{title}</h2>
                 <p className="text-sm text-quiet">{body}</p>
                 <Link
                     to={linkHref}
@@ -686,23 +713,33 @@ function PlaylistFollowCard({
                         </div>
                     </div>
 
-                    <div className="mt-auto flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="min-w-0 text-xs text-quiet">
-                            <div className="flex items-center gap-1.5">
-                                <Clock className="h-3.5 w-3.5" />
-                                {playlist.lastCheckedAt
-                                    ? t("following.syncedAt", {
-                                          time: formatRelativeTime(playlist.lastCheckedAt),
-                                      })
-                                    : t("following.waitingFirstSync")}
-                            </div>
-                            {activeJobCount > 0 && (
-                                <div className="mt-1 text-white">
-                                    {t("following.inQueue", { count: activeJobCount })}
+                    <div className="mt-auto flex flex-col gap-2">
+                        <div className="flex min-h-9 items-center justify-between gap-2">
+                            <div className="min-w-0 text-xs text-quiet">
+                                <div className="flex items-center gap-1.5">
+                                    <Clock className="h-3.5 w-3.5" />
+                                    {playlist.lastCheckedAt
+                                        ? t("following.syncedAt", {
+                                              time: formatRelativeTime(playlist.lastCheckedAt),
+                                          })
+                                        : t("following.waitingFirstSync")}
                                 </div>
-                            )}
+                                {activeJobCount > 0 && (
+                                    <div className="mt-1 text-white">
+                                        {t("following.inQueue", { count: activeJobCount })}
+                                    </div>
+                                )}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onUnfollow}
+                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full -mr-3 px-3 text-[13px] font-medium text-quiet transition-colors hover:bg-[var(--hover)] hover:text-rose-500 disabled:opacity-40"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                                {t("following.unfollow")}
+                            </button>
                         </div>
-                        <div className="flex flex-wrap items-center justify-start gap-2 lg:shrink-0 lg:justify-end">
+                        <div className="flex flex-wrap items-center gap-2 empty:hidden">
                             {missing > 0 && activeJobCount === 0 && (
                                 <button
                                     type="button"
@@ -716,7 +753,7 @@ function PlaylistFollowCard({
                                             console.error(err);
                                         }
                                     }}
-                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--veil)] px-3 text-[13px] font-medium text-ink transition-opacity hover:opacity-85 disabled:opacity-40"
+                                    className="pill small quiet"
                                 >
                                     <Download className="h-3.5 w-3.5" />
                                     {t("following.downloadMissing")}
@@ -726,7 +763,7 @@ function PlaylistFollowCard({
                                 type="button"
                                 onClick={onSync}
                                 disabled={syncing}
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--veil)] px-3 text-[13px] font-medium text-ink transition-opacity hover:opacity-85 disabled:opacity-40"
+                                className="pill small quiet"
                             >
                                 <RefreshCw
                                     className={
@@ -738,14 +775,6 @@ function PlaylistFollowCard({
                                 {t("following.syncNow")}
                             </button>
                             {qualityPrompt}
-                            <button
-                                type="button"
-                                onClick={onUnfollow}
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-quiet transition-colors hover:bg-[var(--hover)] hover:text-rose-500 disabled:opacity-40"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                                {t("following.unfollow")}
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -859,28 +888,38 @@ function ArtistFollowCard({
                         </div>
                     </div>
 
-                    <div className="mt-auto flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="min-w-0 text-xs text-quiet">
-                            <div className="flex items-center gap-1.5">
-                                <Clock className="h-3.5 w-3.5" />
-                                {artist.lastCheckedAt
-                                    ? t("following.checkedAt", {
-                                          time: formatRelativeTime(artist.lastCheckedAt),
-                                      })
-                                    : t("following.waitingFirstCheck")}
-                            </div>
-                            {artist.latestReleaseDate && (
-                                <div
-                                    className="mt-1 truncate"
-                                    title={t("following.latestRelease", {
-                                        date: artist.latestReleaseDate,
-                                    })}
-                                >
-                                    {t("following.latestRelease", { date: artist.latestReleaseDate })}
+                    <div className="mt-auto flex flex-col gap-2">
+                        <div className="flex min-h-9 items-center justify-between gap-2">
+                            <div className="min-w-0 text-xs text-quiet">
+                                <div className="flex items-center gap-1.5">
+                                    <Clock className="h-3.5 w-3.5" />
+                                    {artist.lastCheckedAt
+                                        ? t("following.checkedAt", {
+                                              time: formatRelativeTime(artist.lastCheckedAt),
+                                          })
+                                        : t("following.waitingFirstCheck")}
                                 </div>
-                            )}
+                                {artist.latestReleaseDate && (
+                                    <div
+                                        className="mt-1 truncate"
+                                        title={t("following.latestRelease", {
+                                            date: artist.latestReleaseDate,
+                                        })}
+                                    >
+                                        {t("following.latestRelease", { date: artist.latestReleaseDate })}
+                                    </div>
+                                )}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onUnfollow}
+                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full -mr-3 px-3 text-[13px] font-medium text-quiet transition-colors hover:bg-[var(--hover)] hover:text-rose-500 disabled:opacity-40"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                                {t("following.unfollow")}
+                            </button>
                         </div>
-                        <div className="flex flex-wrap items-center justify-start gap-2 lg:shrink-0 lg:justify-end">
+                        <div className="flex flex-wrap items-center gap-2 empty:hidden">
                             {isDownloading ? (
                                 <div className="inline-flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-quiet tabular-nums">
                                     <div className="w-16">
@@ -913,20 +952,12 @@ function ArtistFollowCard({
                                             console.error(err);
                                         }
                                     }}
-                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--veil)] px-3 text-[13px] font-medium text-ink transition-opacity hover:opacity-85 disabled:opacity-40"
+                                    className="pill small quiet"
                                 >
                                     {t("following.downloadMissing")}
                                 </button>
                             ) : null}
                             {qualityPrompt}
-                            <button
-                                type="button"
-                                onClick={onUnfollow}
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-quiet transition-colors hover:bg-[var(--hover)] hover:text-rose-500 disabled:opacity-40"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                                {t("following.unfollow")}
-                            </button>
                         </div>
                     </div>
                 </div>

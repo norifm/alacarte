@@ -117,7 +117,7 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-hair border-[var(--hair)] bg-surface py-2 pl-4 pr-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-tile border-hair border-[var(--hair)] bg-surface py-2 pl-4 pr-2">
         <span className="text-[15px]">
           {t('library.lossyTracks', { count: lossy })}
           {!checking && unchecked === 0 && (
@@ -136,8 +136,8 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
         placement="center"
         className="max-h-[calc(100dvh-4rem)] overflow-hidden flex flex-col"
       >
-        <header className="shrink-0 flex items-start justify-between gap-4 px-5 pt-5">
-          <h2 className="text-lg font-semibold md:text-xl">{t('library.upgradeTitle')}</h2>
+        <header className="shrink-0 flex items-start justify-between gap-4 px-[var(--pad-dialog)] pt-[var(--pad-dialog)]">
+          <h2 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{t('library.upgradeTitle')}</h2>
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -149,7 +149,7 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
         </header>
 
         {checking ? (
-          <div className="flex flex-col gap-2 px-5 pt-3">
+          <div className="flex flex-col gap-2 px-[var(--pad-dialog)] pt-3">
             <ProgressBar
               value={check!.total ? (check!.checked / check!.total) * 100 : 0}
               label={t('library.upgradeChecking', { done: check!.checked, total: check!.total })}
@@ -159,7 +159,7 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
             )}
           </div>
         ) : (
-          <div className="shrink-0 px-5 pt-1">
+          <div className="shrink-0 px-[var(--pad-dialog)] pt-1">
             <p className="text-[15px]">
               {t('library.lossyTracks', { count: lossy })}{' '}
               {answered > 0 && t('library.upgradeable', { count: upgradeable })}
@@ -176,10 +176,10 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
         )}
 
         {!checking && offered.length > 0 && (
-          <ul className="min-h-0 flex-1 overflow-auto px-2 py-2">
+          <ul className="min-h-0 flex-1 overflow-auto p-2">
             {offered.map((g) => (
               <li key={g.id}>
-                <label className="flex min-h-[52px] items-center gap-3 rounded-[14px] px-3 py-2 transition-colors hover:bg-[var(--hover)]">
+                <label className="flex min-h-[52px] items-center gap-3 rounded-[10px] px-2 py-2 transition-colors hover:bg-[var(--hover)] active:bg-[var(--press)]">
                   <input
                     type="checkbox"
                     className="disabled:cursor-not-allowed disabled:opacity-60"
@@ -209,12 +209,12 @@ export function LibraryUpgrades({ onUpgraded }: { onUpgraded: () => void }) {
         )}
 
         {error && (
-          <div className="px-5 pt-2">
+          <div className="px-[var(--pad-dialog)] pt-2">
             <Badge variant="bad">{error}</Badge>
           </div>
         )}
 
-        <footer className="shrink-0 p-4 flex flex-wrap items-center justify-end gap-2">
+        <footer className="shrink-0 p-[var(--pad-dialog)] flex flex-wrap items-center justify-end gap-2">
           {checking ? (
             <Button variant="ghost" onClick={() => void api.stopUpgradeCheck().catch(() => {})}>
               {t('library.upgradeCheckStop')}

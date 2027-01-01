@@ -13,6 +13,7 @@ import { LibraryPresenceProvider } from './hooks/useLibraryPresence'
 import { QueueProvider } from './hooks/useQueue'
 import { applyUiLanguage } from './i18n'
 import { routeLoaders } from './lib/prefetch'
+import { startHints } from './lib/hints'
 import { setLook } from './lib/seasons'
 import { Dots } from './components/Dots'
 import { api, type AuthState, setUnauthorizedHandler } from './api/client'
@@ -52,6 +53,8 @@ const CloudLibraryPage = lazyPage(() => routeLoaders.cloudLibrary().then((m) => 
 let initialAuthPromise: Promise<AuthState> | null = api.authState()
 // App awaits this and shows the error; until it mounts nobody else does.
 initialAuthPromise.catch(() => {})
+
+startHints()
 
 type AuthLimits = {
   minPasswordLength: number

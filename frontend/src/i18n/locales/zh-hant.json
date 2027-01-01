@@ -19,8 +19,6 @@
     "downloads": "下載",
     "appleMusic": "Apple Music",
     "following": "關注",
-    "system": "系統",
-    "status": "狀態",
     "settings": "設定",
     "signOut": "登出",
     "confirmSignOut": "確定要登出嗎？",
@@ -28,9 +26,7 @@
     "imports": "匯入"
   },
   "topbar": {
-    "search": "搜尋",
-    "home": "首頁",
-    "library": "資料庫"
+    "search": "搜尋"
   },
   "settings": {
     "libraryOutput": "資料庫輸出",
@@ -120,7 +116,6 @@
     "coverSize5000": "5000×5000（最大，檔案較大）",
     "showOtherVersionOptions": "在專輯頁面顯示其他版本選項",
     "versionsToOffer": "提供的版本",
-    "offer": "提供：",
     "versionLossless": "無損",
     "versionAtmos": "Atmos",
     "versionAac": "AAC",
@@ -252,8 +247,6 @@
     "artistsUpdatedCount": "已更新 {{count}} 首",
     "lastRunArtistsUpdated": "上次執行：已更新 {{count}} 首",
     "alreadyCorrectCount": "{{count}} 首已正確",
-    "namingModeOriginalIfAcceptedHelp": "原文語言在接受清單中時使用原文名稱。",
-    "namingModeDualHelp": "顯示名稱後附上原文，例如 Bubbles (泡沫)。",
     "cardLibraryMaintenance": "資料庫維護",
     "cardAppleApi": "Apple Music API",
     "appleStatusOk": "Apple 正在正常回應請求",
@@ -279,7 +272,6 @@
     "appearance": "外觀",
     "season": "季節",
     "seasonFollow": "跟隨節氣",
-    "seasonNext": "現在是{{season}} · {{date}}起為{{next}}",
     "theme": "主題",
     "seasons": {
       "spring": "春",
@@ -307,7 +299,6 @@
     "downloading": "下載中…",
     "fillMissingTracks": "補齊缺少的曲目・{{count}}",
     "download": "下載",
-    "albumLabel": "專輯",
     "trackCount_one": "{{count}} 首曲目",
     "trackCount_other": "{{count}} 首曲目",
     "hiResLossless": "Hi-Res 無損",
@@ -339,6 +330,11 @@
     "follow": "關注",
     "downloadMultiple": "下載多項",
     "albums": "專輯",
+    "eps": "EP",
+    "singles": "單曲",
+    "compilations": "合輯",
+    "releaseCount_one": "{{count}} 張作品",
+    "releaseCount_other": "{{count}} 張作品",
     "noAlbumsFound": "找不到專輯。",
     "followArtist": "關注藝人",
     "trackScopeForFutureReleases": "追蹤{{scope}}的未來發行內容，並可選擇立即下載符合條件的發行內容。",
@@ -421,8 +417,6 @@
     "tooManyAttemptsWait": "嘗試次數過多，請稍候再試。",
     "createAccountTitle": "建立你的帳號",
     "welcomeBackTitle": "歡迎回來",
-    "createAccountSubtitle": "請選擇使用者名稱與密碼。",
-    "signInSubtitle": "請登入以繼續。",
     "setupTokenLabel": "來自伺服器紀錄的設定權杖",
     "usernameLabel": "使用者名稱",
     "passwordLabel": "密碼",
@@ -482,8 +476,6 @@
     "stalled": "停滯中",
     "stalledTitle": "下載 wrapper 已有一段時間沒有回應；若未恢復，下載將會停止。",
     "ready": "就緒",
-    "issue": "問題",
-    "somethingNotReady": "有些項目尚未就緒",
     "signInRequired": "需要登入",
     "wrapperOfflineTitle": "Apple Music wrapper 已離線——請在設定中新增帳號密碼。",
     "appleToken": "Apple 權杖",
@@ -544,13 +536,8 @@
     "singleCount_one": "{{count}} 首單曲",
     "singleCount_other": "{{count}} 首單曲",
     "refresh": "重新整理",
-    "filterLabel": "篩選資料庫項目",
-    "filterPlaceholder": "篩選此資料庫頁面",
-    "sortLabel": "排序資料庫項目",
-    "sortDateNewest": "加入日期（最新）",
-    "sortDateOldest": "加入日期（最舊）",
-    "sortName": "名稱",
-    "sortArtist": "藝人",
+    "find": "在下載中尋找",
+    "closeFind": "關閉搜尋",
     "albums": "專輯",
     "noAlbumsFound": "找不到專輯。",
     "noAlbumsMatch": "沒有符合篩選條件的專輯。",
@@ -629,7 +616,6 @@
     "kindSingularSong": "歌曲",
     "failedToLoad": "載入失敗",
     "bulkDownloadFailed": "批次下載失敗",
-    "checkingAccess": "正在檢查 Apple Music 存取權限…",
     "queuedPrefix": "已加入佇列",
     "alreadyInLibrary": "{{count}} 項已在資料庫中",
     "notDownloadable": "{{count}} 項無法下載",
@@ -668,7 +654,9 @@
     "inLibrary": "已在資料庫中",
     "unavailable": "無法使用",
     "inLibraryLower": "已在資料庫中",
-    "downloadAriaLabel": "下載 {{name}}"
+    "downloadAriaLabel": "下載 {{name}}",
+    "songCount_one": "{{count}} 首歌曲",
+    "songCount_other": "{{count}} 首歌曲"
   },
   "following": {
     "errorLoad": "載入關注項目失敗",
@@ -752,7 +740,9 @@
     "playlists": "播放清單",
     "albumsSearching": "專輯・搜尋中",
     "playlistsSearching": "播放清單・搜尋中",
-    "downloadAriaLabel": "下載 {{name}}"
+    "downloadAriaLabel": "下載 {{name}}",
+    "nothingFound": "找不到結果",
+    "nothingFoundFor": "Apple Music 中沒有「{{query}}」的結果。"
   },
   "status": {
     "title": "狀態",
@@ -836,5 +826,42 @@
     "errorAdd": "匯入檔案失敗",
     "errorResync": "重新同步檔案失敗",
     "errorRemove": "移除檔案失敗"
+  },
+  "sort": {
+    "sortBy": "排序方式：{{label}}",
+    "sortByWay": "排序方式：{{label}}，{{way}}",
+    "popular": "熱門",
+    "relevance": "相關度",
+    "released": "發行日期",
+    "title": "標題",
+    "artist": "藝人",
+    "album": "專輯",
+    "added": "加入日期",
+    "length": "長度",
+    "name": "名稱",
+    "latestRelease": "最新發行",
+    "followed": "關注日期",
+    "missing": "缺少",
+    "playlistOrder": "播放清單順序",
+    "appleOrder": "Apple Music 順序",
+    "default": "預設",
+    "ways": {
+      "date": {
+        "up": "最舊在前",
+        "down": "最新在前"
+      },
+      "text": {
+        "up": "遞增",
+        "down": "遞減"
+      },
+      "count": {
+        "up": "最少在前",
+        "down": "最多在前"
+      },
+      "length": {
+        "up": "最短在前",
+        "down": "最長在前"
+      }
+    }
   }
 }

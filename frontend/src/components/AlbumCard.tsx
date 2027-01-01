@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { MusicNote } from 'iconoir-react'
 
 import { api, artworkSrcSet, artworkUrl, type Album } from '../api/client'
 import { stripYear } from '../lib/format'
@@ -52,7 +53,7 @@ export const AlbumCard = memo(function AlbumCard({ album, size = 'md', alreadyIn
         <Link
           to={`/album/${album.id}`}
           onMouseEnter={() => prefetchRoute('/album/')}
-          className="block h-full w-full"
+          className="relative block h-full w-full after:absolute after:inset-0 active:after:bg-[var(--press)]"
         >
           {thumb ? (
             <img
@@ -64,8 +65,8 @@ export const AlbumCard = memo(function AlbumCard({ album, size = 'md', alreadyIn
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-3xl">
-              ♪
+            <div className="flex h-full w-full items-center justify-center">
+              <MusicNote className="h-[34%] w-[34%]" />
             </div>
           )}
           {(blocked || partial || showRatingBadge) && (
@@ -134,8 +135,8 @@ export const AlbumCard = memo(function AlbumCard({ album, size = 'md', alreadyIn
           {qualityPrompt}
         </div>
       </div>
-      <div className="pt-2">
-        <div className="truncate text-sm font-medium leading-[19px] text-white">
+      <div className="pt-2 md:pb-1">
+        <div className="truncate text-sm font-medium leading-[19px] text-white md:leading-[18px]">
           <Link to={`/album/${album.id}`}>
             {stripYear(album.name)}
           </Link>

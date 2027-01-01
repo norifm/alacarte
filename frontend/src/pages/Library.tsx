@@ -10,12 +10,11 @@ import {
   CompactDisc as BookAudio,
   QuoteMessage as FileText,
   MusicNote as Music2,
-  CompactDisc as Disc3,
   Refresh as RefreshCw,
   Trash as Trash2,
   WarningCircle as AlertCircle,
   Search,
-  Filter as ListFilter,
+  Xmark as X,
   NumberedListLeft as ListOrdered,
 } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
@@ -26,11 +25,14 @@ import { Button } from '../components/Button'
 import { Modal } from '../components/Modal'
 import { LibraryUpgrades } from '../components/LibraryUpgrades'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
+import { SortButton } from '../components/SortButton'
 import { cx } from '../lib/cx'
 import { formatNames } from '../lib/format'
+import { sortItems, writeSort, type SortFields, type SortOption } from '../lib/sort'
 import { PageTitle } from '../components/PageTitle'
 import { Dots } from '../components/Dots'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
+import { useSort } from '../hooks/useSort'
 
 type BusyMap = Record<string, boolean>
 type DeleteTarget =
@@ -39,15 +41,8 @@ type DeleteTarget =
   | { kind: 'playlist'; item: LibraryPlaylist }
   | null
 
-type LibrarySort = 'date-desc' | 'date-asc' | 'name' | 'artist'
-
-const textCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
 const INITIAL_VISIBLE = 80
 const LOAD_MORE_STEP = 120
-
-function compareText(a: string, b: string) {
-  return textCollator.compare(a, b)
-}
 
 // The tagged album name; the folder name may carry a scheme's decoration
 // ("Meta - EP (2021)") or a hand rename.
@@ -60,29 +55,23 @@ function matchesQuery(query: string, ...fields: Array<string | undefined>) {
   return fields.some((field) => String(field || '').toLowerCase().includes(query))
 }
 
-function compareLibraryItems(
-  sortBy: LibrarySort,
-  a: { name: string; artist: string; addedAt?: number },
-  b: { name: string; artist: string; addedAt?: number },
-) {
-  if (sortBy === 'date-desc') {
-    return (
-      (b.addedAt || 0) - (a.addedAt || 0) ||
-      compareText(a.artist, b.artist) ||
-      compareText(a.name, b.name)
-    )
-  }
-  if (sortBy === 'date-asc') {
-    return (
-      (a.addedAt || 0) - (b.addedAt || 0) ||
-      compareText(a.artist, b.artist) ||
-      compareText(a.name, b.name)
-    )
-  }
-  if (sortBy === 'artist') {
-    return compareText(a.artist, b.artist) || compareText(a.name, b.name)
-  }
-  return compareText(a.name, b.name) || compareText(a.artist, b.artist)
+const added = { kind: 'count', of: (item: { addedAt?: number }) => item.addedAt || null } as const
+const ALBUM_FIELDS: SortFields<LibraryAlbum> = {
+  added,
+  title: { kind: 'text', of: albumTitle },
+  artist: { kind: 'text', of: (a) => a.artistName },
+}
+const SINGLE_FIELDS: SortFields<LibrarySingle> = {
+  added,
+  title: { kind: 'text', of: (s) => s.songName },
+  artist: { kind: 'text', of: (s) => s.artistName },
+}
+const playlistName = (p: LibraryPlaylist) => p.playlistName
+// A playlist has no artist, so that order lists them by name.
+const PLAYLIST_FIELDS: SortFields<LibraryPlaylist> = {
+  added,
+  title: { kind: 'text', of: playlistName },
+  artist: { kind: 'text', of: playlistName },
 }
 
 // Progressively mounts long lists in chunks as the user scrolls so libraries
@@ -110,7 +99,8 @@ function useProgressiveCount(total: number, resetKey: string) {
     )
     obs.observe(node)
     return () => obs.disconnect()
-  }, [hasMore, total])
+    // Asked again after each step: the end may still be in sight.
+  }, [hasMore, total, limit])
 
   return { limit, hasMore, sentinelRef }
 }
@@ -127,8 +117,14 @@ export function LibraryPage() {
     refreshLibraryPresence,
   } = useLibraryPresence()
 
-  const [sortBy, setSortBy] = useState<LibrarySort>('date-desc')
+  const sortOptions: SortOption[] = [
+    { key: 'added', label: t('sort.added'), dir: 'down', kind: 'date' },
+    { key: 'title', label: t('sort.title'), dir: 'up' },
+    { key: 'artist', label: t('sort.artist'), dir: 'up' },
+  ]
+  const [sort, setSort] = useSort('library', sortOptions)
   const [query, setQuery] = useState('')
+  const [finding, setFinding] = useState(false)
   const deferredQuery = useDeferredValue(query)
   const [refreshing, setRefreshing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -200,7 +196,7 @@ export function LibraryPage() {
   )
 
   const normalizedQuery = useMemo(() => deferredQuery.trim().toLowerCase(), [deferredQuery])
-  const resetKey = `${sortBy}\u0000${normalizedQuery}`
+  const resetKey = `${writeSort(sort)}\u0000${normalizedQuery}`
 
   const visibleAlbums = useMemo(() => {
     const filtered = normalizedQuery
@@ -208,14 +204,8 @@ export function LibraryPage() {
           matchesQuery(normalizedQuery, albumTitle(a), a.albumName, a.artistName, a.relPath),
         )
       : albums
-    return [...filtered].sort((a, b) =>
-      compareLibraryItems(
-        sortBy,
-        { name: albumTitle(a), artist: a.artistName, addedAt: a.addedAt },
-        { name: albumTitle(b), artist: b.artistName, addedAt: b.addedAt },
-      ),
-    )
-  }, [albums, normalizedQuery, sortBy])
+    return sortItems(filtered, sort, ALBUM_FIELDS, albumTitle)
+  }, [albums, normalizedQuery, sort])
 
   const visibleSingles = useMemo(() => {
     const filtered = normalizedQuery
@@ -223,14 +213,8 @@ export function LibraryPage() {
           matchesQuery(normalizedQuery, s.songName, s.artistName, s.relPath),
         )
       : singles
-    return [...filtered].sort((a, b) =>
-      compareLibraryItems(
-        sortBy,
-        { name: a.songName, artist: a.artistName, addedAt: a.addedAt },
-        { name: b.songName, artist: b.artistName, addedAt: b.addedAt },
-      ),
-    )
-  }, [singles, normalizedQuery, sortBy])
+    return sortItems(filtered, sort, SINGLE_FIELDS, (s) => s.songName)
+  }, [singles, normalizedQuery, sort])
 
   const visiblePlaylists = useMemo(() => {
     const filtered = normalizedQuery
@@ -245,22 +229,8 @@ export function LibraryPage() {
           ),
         )
       : playlists
-    return [...filtered].sort((a, b) =>
-      compareLibraryItems(
-        sortBy,
-        {
-          name: a.playlistName,
-          artist: a.fileName,
-          addedAt: a.addedAt,
-        },
-        {
-          name: b.playlistName,
-          artist: b.fileName,
-          addedAt: b.addedAt,
-        },
-      ),
-    )
-  }, [playlists, normalizedQuery, sortBy])
+    return sortItems(filtered, sort, PLAYLIST_FIELDS, playlistName)
+  }, [playlists, normalizedQuery, sort])
 
   const albumSlice = useProgressiveCount(visibleAlbums.length, resetKey)
   const playlistSlice = useProgressiveCount(visiblePlaylists.length, resetKey)
@@ -322,6 +292,11 @@ export function LibraryPage() {
 
   const error = actionError || presenceError
   const loading = !ready && presenceLoading
+  const showFind = finding || Boolean(query)
+  const closeFind = () => {
+    setFinding(false)
+    setQuery('')
+  }
 
   return (
     <div className="flex w-full flex-col gap-[var(--gap-section)]">
@@ -335,52 +310,36 @@ export function LibraryPage() {
             </span>
           }
           aside={
-            <Button onClick={() => void refresh(true)} disabled={refreshing}>
-              <RefreshCw className={refreshing ? 'animate-spin' : ''} /> {t('library.refresh')}
-            </Button>
+            <>
+              <FindField value={query} onChange={setQuery} className="hidden w-[226px] md:flex" />
+              <button
+                type="button"
+                onClick={() => setFinding(true)}
+                aria-label={t('library.find')}
+                aria-expanded={showFind}
+                className="glyph quiet h-11 w-11 md:hidden"
+              >
+                <Search className="h-[22px] w-[22px]" />
+              </button>
+              <Button onClick={() => void refresh(true)} disabled={refreshing} aria-label={t('library.refresh')} className="max-md:!px-3">
+                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+                <span className="max-md:hidden">{t('library.refresh')}</span>
+              </Button>
+            </>
           }
         >
           {t('nav.downloads')}
         </PageTitle>
 
-        <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
-          <div>
-            <label htmlFor="library-filter" className="sr-only">
-              {t('library.filterLabel')}
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-[19px] w-[19px] -translate-y-1/2 text-quiet" />
-              <input
-                id="library-filter"
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('library.filterPlaceholder')}
-                className="field !pl-10 [&::-webkit-search-cancel-button]:hidden"
-              />
-            </div>
+        {/* On a phone the field opens from the glyph beside the title. */}
+        {showFind && (
+          <div className="flex items-center gap-1.5 md:hidden">
+            <FindField value={query} onChange={setQuery} onClose={closeFind} autoFocus={finding} className="flex min-w-0 flex-1" />
+            <button type="button" onClick={closeFind} aria-label={t('library.closeFind')} className="glyph quiet -mr-2 h-11 w-11">
+              <X className="h-[22px] w-[22px]" />
+            </button>
           </div>
-
-          <div className="flex items-center gap-2 md:justify-end md:self-start">
-            <label htmlFor="library-sort" className="sr-only">
-              {t('library.sortLabel')}
-            </label>
-            <div className="relative min-w-[210px]">
-              <ListFilter className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-quiet" />
-              <select
-                id="library-sort"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as LibrarySort)}
-                className="field !pl-10 !pr-10"
-              >
-                <option value="date-desc">{t('library.sortDateNewest')}</option>
-                <option value="date-asc">{t('library.sortDateOldest')}</option>
-                <option value="name">{t('library.sortName')}</option>
-                <option value="artist">{t('library.sortArtist')}</option>
-              </select>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       <LibraryUpgrades onUpgraded={reloadQuietly} />
@@ -397,20 +356,23 @@ export function LibraryPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-[var(--gap-section)]">
+          {albums.length + singles.length + playlists.length > 1 && (
+            <div className="list-bar !mb-0">
+              <SortButton value={sort} options={sortOptions} onChange={setSort} />
+            </div>
+          )}
           <section>
-            <h2 className="section-title">
-              <Disc3 /> {t('library.albums')}
-            </h2>
+            <h2 className="section-title">{t('library.albums')}</h2>
             {albums.length === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noAlbumsFound')}</p>
+              <p className="py-2 text-[15px] text-quiet">{t('library.noAlbumsFound')}</p>
             ) : visibleAlbums.length === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noAlbumsMatch')}</p>
+              <p className="py-2 text-[15px] text-quiet">{t('library.noAlbumsMatch')}</p>
             ) : (
               <div className="rows">
                 {visibleAlbums.slice(0, albumSlice.limit).map((a) => (
                   <div
                     key={a.id}
-                    className="flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
+                    className="flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
                   >
                     <ResolvedMediaLink
                       kind="album"
@@ -461,19 +423,17 @@ export function LibraryPage() {
           </section>
 
           <section>
-            <h2 className="section-title">
-              <ListOrdered /> {t('library.playlists')}
-            </h2>
+            <h2 className="section-title">{t('library.playlists')}</h2>
             {playlists.length === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noPlaylistsFound')}</p>
+              <p className="py-2 text-[15px] text-quiet">{t('library.noPlaylistsFound')}</p>
             ) : visiblePlaylists.length === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noPlaylistsMatch')}</p>
+              <p className="py-2 text-[15px] text-quiet">{t('library.noPlaylistsMatch')}</p>
             ) : (
               <div className="rows">
                 {visiblePlaylists.slice(0, playlistSlice.limit).map((p) => (
                   <div
                     key={p.id}
-                    className="flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
+                    className="flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
                   >
                     <div className="plate flex h-10 w-10 shrink-0 items-center justify-center rounded-cover">
                       <ListOrdered className="h-5 w-5" />
@@ -496,19 +456,17 @@ export function LibraryPage() {
           </section>
 
           <section>
-            <h2 className="section-title">
-              <Music2 /> {t('library.singles')}
-            </h2>
+            <h2 className="section-title">{t('library.singles')}</h2>
             {singles.length === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noSinglesFound')}</p>
+              <p className="py-2 text-[15px] text-quiet">{t('library.noSinglesFound')}</p>
             ) : visibleSingles.length === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">{t('library.noSinglesMatch')}</p>
+              <p className="py-2 text-[15px] text-quiet">{t('library.noSinglesMatch')}</p>
             ) : (
               <div className="rows">
                 {visibleSingles.slice(0, singleSlice.limit).map((s) => (
                   <div
                     key={s.id}
-                    className="flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
+                    className="flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
                   >
                     <div className="plate flex h-10 w-10 shrink-0 items-center justify-center rounded-cover">
                       <Music2 className="h-5 w-5" />
@@ -553,7 +511,7 @@ export function LibraryPage() {
       <Modal
         open={Boolean(deleteTarget)}
         onClose={closeDeleteModal}
-        className="max-w-md p-6"
+        className="max-w-md p-[var(--pad-dialog)]"
         label={t('library.confirmDeleteLabel')}
         placement="center"
       >
@@ -567,7 +525,7 @@ export function LibraryPage() {
 
           {deleteTarget?.kind === 'album' ? (
             <>
-              <h3 className="text-lg font-semibold leading-tight">
+              <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                 {t('library.deleteAlbumTitle', { name: albumTitle(deleteTarget.item) })}
               </h3>
               <p className="text-sm text-quiet">
@@ -576,7 +534,7 @@ export function LibraryPage() {
             </>
           ) : deleteTarget?.kind === 'song' ? (
             <>
-              <h3 className="text-lg font-semibold leading-tight">
+              <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                 {t('library.deleteSongTitle', { name: deleteTarget.item.songName })}
               </h3>
               <p className="text-sm text-quiet">
@@ -585,7 +543,7 @@ export function LibraryPage() {
             </>
           ) : deleteTarget?.kind === 'playlist' ? (
             <>
-              <h3 className="text-lg font-semibold leading-tight">
+              <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                 {t('library.deletePlaylistTitle', { name: deleteTarget.item.playlistName })}
               </h3>
               <p className="text-sm text-quiet">
@@ -607,5 +565,30 @@ export function LibraryPage() {
         </div>
       </Modal>
     </div>
+  )
+}
+
+function FindField({ value, onChange, onClose, autoFocus, className }: {
+  value: string
+  onChange: (value: string) => void
+  onClose?: () => void
+  autoFocus?: boolean
+  className?: string
+}) {
+  const { t } = useTranslation()
+  return (
+    <label className={cx('field items-center gap-2 !px-3.5 text-quiet md:rounded-[17px]', className)}>
+      <Search className="h-[19px] w-[19px] shrink-0" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && onClose?.()}
+        placeholder={t('library.find')}
+        aria-label={t('library.find')}
+        autoFocus={autoFocus}
+        className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-quiet md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
+      />
+    </label>
   )
 }

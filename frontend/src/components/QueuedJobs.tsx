@@ -76,7 +76,7 @@ export function QueuePage() {
           <Card className="mb-2 p-4 text-sm text-amber-500">{t('queue.pausedNotice')}</Card>
         )}
         {active.length === 0 ? (
-          <p className="px-2 py-2 text-[15px] text-quiet">{t('queue.nothingActive')}</p>
+          <p className="py-2 text-[15px] text-quiet">{t('queue.nothingActive')}</p>
         ) : (
           <div className="rows">
             {running.map((j) => (
@@ -103,7 +103,7 @@ export function QueuePage() {
           {t('queue.historyCount', { count: recent.length })}
         </h2>
         {recent.length === 0 ? (
-          <p className="px-2 py-2 text-[15px] text-quiet">
+          <p className="py-2 text-[15px] text-quiet">
             {t('queue.noCompletedDownloads')}
           </p>
         ) : (

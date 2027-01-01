@@ -5,11 +5,8 @@ import { useTranslation } from 'react-i18next'
 import {
   Cloud,
   CloudDownload,
-  CompactDisc as Disc3,
   Download,
-  Playlist as ListMusic,
   RefreshDouble as Loader2,
-  MusicNote as Music2,
   Refresh as RefreshCw,
   Xmark as X,
 } from 'iconoir-react'
@@ -21,8 +18,10 @@ import {
   type CloudLibraryAlbum,
   type CloudLibraryHealth,
   type CloudLibraryKind,
+  type CloudLibraryPage as CloudPage,
   type CloudLibraryPlaylist,
   type CloudLibrarySong,
+  type CloudLibrarySort,
   type Playlist,
   type QualityPreference,
   type Song,
@@ -31,18 +30,22 @@ import { AlbumCard } from '../components/AlbumCard'
 import { PlaylistCard } from '../components/PlaylistCard'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
+import { CategoryChip, CategoryRow } from '../components/CategoryChip'
 import { PageTitle } from '../components/PageTitle'
 import { Dots } from '../components/Dots'
 import { DownloadButton } from '../components/DownloadButton'
 import { Modal } from '../components/Modal'
 import { QualityPicker } from '../components/QualityPicker'
+import { SortButton } from '../components/SortButton'
 import { StaggeredItem, StaggeredList } from '../components/StaggeredList'
 import { useAppSettings } from '../hooks/useAppSettings'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useEventStream } from '../hooks/useEventStream'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
 import { useSongJob } from '../hooks/useQueue'
+import { useSort } from '../hooks/useSort'
 import { cx } from '../lib/cx'
+import { writeSort, type SortOption } from '../lib/sort'
 import { getViewCache, setViewCache } from '../lib/viewCache'
 
 type TabKey = CloudLibraryKind
@@ -79,6 +82,14 @@ function emptyTab<T>(): TabState<T> {
     loadingMore: false,
     error: null,
   }
+}
+
+const VIEW_TTL_MS = 5 * 60 * 1000
+// A list is paged, so what is loaded belongs to the order it was asked for in.
+const viewKey = (kind: TabKey, order: string) => `cloud:${kind}:${order}`
+
+function cachedTab<K extends TabKey>(kind: K, order: string): AllTabs[K] {
+  return getViewCache<AllTabs[K]>(viewKey(kind, order), VIEW_TTL_MS) || (emptyTab() as AllTabs[K])
 }
 
 const fetchers = {
@@ -127,10 +138,29 @@ export function CloudLibraryPage() {
   const cachedHealth = getViewCache<CloudLibraryHealth>('cloud:health', 5 * 60 * 1000)
   const [health, setHealth] = useState<CloudLibraryHealth | null>(cachedHealth)
   const [healthLoading, setHealthLoading] = useState(!cachedHealth)
+  // Until an order is picked none is asked for, and the list comes as Apple gives it.
+  const sortOptions: SortOption[] = [
+    { key: 'default', label: t('sort.appleOrder'), dir: null },
+    { key: 'added', label: t('sort.added'), dir: 'down', kind: 'date' },
+    { key: 'title', label: t('sort.title'), dir: 'up' },
+  ]
+  const sorts = {
+    albums: useSort('cloud-albums', sortOptions),
+    playlists: useSort('cloud-playlists', sortOptions),
+    songs: useSort('cloud-songs', sortOptions),
+  }
+  const [sort, setSort] = sorts[activeTab]
+  const order = writeSort(sort)
+  const ordersRef = useRef<Record<TabKey, string>>({
+    albums: writeSort(sorts.albums[0]),
+    playlists: writeSort(sorts.playlists[0]),
+    songs: writeSort(sorts.songs[0]),
+  })
+
   const [tabs, setTabs] = useState<AllTabs>(() => ({
-    albums: getViewCache<TabState<CloudLibraryAlbum>>('cloud:albums', 5 * 60 * 1000) || emptyTab<CloudLibraryAlbum>(),
-    playlists: getViewCache<TabState<CloudLibraryPlaylist>>('cloud:playlists', 5 * 60 * 1000) || emptyTab<CloudLibraryPlaylist>(),
-    songs: getViewCache<TabState<CloudLibrarySong>>('cloud:songs', 5 * 60 * 1000) || emptyTab<CloudLibrarySong>(),
+    albums: cachedTab('albums', ordersRef.current.albums),
+    playlists: cachedTab('playlists', ordersRef.current.playlists),
+    songs: cachedTab('songs', ordersRef.current.songs),
   }))
   const [confirmKind, setConfirmKind] = useState<TabKey | null>(null)
   const [bulkRunning, setBulkRunning] = useState<TabKey | null>(null)
@@ -149,11 +179,7 @@ export function CloudLibraryPage() {
   const [bulkQuality, setBulkQuality] = useState<QualityPreference>('flac')
 
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const inFlightRef = useRef<Record<TabKey, Set<number>>>({
-    albums: new Set(),
-    playlists: new Set(),
-    songs: new Set(),
-  })
+  const inFlightRef = useRef(new Set<string>())
 
   const checkHealth = useCallback(async (silent = false) => {
     if (!silent) setHealthLoading(true)
@@ -174,11 +200,18 @@ export function CloudLibraryPage() {
         offset?: number,
         limit?: number,
         refresh?: boolean,
-      ) => Promise<{ items: AnyItem[]; next: number | null; total: number | null }>
+        sort?: CloudLibrarySort,
+      ) => Promise<CloudPage<AnyItem>>
       const offset = mode === 'reset' ? 0 : tabs[kind].next ?? 0
-      const inflight = inFlightRef.current[kind]
-      if (inflight.has(offset)) return
-      inflight.add(offset)
+      const [asked] = sorts[kind]
+      const { key, dir } = asked
+      const view = viewKey(kind, writeSort(asked))
+      // An answer for an order no longer picked is not drawn.
+      const late = () => ordersRef.current[kind] !== writeSort(asked)
+      const inflight = inFlightRef.current
+      const request = `${view}:${offset}`
+      if (late() || inflight.has(request)) return
+      inflight.add(request)
       setTabs((prev) => ({
         ...prev,
         [kind]: {
@@ -189,9 +222,20 @@ export function CloudLibraryPage() {
         },
       }))
       try {
-        const page = await fetcher(offset, PAGE_SIZE, forceRefresh)
+        const page = await fetcher(offset, PAGE_SIZE, forceRefresh, dir ? { key, dir } : undefined)
+        if (late()) return
+        // Apple refused the order: go back to its own rather than show a wrong name over the list.
+        if (page.sorted === false) {
+          const [standard] = sortOptions
+          sorts[kind][1](standard)
+          ordersRef.current[kind] = writeSort(standard)
+          setTabs((prev) => ({ ...prev, [kind]: cachedTab(kind, writeSort(standard)) }))
+          return
+        }
         setTabs((prev) => {
           const current = prev[kind]
+          // The list was started over meanwhile and this page no longer follows its end.
+          if (mode === 'append' && current.next !== offset) return prev
           const merged =
             mode === 'reset' ? page.items : [...current.items, ...page.items]
           const nextTab = {
@@ -202,13 +246,14 @@ export function CloudLibraryPage() {
             loadingMore: false,
             error: null,
           }
-          setViewCache(`cloud:${kind}`, nextTab)
+          setViewCache(view, nextTab)
           return {
             ...prev,
             [kind]: nextTab,
           }
         })
       } catch (err: any) {
+        if (late()) return
         setTabs((prev) => ({
           ...prev,
           [kind]: {
@@ -219,7 +264,7 @@ export function CloudLibraryPage() {
           },
         }))
       } finally {
-        inflight.delete(offset)
+        inflight.delete(request)
       }
     },
     [tabs],
@@ -242,7 +287,7 @@ export function CloudLibraryPage() {
       void loadPage(activeTab, 'reset', false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, health?.available])
+  }, [activeTab, order, health?.available])
 
   useEffect(() => {
     const node = sentinelRef.current
@@ -258,7 +303,7 @@ export function CloudLibraryPage() {
     obs.observe(node)
     return () => obs.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, tabs[activeTab].next, tabs[activeTab].loading, tabs[activeTab].loadingMore])
+  }, [activeTab, order, tabs[activeTab].next, tabs[activeTab].loading, tabs[activeTab].loadingMore])
 
   useEventStream((type, data) => {
     if (type !== 'cloud-library.download-all.progress') return
@@ -278,6 +323,16 @@ export function CloudLibraryPage() {
       queued: payload.queued,
     })
   })
+
+  // Another order is another list, from its first page.
+  const changeSort = (next: typeof sort) => {
+    setSort(next)
+    ordersRef.current[activeTab] = writeSort(next)
+    setTabs((prev) => ({
+      ...prev,
+      [activeTab]: { ...cachedTab(activeTab, writeSort(next)), total: prev[activeTab].total },
+    }))
+  }
 
   const refresh = () => loadPage(activeTab, 'reset', true)
 
@@ -327,7 +382,8 @@ export function CloudLibraryPage() {
   const hasItems = activeState.items.length > 0
   const neverFetched =
     activeState.total === null && activeState.items.length === 0 && !activeState.error
-  const showSkeleton = (activeState.loading || neverFetched) && !hasItems
+  const showSkeleton = (activeState.loading || neverFetched || activeState.next === 0) && !activeState.error && !hasItems
+  const isEmpty = !hasItems && !showSkeleton && !activeState.error
   const totalLabel = activeState.total !== null ? activeState.total : activeState.items.length
 
   return (
@@ -372,29 +428,17 @@ export function CloudLibraryPage() {
 
       <PageTitle
         sub={
-          <div className="flex flex-wrap gap-1" role="group" aria-label={t('cloudLibrary.librarySectionAriaLabel')}>
-            <CatPill
-              label={t('cloudLibrary.albumsLabel')}
-              icon={Disc3}
-              active={activeTab === 'albums'}
-              onClick={() => setActiveTab('albums')}
-              count={tabs.albums.total ?? tabs.albums.items.length}
-            />
-            <CatPill
-              label={t('cloudLibrary.playlistsLabel')}
-              icon={ListMusic}
-              active={activeTab === 'playlists'}
-              onClick={() => setActiveTab('playlists')}
-              count={tabs.playlists.total ?? tabs.playlists.items.length}
-            />
-            <CatPill
-              label={t('cloudLibrary.songsLabel')}
-              icon={Music2}
-              active={activeTab === 'songs'}
-              onClick={() => setActiveTab('songs')}
-              count={tabs.songs.total ?? tabs.songs.items.length}
-            />
-          </div>
+          <CategoryRow label={t('cloudLibrary.librarySectionAriaLabel')}>
+            {TAB_KEYS.map((kind) => (
+              <CategoryChip
+                key={kind}
+                label={t(`cloudLibrary.${kind}Label`)}
+                active={activeTab === kind}
+                onClick={() => setActiveTab(kind)}
+                count={tabs[kind].total ?? tabs[kind].items.length}
+              />
+            ))}
+          </CategoryRow>
         }
         aside={
           <>
@@ -430,17 +474,23 @@ export function CloudLibraryPage() {
         {t('cloudLibrary.pageTitle')}
       </PageTitle>
 
+      {!isEmpty && (
+        <div className="list-bar !mb-0">
+          <SortButton value={sort} options={sortOptions} onChange={changeSort} />
+        </div>
+      )}
+
       {activeState.error && <Badge variant="bad">{activeState.error}</Badge>}
 
       {showSkeleton ? (
         activeTab === 'songs' ? <SongSkeletonList /> : <SkeletonGrid />
-      ) : !hasItems ? (
+      ) : isEmpty ? (
         <div className="empty-note">
           <div className="flex max-w-md flex-col items-center gap-2">
-            <div className="mb-2 grid h-16 w-16 place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-7 [&_svg]:w-7">
+            <div className="mb-4 grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-8 [&_svg]:w-8">
               <Cloud className="h-5 w-5" />
             </div>
-            <h2 className="text-[19px] font-semibold tracking-[-0.2px] text-white">{t('cloudLibrary.emptyTitle')}</h2>
+            <h2 className="font-display text-[22px] font-bold leading-[30px] text-white">{t('cloudLibrary.emptyTitle')}</h2>
             <p className="text-sm text-quiet">
               {t('cloudLibrary.emptyBody', { kind: kindLowerLabel(t, activeTab) })}
             </p>
@@ -469,7 +519,7 @@ export function CloudLibraryPage() {
         label={t('cloudLibrary.confirmDownloadAllLabel')}
         className="!max-w-[26rem]"
       >
-        <div className="p-6">
+        <div className="p-[var(--pad-dialog)]">
           <div className="flex items-start gap-4">
             <div
               className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet"
@@ -478,7 +528,7 @@ export function CloudLibraryPage() {
               <CloudDownload className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                 {confirmKind ? t('cloudLibrary.downloadAllHeading', { kind: kindLowerLabel(t, confirmKind) }) : ''}
               </h2>
               <p className="mt-1 text-sm text-quiet">
@@ -544,10 +594,10 @@ function NotConnectedScreen({
     <div className="w-full">
       <div className="empty-note">
         <div className="flex max-w-md flex-col items-center gap-2">
-          <div className="mb-2 grid h-16 w-16 place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-7 [&_svg]:w-7">
+          <div className="mb-4 grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-8 [&_svg]:w-8">
             <Cloud className="h-5 w-5" />
           </div>
-          <h2 className="text-[19px] font-semibold tracking-[-0.2px] text-white">{headline}</h2>
+          <h2 className="font-display text-[22px] font-bold leading-[30px] text-white">{headline}</h2>
           <p className="text-sm text-quiet">{body}</p>
           <div className="flex flex-wrap justify-center gap-2 pt-2">
             <Link
@@ -564,38 +614,6 @@ function NotConnectedScreen({
         </div>
       </div>
     </div>
-  )
-}
-
-function CatPill({
-  label,
-  icon: Icon,
-  active,
-  onClick,
-  count,
-}: {
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-  active: boolean
-  onClick: () => void
-  count?: number | null
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cx(
-        'chip select-none',
-        active && 'on',
-      )}
-    >
-      <Icon className="h-3.5 w-3.5" />
-      {label}
-      {typeof count === 'number' && count > 0 && (
-        <span className="text-quiet text-[11px] font-normal">{count}</span>
-      )}
-    </button>
   )
 }
 
@@ -741,7 +759,7 @@ function CloudSongRow({ song }: { song: CloudLibrarySong }) {
     isSongInLibrary(songLookup) || (albumLookup ? isAlbumInLibrary(albumLookup) : false)
 
   return (
-    <div className="group relative flex min-h-[60px] items-center gap-3 rounded-[14px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
+    <div className="group relative flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
       <div className="plate relative h-10 w-10 shrink-0 overflow-hidden rounded-cover">
         {thumb && (
           <img src={thumb} alt="" className="h-full w-full object-cover" />
