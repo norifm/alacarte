@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/hero-album.png" width="100%" alt="Album page of Casiopea in alacarte while its tracks are downloading">
+  <img src="assets/hero-home.png" width="100%" alt="alacarte's home with Japanese jazz albums downloading, just added and new from followed artists">
 </p>
 
 ## What it is
@@ -31,13 +31,14 @@ alacarte is a browser-based tool that downloads lossless audio from Apple Music,
 - **Lyrics:** embedded lyrics and sidecar `.lrc` files (needs a `media-user-token`).
 - **Queuing:** single tracks, whole albums, playlists, or a bulk pick of an artist's discography (LPs / EPs / Singles).
 - **Library awareness:** what's already in your library is marked, so nothing is downloaded twice.
+- **Sorting:** by release date, title, artist and more on every list. Each list remembers its order.
 - **Quality upgrades:** the Downloads page shows the format of every album and single, and can replace AAC, MP3, Opus and Ogg files with the lossless version from Apple Music.
 - **Explicit / clean:** Apple lists both as separate albums; pick one in Settings, or show both.
 - **Following:** follow an artist to download new releases as they drop, or a playlist to download what's added to it. The check runs on a schedule that scales with how many you follow, to stay under Apple's limits. The playlist list view downloads the missing tracks of many playlists at once.
 
 Settings → Library maintenance fixes artist credits, lyrics and tags for tracks that are already in your library.
 
-By default output lands in `/music/<Artist>/<Album>/01. Track.flac` (or `/music/<Artist>/Singles/` for songs with no album). Settings → Library output can set another `artist/album/file` scheme, such as `$artist/$album ($year)/$track. $title`, and can use the first album artist for both the artist folder and the `ALBUMARTIST` tag (while keeping all album artists in `ALBUMARTISTS`). Changing the scheme or the primary-artist option asks before updating albums that are already on disk. A later download of one of those albums still fills its current folder. Playlist downloads are merged into that same artist/album library and also emit `/music/Playlists/<Playlist>.m3u8` with relative paths so Jellyfin/Navidrome can import playlist order.
+By default output lands in `/music/<Artist>/<Album>/01. Track.flac` (or `/music/<Artist>/Singles/` for songs with no album). Settings → Library can set another `artist/album/file` scheme, such as `$artist/$album ($year)/$track. $title`, and can use the first album artist for both the artist folder and the `ALBUMARTIST` tag (while keeping all album artists in `ALBUMARTISTS`). Changing the scheme or the primary-artist option asks before updating albums that are already on disk. A later download of one of those albums still fills its current folder. Playlist downloads are merged into that same artist/album library and also emit `/music/Playlists/<Playlist>.m3u8` with relative paths so Jellyfin/Navidrome can import playlist order.
 
 ---
 
@@ -56,6 +57,14 @@ By default output lands in `/music/<Artist>/<Album>/01. Track.flac` (or `/music/
       <br />
       <b>Complete system visibility</b><br />
       Live job tracking, health checks and the backend's log as it happens.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="./assets/album-page.png" alt="Album page of Casiopea's Super Flight while it is downloading" />
+      <br />
+      <b>Pages that take the color of the cover</b><br />
+      Albums, artists and playlists share one look, with the download right in the button.
     </td>
   </tr>
 </table>
@@ -131,8 +140,8 @@ Wrapper response type 4 is a generic StoreServices failure, not a wrong password
 
 ## Language support
 
-- **Language** (Settings → Catalog) sets the language of the UI: English, Chinese (Simplified or Traditional), Japanese, Korean, Spanish or French. "Follow system default" uses your browser's language and falls back to English.
-- **Naming language** (Settings → Library output) decides which language song, album and artist names are saved in:
+- **Language** (Settings → Appearance) sets the language of the UI: English, Chinese (Simplified or Traditional), Japanese, Korean, Spanish or French. "Follow system default" uses your browser's language and falls back to English.
+- **Naming language** (Settings → Library) decides which language song, album and artist names are saved in:
   - **Display** (default): the names shown in your catalog language, exactly as before.
   - **Original if accepted**: the original-language name when its language is in your accepted list, e.g. `泡沫` instead of `Bubbles`.
   - **Dual**: both, e.g. `Bubbles (泡沫)`.
@@ -147,7 +156,7 @@ The "original" name is what Apple shows in your storefront's own language, so th
 
 **Storage** - Lossless albums are ~300–600 MB each.
 - By default, temporary staging is written to `/tmp/alacarte-staging` while jobs run.
-- You can switch staging location in Settings → Library output.
+- You can switch staging location in Settings → Library.
 - Stale job staging folders older than 24 hours are pruned on app boot and every 6 hours afterwards.
 - If your host's `/tmp` is tmpfs (RAM-backed), large downloads can exhaust memory. Either bind-mount a disk path to `/tmp/alacarte-staging` in your compose override, or toggle "Store temp staging inside music library" on.
 - If you intentionally point staging inside your music library, configure your scanner to ignore hidden directories.
