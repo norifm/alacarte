@@ -30,6 +30,7 @@ import { COVER_SIZES, libraryCover } from '../lib/libraryCovers.mjs'
 import { triggerNavidromeScan } from '../lib/navidromeApi.mjs'
 import { activeUpgradeIds, enqueueUpgrades, upgradeQuality } from '../lib/queue.mjs'
 import {
+  autoCheckUpgrades,
   checkedUpgradeGroups,
   startUpgradeCheck,
   stopUpgradeCheck,
@@ -247,11 +248,13 @@ libraryRouter.post('/presence', async (req, res) => {
 })
 
 // The lossy files of the library and how many of them Apple Music is known to
-// have in lossless.
+// have in lossless. Asking also starts the check of new ones.
 libraryRouter.get('/upgrades', async (_req, res) => {
   try {
     const active = activeUpgradeIds()
-    const groups = (await checkedUpgradeGroups()).map(({ files, upgradeable, unchecked, ...group }) => ({
+    const checked = await checkedUpgradeGroups()
+    autoCheckUpgrades(checked)
+    const groups = checked.map(({ files, upgradeable, unchecked, ...group }) => ({
       ...group,
       trackCount: files.length,
       upgradeable: upgradeable.length,
@@ -264,9 +267,9 @@ libraryRouter.get('/upgrades', async (_req, res) => {
   }
 })
 
-libraryRouter.post('/upgrades/check', async (req, res) => {
+libraryRouter.post('/upgrades/check', async (_req, res) => {
   try {
-    res.status(202).json(await startUpgradeCheck({ again: req.body?.again === true }))
+    res.status(202).json(await startUpgradeCheck())
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
