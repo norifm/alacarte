@@ -416,6 +416,8 @@ input[type='range']::-moz-range-thumb {
     justify-content: space-between;
     gap: 12px 16px;
     margin: 6px 0 -2px;
+    /* As tall as with a glyph beside the title, so every page's title stands at the same height. */
+    min-height: 48px;
   }
 
   .page-head h1 {
@@ -515,11 +517,11 @@ input[type='range']::-moz-range-thumb {
     }
 
     .list-page > .page-head {
-      margin-bottom: 13px;
+      margin: -3px 0 13px;
     }
 
     .list-page > .page-head.with-tabs {
-      margin: -3px 0 1px;
+      margin-bottom: 1px;
     }
 
     .list-page > section {
@@ -1467,6 +1469,112 @@ input[type='range']::-moz-range-thumb {
       grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
       gap: 24px 22px;
     }
+  }
+
+  /* The same cards in one row that scrolls sideways: whole ones between the gutters on a wide window, and on a
+     phone running out to the window's edges. */
+  .shelf {
+    position: relative;
+  }
+
+  .shelf-row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 148px;
+    gap: 12px;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+
+  .shelf-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .shelf-row > * {
+    scroll-snap-align: start;
+  }
+
+  .shelf-arrow {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    .shelf-row {
+      grid-auto-columns: var(--side);
+      gap: 22px;
+      margin-inline: -22px;
+      padding-inline: 22px;
+      scroll-padding-inline: 22px;
+    }
+
+    /* Over the gutters, level with the middle of a cover. */
+    .shelf-arrow {
+      position: absolute;
+      top: calc(var(--side) / 2 - 17px);
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--chrome);
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--page) 85%, transparent);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease-out;
+    }
+
+    .shelf-arrow:hover {
+      background: var(--surface);
+    }
+
+    .shelf-arrow svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .shelf-arrow.back {
+      left: -17px;
+    }
+
+    .shelf-arrow.on {
+      right: -17px;
+    }
+
+    .shelf:hover .shelf-arrow.shown {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  /* Over the cover of one in the queue, its ring while it is downloaded. */
+  .card-wait {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .card-wait svg {
+    width: 34%;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 3;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+  }
+
+  .card-wait circle:first-child {
+    opacity: 0.3;
+  }
+
+  .card-wait circle:last-child {
+    transition: stroke-dasharray 300ms ease-out;
   }
 
   .card-cover {

@@ -38,6 +38,7 @@ function lazyPage(load: () => Promise<ComponentType>) {
   })
 }
 
+const QueuePage = lazyPage(() => routeLoaders.queue().then((m) => m.QueuePage))
 const SearchPage = lazyPage(() => routeLoaders.search().then((m) => m.SearchPage))
 const LibraryPage = lazyPage(() => routeLoaders.library().then((m) => m.LibraryPage))
 const AlbumPage = lazyPage(() => routeLoaders.album().then((m) => m.AlbumPage))
@@ -244,6 +245,7 @@ function AuthedApp() {
                 typed stays when the category changes. */}
             <Routes location={location} key={location.pathname.replace(/^\/settings\/.*/, '/settings')}>
               <Route path="/" element={<PageWrapper><HomePage /></PageWrapper>} />
+              <Route path="/queue" element={<PageWrapper><QueuePage /></PageWrapper>} />
               <Route path="/search" element={<PageWrapper><SearchPage /></PageWrapper>} />
               <Route path="/library" element={<PageWrapper><LibraryPage /></PageWrapper>} />
               <Route path="/following" element={<PageWrapper><FollowingPage /></PageWrapper>} />
@@ -266,7 +268,7 @@ function AuthedApp() {
 }
 
 /** Pages reached from another one, which offer a way back; the sections in the chrome do not. */
-const DETAIL = /^\/(album|artist|playlist|curator|label)\//
+const DETAIL = /^\/((album|artist|playlist|curator|label)\/|queue\/?$)/
 
 /** Lists of covers and rows, which take the whole window; the rest stand in the top bar's column. */
-const WIDE = /^\/(library|cloud-library|following)\/?$/
+const WIDE = /^\/(queue|search|library|cloud-library|imports|following)?\/?$/

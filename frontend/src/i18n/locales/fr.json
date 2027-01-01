@@ -469,6 +469,7 @@
     "version": "Version {{format}}",
     "cancelled": "Annulé",
     "cancel": "Annuler",
+    "cancelNamed": "Annuler {{name}}",
     "moveToTop": "Placer en tête",
     "dragToReorder": "Glisser pour réordonner"
   },
@@ -514,9 +515,13 @@
     "singlesEpsHint": "Sorties courtes uniquement"
   },
   "home": {
-    "title": "Bonne écoute",
-    "active": "Actif",
-    "recentlyImported": "Récemment importés",
+    "downloading": "Téléchargement en cours",
+    "justAdded": "Ajouts récents",
+    "newReleases": "Nouveautés des artistes que vous suivez",
+    "showQueue": "Afficher la file",
+    "problems_one": "{{count}} téléchargement a rencontré un problème",
+    "problems_other": "{{count}} téléchargements ont rencontré un problème",
+    "tryAgain": "Réessayer",
     "abortAll": "Tout annuler",
     "noActiveDownloads": "Rien ne se télécharge actuellement.",
     "noRecentDownloads": "Aucun téléchargement terminé pour le moment.",
@@ -580,6 +585,8 @@
     "nothingHas": "Rien ici ne contient « {{query}} »."
   },
   "queue": {
+    "title": "File d’attente",
+    "history": "Historique",
     "pause": "Mettre la file en pause",
     "resume": "Reprendre la file",
     "pausedNotice": "File en pause. Le téléchargement en cours se termine, rien de nouveau ne démarre tant que vous ne reprenez pas.",

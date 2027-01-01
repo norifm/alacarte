@@ -18,9 +18,11 @@ type Props = {
   album: Album
   alreadyInLibrary?: boolean
   hideArtist?: boolean
+  /** When it came out, before the artist and in place of the year. */
+  when?: string
 }
 
-export const AlbumCard = memo(function AlbumCard({ album, alreadyInLibrary = false, hideArtist = false }: Props) {
+export const AlbumCard = memo(function AlbumCard({ album, alreadyInLibrary = false, hideArtist = false, when }: Props) {
   const { t } = useTranslation()
   const { ready, isAlbumInLibrary, verifyAlbumPresence, getAlbumTrackPresence } = useLibraryPresence()
   const appSettings = useAppSettings()
@@ -67,6 +69,7 @@ export const AlbumCard = memo(function AlbumCard({ album, alreadyInLibrary = fal
       }
       line={
         <>
+          {when && (hideArtist ? when : `${when} · `)}
           {!hideArtist && (
             <ResolvedMediaLink
               kind="artist"
@@ -77,7 +80,7 @@ export const AlbumCard = memo(function AlbumCard({ album, alreadyInLibrary = fal
               {album.artistName}
             </ResolvedMediaLink>
           )}
-          {album.year ? (hideArtist ? album.year : ` · ${album.year}`) : ''}
+          {!when && album.year ? (hideArtist ? album.year : ` · ${album.year}`) : ''}
         </>
       }
       action={

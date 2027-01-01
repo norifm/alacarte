@@ -468,6 +468,7 @@
     "version": "{{format}} 版本",
     "cancelled": "已取消",
     "cancel": "取消",
+    "cancelNamed": "取消 {{name}}",
     "moveToTop": "移到顶部",
     "dragToReorder": "拖动以排序"
   },
@@ -513,9 +514,12 @@
     "singlesEpsHint": "仅短篇幅发行内容"
   },
   "home": {
-    "title": "畅听愉快",
-    "active": "进行中",
-    "recentlyImported": "最近导入",
+    "downloading": "正在下载",
+    "justAdded": "最近添加",
+    "newReleases": "关注的艺人新作",
+    "showQueue": "查看队列",
+    "problems_other": "{{count}} 个下载出现问题",
+    "tryAgain": "重试",
     "abortAll": "全部中止",
     "noActiveDownloads": "当前没有正在进行的下载。",
     "noRecentDownloads": "尚无已完成的下载。",
@@ -577,6 +581,8 @@
     "nothingHas": "这里没有包含“{{query}}”的内容。"
   },
   "queue": {
+    "title": "队列",
+    "history": "历史记录",
     "pause": "暂停队列",
     "resume": "继续队列",
     "pausedNotice": "队列已暂停。当前下载会完成，恢复前不会开始新的下载。",

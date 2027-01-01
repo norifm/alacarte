@@ -469,6 +469,7 @@
     "version": "{{format}} version",
     "cancelled": "Cancelled",
     "cancel": "Cancel",
+    "cancelNamed": "Cancel {{name}}",
     "moveToTop": "Move to top",
     "dragToReorder": "Drag to reorder"
   },
@@ -514,9 +515,13 @@
     "singlesEpsHint": "Short-form releases only"
   },
   "home": {
-    "title": "Good listening",
-    "active": "Active",
-    "recentlyImported": "Recently imported",
+    "downloading": "Downloading",
+    "justAdded": "Just added",
+    "newReleases": "New from artists you follow",
+    "showQueue": "Show the queue",
+    "problems_one": "{{count}} download had problems",
+    "problems_other": "{{count}} downloads had problems",
+    "tryAgain": "Try again",
     "abortAll": "Abort all",
     "noActiveDownloads": "Nothing downloading right now.",
     "noRecentDownloads": "No completed downloads yet.",
@@ -580,6 +585,8 @@
     "nothingHas": "Nothing here has “{{query}}” in it."
   },
   "queue": {
+    "title": "Queue",
+    "history": "History",
     "pause": "Pause queue",
     "resume": "Resume queue",
     "pausedNotice": "Queue paused. The current download finishes, nothing new starts until you resume.",

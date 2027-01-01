@@ -54,7 +54,10 @@ loadSecretsAtBoot(tmpConfig)
 await writeSettings({ autoDownloadsEnabled: true })
 
 const { invalidateArtistCatalog } = await import('../lib/artistCatalogCache.mjs')
-const { readFollowingStore } = await import('../lib/followedArtistsStore.mjs')
+const { listFollowedArtists, listNewestReleases, readFollowingStore, updateFollowedArtist } = await import(
+  '../lib/followedArtistsStore.mjs'
+)
+const { onEvent } = await import('../lib/eventBus.mjs')
 const { runAutoDownloadCheck } = await import('../lib/autoDownloads.mjs')
 const { setQueuePaused, cancelAllJobs, __test__ } = await import('../lib/queue.mjs')
 setQueuePaused(true)
@@ -119,4 +122,26 @@ test('a new release missing from the popularity list is found in the newest view
   })
   assert.deepEqual(queued, ['album', 'single'])
   assert.equal(artist.totalReleaseCount, 4)
+})
+
+test('the latest releases are kept by a check and read again when they are old', async () => {
+  const names = async () => (await listNewestReleases()).map((album) => album.id)
+  await check({ list: [release('b', '2026-07-01'), release('soon', '2999-01-01'), release('c', '2026-08-01'), release('a', '2025-01-01')] })
+  assert.deepEqual(await names(), ['c', 'b', 'a'])
+  assert.equal('newest' in (await listFollowedArtists())[0], false)
+
+  // A day later another look finds the new one, without keeping the page waiting.
+  await updateFollowedArtist('art1', { newestAt: Date.now() - 25 * 60 * 60 * 1000 })
+  invalidateArtistCatalog()
+  listed = [release('d', '2026-09-01'), ...listed]
+  const announced = new Promise((resolve) => {
+    const off = onEvent((evt) => {
+      if (evt.type !== 'following.releases') return
+      off()
+      resolve()
+    })
+  })
+  assert.deepEqual(await names(), ['c', 'b', 'a'])
+  await announced
+  assert.deepEqual(await names(), ['d', 'c', 'b', 'a'])
 })

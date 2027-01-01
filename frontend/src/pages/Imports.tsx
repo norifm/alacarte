@@ -4,11 +4,12 @@ import { PagePlus as FileUp, Refresh as RefreshCw, Trash } from "iconoir-react";
 
 import { api, type ImportedFile } from "../api/client";
 import { Button } from "../components/Button";
-import { Dots } from "../components/Dots";
+import { ListRow, RowArt } from "../components/ListRow";
+import { Sketch } from "../components/Sketch";
 import { Empty } from "../components/Empty";
 import { PageAction } from "../components/PageAction";
 import { PageTitle } from "../components/PageTitle";
-import i18n from "../i18n";
+import { formatRelativeTime } from "../lib/format";
 
 export function ImportsPage() {
     const { t } = useTranslation();
@@ -99,7 +100,7 @@ export function ImportsPage() {
     };
 
     return (
-        <div className="plates">
+        <div className="list-page">
             <PageTitle
                 aside={
                     !loading &&
@@ -126,15 +127,13 @@ export function ImportsPage() {
             />
 
             {error && (
-                <p role="alert" className="mt-[22px] text-[13px] leading-[17px] text-rose-500 [overflow-wrap:anywhere]">
+                <p role="alert" className="mb-3.5 text-[13px] leading-[17px] text-rose-500 [overflow-wrap:anywhere]">
                     {error}
                 </p>
             )}
 
             {loading ? (
-                <div className="flex justify-center py-16" aria-label={t("imports.loading")}>
-                    <Dots />
-                </div>
+                <Sketch kind="rows" />
             ) : files.length === 0 ? (
                 <Empty icon={FileUp} title={t("imports.empty")} body={t("imports.emptyBody")}>
                     <Button variant="primary" onClick={pickFiles} disabled={uploading}>
@@ -142,7 +141,7 @@ export function ImportsPage() {
                     </Button>
                 </Empty>
             ) : (
-                <div className="grouped mt-[22px]">
+                <div className="rows">
                     {files.map((file) => (
                         <ImportedFileRow
                             key={file.id}
@@ -194,58 +193,40 @@ function ImportedFileRow({
         failed > 0 && t("imports.failed", { count: failed }),
     ].filter(Boolean);
     return (
-        <div className="group-row !pr-1.5">
-            <FileUp aria-hidden />
-            <span className="words">
-                <span>{file.name}</span>
-                <span className="sub">
-                    {holds.length > 0 ? holds.join(" · ") : t("imports.linkCount", { count: counts.links })}
-                </span>
-                <span className="sub">{came.join(" · ")}</span>
-                {wrong.length > 0 && <span className="sub !text-amber-500">{wrong.join(" · ")}</span>}
-            </span>
-            <span className="flex shrink-0">
-                <button
-                    type="button"
-                    onClick={onRerun}
-                    disabled={running || removing}
-                    aria-label={running ? t("imports.resyncing") : t("imports.resync")}
-                    data-hint=""
-                    className="glyph quiet h-10 w-10"
-                >
-                    <RefreshCw className={running ? "h-5 w-5 animate-spin" : "h-5 w-5"} />
-                </button>
-                <button
-                    type="button"
-                    onClick={onRemove}
-                    disabled={running || removing}
-                    aria-label={t("imports.remove")}
-                    data-hint=""
-                    className="glyph quiet h-10 w-10"
-                >
-                    <Trash className="h-5 w-5" />
-                </button>
-            </span>
-        </div>
+        <ListRow
+            art={<RowArt fallback={<FileUp />} />}
+            title={file.name}
+            by={holds.length > 0 ? holds.join(" · ") : t("imports.linkCount", { count: counts.links })}
+            more={
+                <>
+                    {came.join(" · ")}
+                    {wrong.length > 0 && <span className="text-amber-500"> · {wrong.join(" · ")}</span>}
+                </>
+            }
+            end={
+                <>
+                    <button
+                        type="button"
+                        onClick={onRerun}
+                        disabled={running || removing}
+                        aria-label={running ? t("imports.resyncing") : t("imports.resync")}
+                        data-hint=""
+                        className="glyph row-tool"
+                    >
+                        <RefreshCw className={running ? "animate-spin" : undefined} />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onRemove}
+                        disabled={running || removing}
+                        aria-label={t("imports.remove")}
+                        data-hint=""
+                        className="glyph row-tool"
+                    >
+                        <Trash />
+                    </button>
+                </>
+            }
+        />
     );
-}
-
-function formatRelativeTime(ts: number) {
-    const diff = Date.now() - ts;
-    if (diff < 10_000) return i18n.t("following.relativeJustNow");
-    if (diff < 60_000)
-        return i18n.t("following.relativeSecondsAgo", {
-            count: Math.round(diff / 1000),
-        });
-    if (diff < 3_600_000)
-        return i18n.t("following.relativeMinutesAgo", {
-            count: Math.round(diff / 60_000),
-        });
-    if (diff < 86_400_000)
-        return i18n.t("following.relativeHoursAgo", {
-            count: Math.round(diff / 3_600_000),
-        });
-    return i18n.t("following.relativeDaysAgo", {
-        count: Math.round(diff / 86_400_000),
-    });
 }

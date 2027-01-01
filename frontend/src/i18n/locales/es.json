@@ -469,6 +469,7 @@
     "version": "Versión {{format}}",
     "cancelled": "Cancelado",
     "cancel": "Cancelar",
+    "cancelNamed": "Cancelar {{name}}",
     "moveToTop": "Mover arriba del todo",
     "dragToReorder": "Arrastra para reordenar"
   },
@@ -514,9 +515,13 @@
     "singlesEpsHint": "Solo lanzamientos de formato corto"
   },
   "home": {
-    "title": "Buena escucha",
-    "active": "Activo",
-    "recentlyImported": "Importado recientemente",
+    "downloading": "Descargando",
+    "justAdded": "Añadido recientemente",
+    "newReleases": "Novedades de artistas que sigues",
+    "showQueue": "Ver la cola",
+    "problems_one": "{{count}} descarga tuvo problemas",
+    "problems_other": "{{count}} descargas tuvieron problemas",
+    "tryAgain": "Reintentar",
     "abortAll": "Cancelar todo",
     "noActiveDownloads": "No hay nada descargándose en este momento.",
     "noRecentDownloads": "Aún no hay descargas completadas.",
@@ -580,6 +585,8 @@
     "nothingHas": "Nada aquí contiene «{{query}}»."
   },
   "queue": {
+    "title": "Cola",
+    "history": "Historial",
     "pause": "Pausar cola",
     "resume": "Reanudar cola",
     "pausedNotice": "Cola en pausa. La descarga actual termina y no empieza ninguna nueva hasta que la reanudes.",

@@ -709,6 +709,8 @@ function jobPublic(j) {
     playlistId: j.playlistId || null,
     libraryPlaylistId: j.libraryPlaylistId || null,
     albumTitle: j.albumTitle,
+    // A song job goes by the song's name; this is its album's.
+    albumName: j.resolvedAlbumTitle || null,
     artist: j.artist,
     artistId: j.artistId || null,
     artworkUrl: j.artworkUrl,
@@ -723,6 +725,8 @@ function jobPublic(j) {
     quality: j.quality,
     variant: j.variant || null,
     unavailable: Boolean(j.unavailable),
+    // Asked for by octo-fiesta, which also retries it.
+    forOcto: Boolean(j.forOcto),
     // Finished, but some tracks are missing.
     partial: j.status === 'done' && (j.stats?.failedTracks || 0) > 0,
     queueSeq: queueSeq(j),

@@ -33,10 +33,13 @@ export function ListRow({ art, title, by, more, end }: Props) {
 }
 
 /** A picture, or what stands in for it when there is none or it doesn't load. */
-export function Picture({ src, fallback }: { src?: string | null; fallback?: React.ReactNode }) {
+export function Picture({ src, fallback, ...img }: {
+  src?: string | null
+  fallback?: React.ReactNode
+} & Pick<React.ImgHTMLAttributes<HTMLImageElement>, 'srcSet' | 'sizes' | 'className'>) {
   const [missing, setMissing] = useState<string | null>(null)
   if (!src || missing === src) return fallback
-  return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setMissing(src)} />
+  return <img {...img} src={src} alt="" loading="lazy" decoding="async" onError={() => setMissing(src)} />
 }
 
 type RowArtProps = { artwork?: string | null; src?: string | null; to?: string | null; fallback?: React.ReactNode }

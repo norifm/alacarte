@@ -46,7 +46,7 @@ export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }:
       : null
 
   return (
-    <div className="group flex items-center gap-2.5 rounded-[inherit] px-2 py-1.5 hover:bg-[var(--hover)] md:gap-3 md:py-[7px]">
+    <div className="group flex items-center gap-2.5 rounded-[10px] md:rounded-[7px] px-2 py-1.5 hover:bg-[var(--hover)] md:gap-3 md:py-[7px]">
       {dragHandle}
       <div className="plate h-10 w-10 shrink-0 overflow-hidden rounded-cover">
         {job.artworkUrl ? (

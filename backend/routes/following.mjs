@@ -4,6 +4,7 @@ import {
   followArtist,
   getFollowedArtist,
   listFollowedArtists,
+  listNewestReleases,
   unfollowArtist,
   readFollowingStore,
   recomputeFollowedArtist,
@@ -22,6 +23,14 @@ export const followingRouter = express.Router()
 followingRouter.get('/', async (_req, res) => {
   try {
     res.json({ artists: await listFollowedArtists() })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+followingRouter.get('/releases', async (_req, res) => {
+  try {
+    res.json({ albums: await listNewestReleases() })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
