@@ -1,4 +1,4 @@
-import { loadArtistCatalog as loadArtistCatalogRaw } from './artistCatalog.mjs'
+import { loadArtistCatalog as loadArtistCatalogRaw, loadWholeArtistCatalog } from './artistCatalog.mjs'
 import { AUTO_LIMITS, resolveIntervalMs } from './checkInterval.mjs'
 import { readSettings } from './settingsStore.mjs'
 
@@ -65,14 +65,49 @@ export async function loadArtistCatalogCached(opts, { force = false, followedCou
   return promise
 }
 
+// Whole discographies, for the artist page only. They are kept apart because
+// follows, auto-downloads and the missing counts work from the short list: old
+// releases showing up there would look new.
+const wholeCache = new Map()
+const wholeInFlight = new Map()
+
+// Apple's order moves over time. Continuing a list read longer ago than this
+// could skip releases, so it is read from the start again.
+const CONTINUE_LIST_MS = 10 * 60 * 1000
+
+export async function loadWholeArtistCatalogCached(opts) {
+  const base = await loadArtistCatalogCached(opts)
+  if (!base?.more) return base
+  const key = makeKey(opts)
+  // Lives exactly as long as the short list it was built on.
+  const hit = wholeCache.get(key)
+  if (hit?.base === base) return hit.catalog
+  const pending = wholeInFlight.get(key)
+  if (pending) return pending
+  const age = Date.now() - (cache.get(key)?.fetchedAt ?? 0)
+  const from = age < CONTINUE_LIST_MS ? base.more.offset : 0
+  const promise = loadWholeArtistCatalog(base, { ...opts, from })
+    .then(({ catalog, complete }) => {
+      if (complete) wholeCache.set(key, { base, catalog, fetchedAt: Date.now() })
+      return catalog
+    })
+    .finally(() => {
+      wholeInFlight.delete(key)
+    })
+  wholeInFlight.set(key, promise)
+  return promise
+}
+
 // Every artist page visited adds an entry. Stale entries are still useful
 // to peekAnyCachedCatalog for a while, so only those older than a day are
 // dropped, which keeps the cache from growing for as long as the server runs.
 const SWEEP_AFTER_MS = 24 * 60 * 60 * 1000
 
 function sweepExpired(now) {
-  for (const [key, entry] of cache) {
-    if (now - entry.fetchedAt >= SWEEP_AFTER_MS) cache.delete(key)
+  for (const map of [cache, wholeCache]) {
+    for (const [key, entry] of map) {
+      if (now - entry.fetchedAt >= SWEEP_AFTER_MS) map.delete(key)
+    }
   }
 }
 
@@ -93,10 +128,13 @@ export function peekAnyCachedCatalog(artistId) {
 export function invalidateArtistCatalog(artistId) {
   if (!artistId) {
     cache.clear()
+    wholeCache.clear()
     return
   }
-  for (const key of [...cache.keys()]) {
-    if (key.endsWith(`|${artistId}`)) cache.delete(key)
+  for (const map of [cache, wholeCache]) {
+    for (const key of [...map.keys()]) {
+      if (key.endsWith(`|${artistId}`)) map.delete(key)
+    }
   }
 }
 

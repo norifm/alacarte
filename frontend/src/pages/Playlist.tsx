@@ -17,16 +17,20 @@ import {
   type FollowedPlaylist,
   type LibraryPlaylistDetail,
   type PlaylistDetail,
+  type PlaylistTrack,
   type QualityPreference,
 } from '../api/client'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useQueue } from '../hooks/useQueue'
 import { useFollowingLiveState } from '../hooks/useFollowingLiveState'
 import { useAppSettings } from '../hooks/useAppSettings'
+import { useSort } from '../hooks/useSort'
 import { AdmChip } from '../components/AdmChip'
 import { Badge } from '../components/Badge'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
+import { SortButton } from '../components/SortButton'
 import { formatPercent } from '../lib/format'
+import { sortItems, type SortFields, type SortOption } from '../lib/sort'
 import { getViewCache, isViewFresh, setViewCache } from '../lib/viewCache'
 import { ReleaseHeader } from '../components/ReleaseHeader'
 import { ProgressBar } from '../components/ProgressBar'
@@ -37,6 +41,17 @@ import { QualityPicker } from '../components/QualityPicker'
 type AnyPlaylist =
   | (PlaylistDetail & { libraryId?: undefined; isUserCreated?: undefined; undownloadableCount?: undefined })
   | (LibraryPlaylistDetail & { url?: undefined; lastModifiedDate?: undefined })
+
+// A track and its number in the playlist, which it keeps in every order.
+type Row = { track: PlaylistTrack; number: number }
+
+const SORT_FIELDS: SortFields<Row> = {
+  title: { kind: 'text', of: ({ track }) => track.name },
+  artist: { kind: 'text', of: ({ track }) => track.artistName },
+  album: { kind: 'text', of: ({ track }) => track.albumName },
+  released: { kind: 'date', of: ({ track }) => track.releaseDate },
+  length: { kind: 'length', of: ({ track }) => track.durationMs || null },
+}
 
 function formatDur(ms: number | undefined) {
   if (!ms || !Number.isFinite(ms)) return '—'
@@ -75,6 +90,19 @@ export function PlaylistPage() {
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
   const { playlistFollowingState } = useFollowingLiveState()
   const appSettings = useAppSettings()
+  const sortOptions: SortOption[] = [
+    { key: 'playlist', label: t('sort.playlistOrder'), dir: null },
+    { key: 'title', label: t('sort.title'), dir: 'up' },
+    { key: 'artist', label: t('sort.artist'), dir: 'up' },
+    { key: 'album', label: t('sort.album'), dir: 'up' },
+    { key: 'released', label: t('sort.released'), dir: 'down', kind: 'date' },
+    { key: 'length', label: t('sort.length'), dir: 'down', kind: 'length' },
+  ]
+  const [sort, setSort] = useSort(`playlist:${pageId}`, sortOptions)
+  const rows = useMemo(() => {
+    const numbered = (playlist?.tracks ?? []).map((track, i) => ({ track, number: i + 1 }))
+    return sortItems<Row>(numbered, sort, SORT_FIELDS, ({ track }) => track.name)
+  }, [playlist, sort])
   const bannerTimersRef = useRef<number[]>([])
 
   const clearBannerTimers = () => {
@@ -373,6 +401,11 @@ export function PlaylistPage() {
               </div>
             )}
           </ReleaseHeader>
+          {rows.length > 1 && (
+            <div className="list-bar">
+              <SortButton value={sort} options={sortOptions} onChange={setSort} />
+            </div>
+          )}
           <div className="track-columns min-h-7 text-xs font-semibold text-quiet">
             <div className="text-right">#</div>
             <div>{t('playlist.title')}</div>
@@ -380,14 +413,14 @@ export function PlaylistPage() {
             <div className="text-right"><Clock3 className="inline h-3.5 w-3.5" /></div>
           </div>
           <div className="rows">
-            {playlist.tracks.map((track, i) => {
+            {rows.map(({ track, number }) => {
               const matchingJob = getSongJob(track.id, false)
               return (
                 <div
-                  key={track.id}
+                  key={number}
                   className="track-row"
                 >
-                  <div className="text-right text-[13px] text-quiet tabular-nums">{i + 1}</div>
+                  <div className="text-right text-[13px] text-quiet tabular-nums">{number}</div>
                   <div className="min-w-0">
                     <div className="truncate text-base leading-[21px] md:text-[13px] md:leading-[17px]">
                       {track.name}
@@ -442,7 +475,7 @@ export function PlaylistPage() {
         placement="center"
         className="!max-w-[40rem]"
       >
-        <div className="p-6">
+        <div className="p-[var(--pad-dialog)]">
           <div className="flex items-start gap-4">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
               <ListMusic className="h-5 w-5" />
@@ -451,7 +484,7 @@ export function PlaylistPage() {
               <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                 {t('playlist.followPlaylist')}
               </div>
-              <h2 className="mt-1 text-lg font-semibold text-white">
+              <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                 {playlist?.name || t('playlist.playlist')}
               </h2>
               <p className="mt-2 text-sm text-quiet">
@@ -503,7 +536,7 @@ export function PlaylistPage() {
         placement="center"
         className="!max-w-[36rem]"
       >
-        <div className="p-6">
+        <div className="p-[var(--pad-dialog)]">
           <div className="flex items-start gap-4">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
               <ListX className="h-5 w-5" />
@@ -512,7 +545,7 @@ export function PlaylistPage() {
               <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                 {t('playlist.unfollowPlaylist')}
               </div>
-              <h2 className="mt-1 text-lg font-semibold text-white">
+              <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
                 {playlist?.name || t('playlist.playlist')}
               </h2>
               <p className="mt-2 text-sm text-quiet">

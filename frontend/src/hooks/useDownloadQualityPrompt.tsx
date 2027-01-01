@@ -47,10 +47,10 @@ export function useDownloadQualityPrompt() {
       label={t('downloadQualityPrompt.chooseDownloadQuality')}
       className="!max-w-[30rem]"
     >
-      <div className="p-6">
+      <div className="p-[var(--pad-dialog)]">
         <div>
           <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">{t('downloadQualityPrompt.chooseDownloadQuality')}</div>
-          <h2 className="mt-1 text-lg font-semibold text-white">{t('downloadQualityPrompt.chooseQuality')}</h2>
+          <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{t('downloadQualityPrompt.chooseQuality')}</h2>
           <p className="mt-2 text-sm text-quiet">
             {t('downloadQualityPrompt.appliesToThisDownloadOnly')}
           </p>

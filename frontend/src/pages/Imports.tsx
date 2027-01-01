@@ -136,8 +136,8 @@ export function ImportsPage() {
                 </div>
             ) : files.length === 0 ? (
                 <div className="empty-note">
-                    <div className="mb-3.5 grid h-16 w-16 place-items-center rounded-full bg-[var(--veil)] text-quiet">
-                        <FileUp className="h-7 w-7" />
+                    <div className="mb-3.5 grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--veil)] text-quiet">
+                        <FileUp className="h-8 w-8" />
                     </div>
                     <p className="text-[15px] font-medium text-quiet">
                         {t("imports.empty")}
@@ -145,7 +145,7 @@ export function ImportsPage() {
                     <div className="mt-4">{addButton}</div>
                 </div>
             ) : (
-                <StaggeredList className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <StaggeredList className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-3">
                     <AnimatePresence initial={false}>
                         {files.map((file) => (
                             <StaggeredItem key={file.id}>
@@ -303,7 +303,7 @@ function ImportedFileCard({
                                 type="button"
                                 onClick={onRerun}
                                 disabled={running || removing}
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--veil)] px-3 text-[13px] font-medium text-ink transition-opacity hover:opacity-85 disabled:opacity-40"
+                                className="pill small quiet"
                             >
                                 <RefreshCw
                                     className={

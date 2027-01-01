@@ -19,8 +19,6 @@
     "downloads": "Descargas",
     "appleMusic": "Apple Music",
     "following": "Siguiendo",
-    "system": "Sistema",
-    "status": "Estado",
     "settings": "Ajustes",
     "signOut": "Cerrar sesión",
     "confirmSignOut": "¿Cerrar sesión?",
@@ -28,9 +26,7 @@
     "imports": "Importar"
   },
   "topbar": {
-    "search": "Buscar",
-    "home": "Inicio",
-    "library": "Biblioteca"
+    "search": "Buscar"
   },
   "settings": {
     "libraryOutput": "Salida de la biblioteca",
@@ -120,7 +116,6 @@
     "coverSize5000": "5000×5000 (máximo, grande)",
     "showOtherVersionOptions": "Mostrar opciones de otras versiones en las páginas de álbumes",
     "versionsToOffer": "Versiones a ofrecer",
-    "offer": "Ofrecer:",
     "versionLossless": "Sin pérdida",
     "versionAtmos": "Atmos",
     "versionAac": "AAC",
@@ -252,8 +247,6 @@
     "artistsUpdatedCount": "{{count}} actualizadas",
     "lastRunArtistsUpdated": "Última ejecución: {{count}} actualizadas",
     "alreadyCorrectCount": "{{count}} ya correctas",
-    "namingModeOriginalIfAcceptedHelp": "Nombres originales si su idioma está en tu lista aceptada.",
-    "namingModeDualHelp": "Nombre visible con el original añadido, p. ej. Bubbles (泡沫).",
     "cardLibraryMaintenance": "Mantenimiento de la biblioteca",
     "cardAppleApi": "API de Apple Music",
     "appleStatusOk": "Apple está aceptando solicitudes",
@@ -280,7 +273,6 @@
     "appearance": "Apariencia",
     "season": "Estación",
     "seasonFollow": "Seguir el calendario",
-    "seasonNext": "Ahora {{season}} · {{next}} desde el {{date}}",
     "theme": "Tema",
     "seasons": {
       "spring": "Primavera",
@@ -308,7 +300,6 @@
     "downloading": "Descargando…",
     "fillMissingTracks": "Completar pistas faltantes · {{count}}",
     "download": "Descargar",
-    "albumLabel": "Álbum",
     "trackCount_one": "{{count}} pista",
     "trackCount_other": "{{count}} pistas",
     "hiResLossless": "Hi-Res sin pérdida",
@@ -340,6 +331,11 @@
     "follow": "Seguir",
     "downloadMultiple": "Descargar varios",
     "albums": "Álbumes",
+    "eps": "EPs",
+    "singles": "Sencillos",
+    "compilations": "Recopilatorios",
+    "releaseCount_one": "{{count}} lanzamiento",
+    "releaseCount_other": "{{count}} lanzamientos",
     "noAlbumsFound": "No se encontraron álbumes.",
     "followArtist": "Seguir artista",
     "trackScopeForFutureReleases": "Sigue {{scope}} para futuros lanzamientos, con la opción de descargar ahora los lanzamientos que coincidan.",
@@ -422,8 +418,6 @@
     "tooManyAttemptsWait": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
     "createAccountTitle": "Crea tu cuenta",
     "welcomeBackTitle": "Bienvenido de nuevo",
-    "createAccountSubtitle": "Elige un nombre de usuario y una contraseña.",
-    "signInSubtitle": "Inicia sesión para continuar.",
     "setupTokenLabel": "Token de configuración de los registros del servidor",
     "usernameLabel": "Nombre de usuario",
     "passwordLabel": "Contraseña",
@@ -483,8 +477,6 @@
     "stalled": "Detenido",
     "stalledTitle": "El wrapper de descargas lleva un rato sin responder; la descarga se detendrá si no se recupera.",
     "ready": "Listo",
-    "issue": "Problema",
-    "somethingNotReady": "Algo no está listo",
     "signInRequired": "Se requiere iniciar sesión",
     "wrapperOfflineTitle": "El wrapper de Apple Music está desconectado — añade credenciales en Ajustes.",
     "appleToken": "Token de Apple",
@@ -545,13 +537,8 @@
     "singleCount_one": "{{count}} sencillo",
     "singleCount_other": "{{count}} sencillos",
     "refresh": "Actualizar",
-    "filterLabel": "Filtrar elementos de la biblioteca",
-    "filterPlaceholder": "Filtrar esta página de la biblioteca",
-    "sortLabel": "Ordenar elementos de la biblioteca",
-    "sortDateNewest": "Fecha de añadido (más reciente)",
-    "sortDateOldest": "Fecha de añadido (más antiguo)",
-    "sortName": "Nombre",
-    "sortArtist": "Artista",
+    "find": "Buscar en Descargas",
+    "closeFind": "Cerrar búsqueda",
     "albums": "Álbumes",
     "noAlbumsFound": "No se encontraron álbumes.",
     "noAlbumsMatch": "Ningún álbum coincide con tu filtro.",
@@ -630,7 +617,6 @@
     "kindSingularSong": "canción",
     "failedToLoad": "Error al cargar",
     "bulkDownloadFailed": "Error en la descarga masiva",
-    "checkingAccess": "Comprobando el acceso a Apple Music…",
     "queuedPrefix": "En cola",
     "alreadyInLibrary": "{{count}} ya en la biblioteca",
     "notDownloadable": "{{count}} no descargables",
@@ -669,7 +655,9 @@
     "inLibrary": "En la biblioteca",
     "unavailable": "No disponible",
     "inLibraryLower": "En la biblioteca",
-    "downloadAriaLabel": "Descargar {{name}}"
+    "downloadAriaLabel": "Descargar {{name}}",
+    "songCount_one": "{{count}} canción",
+    "songCount_other": "{{count}} canciones"
   },
   "following": {
     "errorLoad": "Error al cargar los elementos seguidos",
@@ -758,7 +746,9 @@
     "playlists": "Listas de reproducción",
     "albumsSearching": "Álbumes · buscando",
     "playlistsSearching": "Listas de reproducción · buscando",
-    "downloadAriaLabel": "Descargar {{name}}"
+    "downloadAriaLabel": "Descargar {{name}}",
+    "nothingFound": "Sin resultados",
+    "nothingFoundFor": "Apple Music no tiene nada para «{{query}}»."
   },
   "status": {
     "title": "Estado",
@@ -842,5 +832,42 @@
     "errorAdd": "Error al importar archivos",
     "errorResync": "Error al resincronizar el archivo",
     "errorRemove": "Error al quitar el archivo"
+  },
+  "sort": {
+    "sortBy": "Ordenar por: {{label}}",
+    "sortByWay": "Ordenar por: {{label}}, {{way}}",
+    "popular": "Popularidad",
+    "relevance": "Relevancia",
+    "released": "Lanzamiento",
+    "title": "Título",
+    "artist": "Artista",
+    "album": "Álbum",
+    "added": "Añadido",
+    "length": "Duración",
+    "name": "Nombre",
+    "latestRelease": "Último lanzamiento",
+    "followed": "Seguido desde",
+    "missing": "Faltantes",
+    "playlistOrder": "Orden de la lista",
+    "appleOrder": "Orden de Apple Music",
+    "default": "Predeterminado",
+    "ways": {
+      "date": {
+        "up": "más antiguos primero",
+        "down": "más recientes primero"
+      },
+      "text": {
+        "up": "de la A a la Z",
+        "down": "de la Z a la A"
+      },
+      "count": {
+        "up": "menos primero",
+        "down": "más primero"
+      },
+      "length": {
+        "up": "más cortos primero",
+        "down": "más largos primero"
+      }
+    }
   }
 }

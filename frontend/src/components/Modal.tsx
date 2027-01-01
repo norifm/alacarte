@@ -62,7 +62,7 @@ export function Modal({
               exit={{ opacity: 0, scale: 0.92 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className={cx(
-                'pointer-events-auto relative mx-auto w-full max-w-[44rem] rounded-sheet border-hair bg-surface text-white',
+                'pointer-events-auto relative mx-auto w-full max-w-[44rem] rounded-[var(--r-dialog)] border-hair bg-surface text-white',
                 className,
               )}
               role="dialog"

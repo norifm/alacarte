@@ -33,7 +33,7 @@
 @property --on-accent { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
 
 :root {
-  --scrim: rgb(0 0 0 / 0.32);
+  --scrim: rgb(0 0 0 / 0.4);
   --error: #f2b8b5;
   --warn: #e3b25f;
   /* Corners: cover, card, tile (grouped rows, popovers), sheet; pills are fully round. */
@@ -41,12 +41,17 @@
   --r-card: 12px;
   --r-tile: 18px;
   --r-sheet: 26px;
+  /* A dialog's padding, the same on every side; its corners are concentric with a cover in its corner. */
+  --pad-dialog: 16px;
+  --r-dialog: calc(var(--r-cover) + var(--pad-dialog));
   --hairline: 0.5px;
   /* Gaps and card sizing, matching nori's spacing tokens. */
   --gap-tight: 8px;
   --gap-row: 10px;
   --gap-section: 20px;
   --print: 136px;
+  /* A move's length: a choice's underline gliding to the next. */
+  --move-ms: 340ms;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-snappy: cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -55,7 +60,8 @@
 :root {
   --line: color-mix(in srgb, var(--ink) 10%, transparent);
   --hover: color-mix(in srgb, var(--ink) 5%, transparent);
-  --chosen: color-mix(in srgb, var(--ink) 10%, transparent);
+  /* Under the pointer while it is held down, as Android's ripple. */
+  --press: color-mix(in srgb, var(--ink) 14%, transparent);
   --veil: color-mix(in srgb, var(--ink) 6%, transparent);
   --field: color-mix(in srgb, var(--ink) 7%, transparent);
   --placeholder: linear-gradient(135deg, color-mix(in srgb, var(--ink) 13%, var(--page)), color-mix(in srgb, var(--ink) 6%, var(--page)));
@@ -63,6 +69,13 @@
   --seek-track: color-mix(in srgb, var(--ink) 22%, transparent);
   --glass: color-mix(in srgb, var(--page) 92%, transparent);
   --chrome: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
+@media (min-width: 768px) {
+  :root {
+    --hairline: 1px;
+    --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
 }
 
 /* A page about one cover fades into its colors and back out. */
@@ -166,6 +179,17 @@ h1 {
   border-radius: 6px;
 }
 
+/* A focused field keeps its own corners. */
+.field:focus-visible {
+  border-radius: 999px;
+}
+
+@media (min-width: 768px) {
+  .field:focus-visible {
+    border-radius: 9px;
+  }
+}
+
 input:focus,
 input:focus-visible,
 textarea:focus,
@@ -233,8 +257,8 @@ input[type='checkbox']:not(.switch):checked::before {
   height: 27px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.18), 0 0 1px rgb(0 0 0 / 0.12);
-  transition: transform 180ms var(--ease);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.16);
+  transition: transform 180ms;
 }
 
 .switch:checked,
@@ -250,6 +274,26 @@ input[type='checkbox']:not(.switch):checked::before {
 .switch:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* A wide window takes the desktop's smaller switch. */
+@media (min-width: 768px) {
+  .switch {
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+  }
+
+  .switch::after {
+    width: 18px;
+    height: 18px;
+    box-shadow: none;
+  }
+
+  .switch:checked::after,
+  .switch[aria-checked='true']::after {
+    transform: translateX(16px);
+  }
 }
 
 select {
@@ -309,9 +353,46 @@ input[type='range']::-moz-range-thumb {
     }
   }
 
+  /* The page thins out under the chrome: whole 24 px before its strip, most of it there where the strip
+     begins, a trace left at the window's edge for the glass. */
+  .edge {
+    --strip: calc(106px + env(safe-area-inset-bottom));
+    --toward: to bottom;
+    position: fixed;
+    inset-inline: 0 var(--scrollbar, 0px);
+    bottom: 0;
+    height: calc(var(--strip) + 24px);
+    z-index: 20;
+    pointer-events: none;
+    background: linear-gradient(
+      var(--toward),
+      transparent,
+      color-mix(in srgb, var(--page) 14%, transparent) 24px,
+      color-mix(in srgb, var(--page) 38%, transparent) calc(24px + var(--strip) * 0.3),
+      color-mix(in srgb, var(--page) 64%, transparent) calc(24px + var(--strip) * 0.6),
+      color-mix(in srgb, var(--page) 84%, transparent) calc(24px + var(--strip) * 0.85),
+      color-mix(in srgb, var(--page) 94%, transparent)
+    );
+  }
+
+  @media (min-width: 768px) {
+    .edge {
+      --strip: 66px;
+      --toward: to top;
+      top: 0;
+      bottom: auto;
+    }
+
+    /* An artist's picture runs up to the window's edge. */
+    body:has(.artist-banner) .edge {
+      display: none;
+    }
+  }
+
   .top-pill {
     container: top / inline-size;
-    border: 1px solid var(--outline);
+    /* Opening and closing the search starts from where it is. */
+    --search-motion: 240ms cubic-bezier(0.333, 1, 0.667, 1);
   }
 
   /* The page can scroll a bright cover under a dark bar and vice versa. */
@@ -333,6 +414,15 @@ input[type='range']::-moz-range-thumb {
 
   .top-search {
     width: 180px;
+    transition: width var(--search-motion), border-color var(--search-motion);
+  }
+
+  .top-search:hover {
+    background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+  }
+
+  .top-search input:focus::placeholder {
+    color: color-mix(in srgb, var(--ink) 35%, transparent);
   }
 
   .top-search:focus-within {
@@ -359,7 +449,7 @@ input[type='range']::-moz-range-thumb {
     }
   }
 
-  /* A section's heading: Inter 19 semibold, 10 above what it heads. */
+  /* A section's heading: Inter 19 semibold, 10 above what it heads; 21 and 14 on a wide window. */
   .section-title {
     display: flex;
     align-items: center;
@@ -377,6 +467,14 @@ input[type='range']::-moz-range-thumb {
     color: var(--ink2);
   }
 
+  @media (min-width: 768px) {
+    .section-title {
+      margin-bottom: 14px;
+      font-size: 21px;
+      line-height: 32px;
+    }
+  }
+
   /* The small capitals over a grouped card: "DOWNLOADS". */
   .group-label {
     margin: 22px 14px 8px;
@@ -388,6 +486,13 @@ input[type='range']::-moz-range-thumb {
     color: var(--ink2);
   }
 
+  @media (min-width: 768px) {
+    .group-label {
+      margin-inline: 16px;
+      letter-spacing: 0.7px;
+    }
+  }
+
   /* Rows grouped on one raised plate: the surface, a hairline edge, the tile's corners. */
   .grouped {
     background: var(--surface);
@@ -397,7 +502,8 @@ input[type='range']::-moz-range-thumb {
     color: var(--ink);
   }
 
-  /* A row of a group; its hairline starts where its text does, the last row has none. */
+  /* A row of a group: a title and a quiet line under it, a quiet value, then a switch or an arrow. Its
+     hairline runs from its text to its end, the last row has none. */
   .group-row {
     position: relative;
     display: flex;
@@ -407,13 +513,15 @@ input[type='range']::-moz-range-thumb {
     min-height: 52px;
     padding: 8px 14px;
     text-align: left;
+    font-size: 16px;
+    line-height: 21px;
   }
 
   .group-row::after {
     content: '';
     position: absolute;
     left: 14px;
-    right: 0;
+    right: 14px;
     bottom: 0;
     height: 1px;
     background: var(--line);
@@ -423,9 +531,81 @@ input[type='range']::-moz-range-thumb {
     display: none;
   }
 
+  .group-row .words {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  .group-row .sub {
+    color: var(--ink2);
+    font-size: 13px;
+    line-height: 17px;
+    text-wrap: wrap;
+  }
+
+  .group-row .value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink2);
+    font-size: 13.5px;
+  }
+
+  /* A choice under its name. */
+  .group-row.chips-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  /* Laid out by useChoices: one line, or a grid of equal columns. */
+  .chips-row .choices {
+    position: relative;
+    display: grid;
+    gap: 8px;
+  }
+
+  .chips-row .choices > .chip {
+    --chip-inset: 5px;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  @media (min-width: 768px) {
+    .group-row {
+      gap: 12px;
+      min-height: 54px;
+      padding: 12px 14px 12px 16px;
+      font-size: 14px;
+      line-height: 18px;
+    }
+
+    .group-row::after {
+      left: 16px;
+      right: 16px;
+      background: var(--hair);
+    }
+
+    .group-row .sub {
+      font-size: 12px;
+      line-height: 16px;
+    }
+  }
+
+  /* Covers and words start on the page's edge, the hover reaches past it. */
+  .rows,
+  .track-columns {
+    margin-inline: -8px;
+  }
+
   .rows > * {
     position: relative;
-    border-radius: 14px;
+    border-radius: 10px;
     content-visibility: auto;
     contain-intrinsic-size: auto 60px;
   }
@@ -465,11 +645,12 @@ input[type='range']::-moz-range-thumb {
     background: var(--glass);
   }
 
+  /* An album's or playlist's head. On a phone its cover runs to the edges behind the chrome and fades into
+     the page, with what the list holds on the line over the rows. */
   .release {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-    margin-bottom: 28px;
+    margin-bottom: 16px;
     text-align: center;
   }
 
@@ -481,14 +662,77 @@ input[type='range']::-moz-range-thumb {
     aspect-ratio: 1;
     overflow: hidden;
     border-radius: var(--r-card);
-    margin-bottom: 14px;
+    margin-bottom: 18px;
+  }
+
+  @media (max-width: 767px) {
+    .release-cover.sleeve {
+      position: relative;
+      justify-self: stretch;
+      width: auto;
+      height: min(calc(100vw + 44px), 58dvh);
+      aspect-ratio: auto;
+      margin: calc(-1 * var(--top-h) - var(--back-height)) calc(-1 * var(--gutter)) -46px;
+      border-radius: 0;
+      /* Level at both ends, so no line shows where the cover meets the page. */
+      mask-image: linear-gradient(
+        black 58.2%,
+        rgb(0 0 0 / 0.961) 62.4%,
+        rgb(0 0 0 / 0.859) 66.6%,
+        rgb(0 0 0 / 0.717) 70.7%,
+        rgb(0 0 0 / 0.558) 74.9%,
+        rgb(0 0 0 / 0.398) 79.1%,
+        rgb(0 0 0 / 0.253) 83.3%,
+        rgb(0 0 0 / 0.136) 87.5%,
+        rgb(0 0 0 / 0.054) 91.6%,
+        rgb(0 0 0 / 0.01) 95.8%,
+        transparent
+      );
+    }
+
+    /* The cover goes soft as it fades. */
+    .release-cover.sleeve::after {
+      content: '';
+      position: absolute;
+      inset: 58.2% -24px -24px;
+      pointer-events: none;
+      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(22px);
+      mask-image: linear-gradient(
+        transparent,
+        rgb(0 0 0 / 0.1) 22.5%,
+        rgb(0 0 0 / 0.5) 45%,
+        rgb(0 0 0 / 0.92) 63.7%,
+        black 75%
+      );
+    }
+
+    #main:has(.release-cover.sleeve) .mobile-back {
+      background: var(--glass);
+    }
+  }
+
+  .release-words {
+    position: relative;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .release-caption {
+    display: flex;
+    align-items: center;
+    order: 1;
+    min-height: 48px;
+    margin-top: 10px;
+    border-bottom: 1px solid var(--hair);
+    text-align: left;
   }
 
   .release-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-    margin-top: 18px;
+    margin-top: 14px;
   }
 
   /* Completed downloads still convey the library status. */
@@ -512,9 +756,9 @@ input[type='range']::-moz-range-thumb {
   }
 
   .track-row {
-    min-height: 56px;
+    min-height: 58px;
     content-visibility: auto;
-    contain-intrinsic-size: auto 56px;
+    contain-intrinsic-size: auto 58px;
   }
 
   .track-row:hover {
@@ -522,39 +766,43 @@ input[type='range']::-moz-range-thumb {
   }
 
   @media (min-width: 768px) {
+    /* The words and the buttons stand on the cover's foot, a hairline under both. */
     .release {
-      grid-template-columns: 270px minmax(0, 1fr);
+      grid-template-columns: 240px minmax(0, 1fr);
       grid-template-rows: 1fr auto auto;
       column-gap: 28px;
-      row-gap: 0;
-      text-align: left;
       margin-bottom: 26px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--hair);
+      text-align: left;
     }
 
     .release-cover {
-      grid-row: 1 / 3;
+      grid-row: 1 / -1;
       width: 100%;
-      align-self: start;
+      align-self: end;
       margin: 0;
       border-radius: var(--r-cover);
     }
 
-    .release-actions {
-      grid-area: 2 / 2;
-      margin-top: 16px;
+    .release-words {
+      align-self: end;
     }
 
     .release-caption {
-      grid-area: 3 / 1 / auto / -1;
-      display: flex;
-      align-items: center;
-      min-height: 49px;
-      margin-top: 26px;
-      border-bottom: 1px solid var(--hair);
+      order: 0;
+      min-height: 0;
+      margin-top: 2px;
+      border: 0;
     }
 
     .track-row, .track-columns {
       --tracks: 24px minmax(0, 2fr) minmax(0, 1fr) 80px;
+    }
+
+    /* Every song by the album's own artist: no column for them. */
+    .track-row.bare {
+      --tracks: 24px minmax(0, 1fr) 80px;
     }
 
     .track-row {
@@ -563,30 +811,173 @@ input[type='range']::-moz-range-thumb {
     }
   }
 
-  /* A choice: the one chosen raised on the surface with a hairline edge and in accent, the others quiet words. */
+  /* A choice: the one chosen in ink over an accent underline, the others quiet words. No plate. */
   .chip {
+    --chip-inset: 14px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     height: 34px;
-    padding: 0 14px;
+    padding: 0 var(--chip-inset);
     border-radius: 999px;
-    border: var(--hairline) solid transparent;
     color: var(--ink2);
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;
     flex: none;
+    transition: color 160ms ease-out;
   }
 
-  .chip:not(.on):hover:not(:disabled) {
+  .chip:not(.on, .list-action):hover:not(:disabled),
+  .chip.on {
     color: var(--ink);
   }
 
-  .chip.on {
-    background: var(--surface);
-    border-color: var(--hair);
-    color: var(--accent);
+  .chip.on:not(.list-action) > span:first-of-type {
+    position: relative;
+  }
+
+  .chip.on:not(.list-action) > span:first-of-type::after {
+    content: '';
+    position: absolute;
+    top: calc(50% + 10px);
+    inset-inline: 0;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .chip:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  /* A choice with a line about it: its name over the line, underlined once chosen. Its words stand in line
+     with what is around them, the wash under the pointer reaching past. */
+  .choice-list {
+    display: grid;
+    gap: 2px;
+    margin-inline: -12px;
+  }
+
+  .choice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 8px 12px;
+    border-radius: var(--r-card);
+    color: var(--ink2);
+    font-size: 15px;
+    font-weight: 500;
+    text-align: left;
+    transition: color 160ms ease-out;
+  }
+
+  .choice:hover:not(:disabled),
+  .choice.on {
+    color: var(--ink);
+  }
+
+  .choice:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .choice:active:not(:disabled) {
+    background: var(--press);
+  }
+
+  .choice:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  .choice > span + span {
+    color: var(--ink2);
+    font-size: 13px;
+    line-height: 17px;
+    font-weight: 400;
+  }
+
+  /* ChoiceRow draws one travelling underline instead of a mark under each choice. */
+  [data-sliding-underline] {
+    position: relative;
+  }
+
+  [data-sliding-underline] .chip.on > span:first-of-type::after {
+    content: none;
+  }
+
+  .selection-line {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 2px;
+    width: var(--line-w, 0);
+    transform: translate3d(var(--line-x, 0), var(--line-y, 0), 0);
+    background: var(--accent);
+    border-radius: 2px;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .selection-line.animate {
+    transition:
+      transform var(--move-ms) cubic-bezier(0.2, 0.9, 0.2, 1),
+      width var(--move-ms) cubic-bezier(0.2, 0.9, 0.2, 1),
+      opacity 160ms ease-out;
+  }
+
+  /* What sits over a list: its filters and its order at the start, its tools at the end. */
+  .list-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  @media (min-width: 768px) {
+    .list-bar {
+      margin-bottom: 14px;
+    }
+  }
+
+  .list-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+
+  /* A word that does something to a list (Sort, Filter): ink, a wash under the pointer, no underline. */
+  .chip.list-action {
+    padding-inline: 8px;
+    color: var(--ink);
+  }
+
+  .list-action:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .list-action:active:not(:disabled),
+  .list-action[aria-busy='true'] {
+    background: var(--press);
+  }
+
+  .list-action svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Its word starts on the gutter, its arrow close beside it. */
+  .sort-chip.list-action {
+    margin-inline-start: -8px;
+    gap: 4px;
+  }
+
+  .sort-chip svg {
+    width: 14px;
+    height: 14px;
   }
 
   /* The button a page is built around: a full pill in the ink with the page as its words. */
@@ -596,7 +987,7 @@ input[type='range']::-moz-range-thumb {
     justify-content: center;
     gap: 7px;
     min-height: 46px;
-    padding: 0 18px;
+    padding: 0 16px;
     border-radius: 999px;
     background: var(--ink);
     color: var(--page);
@@ -608,6 +999,22 @@ input[type='range']::-moz-range-thumb {
   .pill.quiet {
     background: var(--veil);
     color: var(--ink);
+  }
+
+  .pill:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 88%, var(--page));
+  }
+
+  .pill:active:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 70%, var(--page));
+  }
+
+  .pill.quiet:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+
+  .pill.quiet:active:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
   }
 
   .pill.small {
@@ -651,9 +1058,9 @@ input[type='range']::-moz-range-thumb {
   }
 
   .glyph:active:not(:disabled)::before {
-    opacity: 0.14;
+    opacity: 0.12;
     transform: scale(1);
-    transition-duration: 90ms;
+    transition: opacity 0ms, transform 90ms ease-out;
   }
 
   .glyph.quiet {
@@ -682,13 +1089,25 @@ input[type='range']::-moz-range-thumb {
     background: var(--surface);
     color: var(--ink);
     outline: none;
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .field:focus,
   .field:focus-within {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 0.5px var(--accent);
+    border: 1px solid var(--accent);
+  }
+
+  .field:disabled {
+    opacity: 0.38;
+  }
+
+  @media (min-width: 768px) {
+    .field {
+      min-height: 34px;
+      padding: 0 10px;
+      border-radius: 9px;
+      font-size: 13px;
+    }
   }
 
   .field::placeholder,
@@ -714,7 +1133,7 @@ input[type='range']::-moz-range-thumb {
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 40px;
+    min-height: 32px;
     padding: 0 10px;
     border-radius: var(--inner);
     font-size: 15px;
@@ -736,10 +1155,38 @@ input[type='range']::-moz-range-thumb {
     background: var(--hover);
   }
 
+  .popover-item:active:not(:disabled) {
+    background: var(--press);
+  }
+
   .popover-item > svg {
     width: 18px;
     height: 18px;
+    flex: none;
     color: var(--ink2);
+  }
+
+  @media (min-width: 768px) {
+    .popover {
+      --inner: 8px;
+      border-radius: 14px;
+    }
+
+    .popover-item {
+      padding: 0 8px;
+      font-size: 13px;
+      line-height: 17px;
+    }
+
+    .popover-item + .popover-item::before {
+      left: 8px;
+      right: 8px;
+      background: var(--hair);
+    }
+
+    .popover-item > svg {
+      color: var(--ink);
+    }
   }
 
   /* A page with nothing to show: its glyph in a soft disc, the words, maybe a way to add something, in the
@@ -805,6 +1252,26 @@ input[type='range']::-moz-range-thumb {
 
   .message > button:last-child {
     color: var(--idle-icon);
+  }
+
+  /* What a control does, in a word beside it (lib/hints.ts): the ink with the page as its words. */
+  .control-hint {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    border: 0;
+    border-radius: var(--r-cover);
+    padding: 7px 10px;
+    width: max-content;
+    max-width: min(260px, 100vw - 16px);
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    line-height: 16px;
+    background: var(--ink);
+    color: var(--page);
+    pointer-events: none;
+    z-index: 1000;
   }
 
   /* What a list holds, quiet under its title: "2019 · 8 songs · 36:28 · FLAC". */

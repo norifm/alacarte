@@ -19,8 +19,6 @@
     "downloads": "下载",
     "appleMusic": "Apple Music",
     "following": "关注",
-    "system": "系统",
-    "status": "状态",
     "settings": "设置",
     "signOut": "退出登录",
     "confirmSignOut": "确定要退出登录吗？",
@@ -28,9 +26,7 @@
     "imports": "导入"
   },
   "topbar": {
-    "search": "搜索",
-    "home": "主页",
-    "library": "资料库"
+    "search": "搜索"
   },
   "settings": {
     "libraryOutput": "资料库输出",
@@ -120,7 +116,6 @@
     "coverSize5000": "5000×5000（最大，体积较大）",
     "showOtherVersionOptions": "在专辑页面显示其他版本选项",
     "versionsToOffer": "可提供的版本",
-    "offer": "提供：",
     "versionLossless": "无损",
     "versionAtmos": "全景声",
     "versionAac": "AAC",
@@ -252,8 +247,6 @@
     "artistsUpdatedCount": "已更新 {{count}} 首",
     "lastRunArtistsUpdated": "上次运行：已更新 {{count}} 首",
     "alreadyCorrectCount": "{{count}} 首已正确",
-    "namingModeOriginalIfAcceptedHelp": "原文语言在接受列表中时使用原文名称。",
-    "namingModeDualHelp": "显示名称后附上原文，例如 Bubbles (泡沫)。",
     "cardLibraryMaintenance": "资料库维护",
     "cardAppleApi": "Apple Music API",
     "appleStatusOk": "Apple 正在正常响应请求",
@@ -279,7 +272,6 @@
     "appearance": "外观",
     "season": "季节",
     "seasonFollow": "跟随节气",
-    "seasonNext": "现在是{{season}} · {{date}}起为{{next}}",
     "theme": "主题",
     "seasons": {
       "spring": "春",
@@ -307,7 +299,6 @@
     "downloading": "正在下载…",
     "fillMissingTracks": "补全缺失曲目 · {{count}}",
     "download": "下载",
-    "albumLabel": "专辑",
     "trackCount_one": "{{count}} 首曲目",
     "trackCount_other": "{{count}} 首曲目",
     "hiResLossless": "高解析度无损",
@@ -339,6 +330,11 @@
     "follow": "关注",
     "downloadMultiple": "批量下载",
     "albums": "专辑",
+    "eps": "EP",
+    "singles": "单曲",
+    "compilations": "合辑",
+    "releaseCount_one": "{{count}} 张作品",
+    "releaseCount_other": "{{count}} 张作品",
     "noAlbumsFound": "未找到专辑。",
     "followArtist": "关注艺人",
     "trackScopeForFutureReleases": "跟踪未来发行中的{{scope}}，并可选择立即下载符合条件的现有发行内容。",
@@ -421,8 +417,6 @@
     "tooManyAttemptsWait": "尝试次数过多，请稍后重试。",
     "createAccountTitle": "创建你的账号",
     "welcomeBackTitle": "欢迎回来",
-    "createAccountSubtitle": "设置用户名和密码。",
-    "signInSubtitle": "登录以继续。",
     "setupTokenLabel": "服务器日志中的设置令牌",
     "usernameLabel": "用户名",
     "passwordLabel": "密码",
@@ -482,8 +476,6 @@
     "stalled": "停滞中",
     "stalledTitle": "下载 wrapper 已有一段时间没有响应；若未恢复，下载将会停止。",
     "ready": "就绪",
-    "issue": "问题",
-    "somethingNotReady": "有些内容尚未就绪",
     "signInRequired": "需要登录",
     "wrapperOfflineTitle": "Apple Music wrapper 已离线——请在设置中添加凭据。",
     "appleToken": "Apple 令牌",
@@ -544,13 +536,8 @@
     "singleCount_one": "{{count}} 首单曲",
     "singleCount_other": "{{count}} 首单曲",
     "refresh": "刷新",
-    "filterLabel": "筛选资料库项目",
-    "filterPlaceholder": "筛选此资料库页面",
-    "sortLabel": "对资料库项目排序",
-    "sortDateNewest": "添加日期（最新）",
-    "sortDateOldest": "添加日期（最早）",
-    "sortName": "名称",
-    "sortArtist": "艺人",
+    "find": "在下载中查找",
+    "closeFind": "关闭搜索",
     "albums": "专辑",
     "noAlbumsFound": "未找到专辑。",
     "noAlbumsMatch": "没有符合筛选条件的专辑。",
@@ -629,7 +616,6 @@
     "kindSingularSong": "歌曲",
     "failedToLoad": "加载失败",
     "bulkDownloadFailed": "批量下载失败",
-    "checkingAccess": "正在检查 Apple Music 访问权限…",
     "queuedPrefix": "已加入队列",
     "alreadyInLibrary": "{{count}} 个已在资料库中",
     "notDownloadable": "{{count}} 个无法下载",
@@ -668,7 +654,9 @@
     "inLibrary": "已在资料库",
     "unavailable": "不可用",
     "inLibraryLower": "已在资料库",
-    "downloadAriaLabel": "下载 {{name}}"
+    "downloadAriaLabel": "下载 {{name}}",
+    "songCount_one": "{{count}} 首歌曲",
+    "songCount_other": "{{count}} 首歌曲"
   },
   "following": {
     "errorLoad": "加载已关注项目失败",
@@ -752,7 +740,9 @@
     "playlists": "播放列表",
     "albumsSearching": "专辑 · 搜索中",
     "playlistsSearching": "播放列表 · 搜索中",
-    "downloadAriaLabel": "下载 {{name}}"
+    "downloadAriaLabel": "下载 {{name}}",
+    "nothingFound": "未找到结果",
+    "nothingFoundFor": "Apple Music 中没有“{{query}}”的结果。"
   },
   "status": {
     "title": "状态",
@@ -836,5 +826,42 @@
     "errorAdd": "导入文件失败",
     "errorResync": "重新同步文件失败",
     "errorRemove": "移除文件失败"
+  },
+  "sort": {
+    "sortBy": "排序方式：{{label}}",
+    "sortByWay": "排序方式：{{label}}，{{way}}",
+    "popular": "热门",
+    "relevance": "相关度",
+    "released": "发行日期",
+    "title": "标题",
+    "artist": "艺人",
+    "album": "专辑",
+    "added": "添加日期",
+    "length": "时长",
+    "name": "名称",
+    "latestRelease": "最新发行",
+    "followed": "关注日期",
+    "missing": "缺失",
+    "playlistOrder": "播放列表顺序",
+    "appleOrder": "Apple Music 顺序",
+    "default": "默认",
+    "ways": {
+      "date": {
+        "up": "最早在前",
+        "down": "最新在前"
+      },
+      "text": {
+        "up": "升序",
+        "down": "降序"
+      },
+      "count": {
+        "up": "最少在前",
+        "down": "最多在前"
+      },
+      "length": {
+        "up": "最短在前",
+        "down": "最长在前"
+      }
+    }
   }
 }

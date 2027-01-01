@@ -3,6 +3,7 @@ import { MusicNote } from 'iconoir-react'
 
 import { artworkSrcSet, artworkUrl } from '../api/client'
 import { useCoverTint } from '../hooks/useCoverTint'
+import { cx } from '../lib/cx'
 
 type Props = {
   artwork?: string | null
@@ -18,14 +19,14 @@ export function ReleaseHeader({ artwork, title, by, details, caption, children }
   const src = artworkUrl(artwork, 600)
   return (
     <header className="release">
-      <div className="plate release-cover">
+      <div className={cx('plate release-cover', src && 'sleeve')}>
         {src ? (
           <img
             src={src}
             srcSet={artworkSrcSet(artwork)}
-            sizes="(max-width: 767px) min(260px, 70vw), 270px"
+            sizes="(max-width: 767px) 100vw, 240px"
             alt=""
-            className="h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover md:static"
             decoding="async"
             fetchPriority="high"
           />
@@ -33,9 +34,9 @@ export function ReleaseHeader({ artwork, title, by, details, caption, children }
           <MusicNote className="h-14 w-14" />
         )}
       </div>
-      <div className="min-w-0 break-words md:pt-[70px]">
-        <h1 className="text-[27px] leading-[1.15] md:text-[30px]">{title}</h1>
-        <div className="mt-1 text-[17px] font-medium leading-tight text-quiet md:mt-0.5 md:text-xl md:text-ink">{by}</div>
+      <div className="release-words">
+        <h1 className="text-[27px] leading-[1.15] md:text-[34px] md:leading-[1.45] md:tracking-[-0.5px]">{title}</h1>
+        <div className="mt-1 text-[17px] font-medium leading-5 text-quiet md:text-xl md:leading-5 md:text-ink">{by}</div>
         {details}
       </div>
       <div className="caption release-caption">{caption}</div>

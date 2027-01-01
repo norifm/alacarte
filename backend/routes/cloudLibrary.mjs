@@ -5,6 +5,7 @@ import {
   fetchLibraryPage,
   getMyStorefront,
   iterateLibrary,
+  librarySort,
 } from '../lib/appleLibraryApi.mjs'
 import { enqueueAlbum, enqueuePlaylist, enqueueSong } from '../lib/queue.mjs'
 import { emitEvent } from '../lib/eventBus.mjs'
@@ -78,6 +79,11 @@ function parsePaging(req) {
 
 async function listKind(req, res, kind) {
   try {
+    const { sort: sortKey, dir } = req.query
+    const sort = sortKey ? librarySort(kind, sortKey, dir || undefined) : null
+    if (sortKey && !sort) {
+      return res.status(400).json({ error: 'unknown sort' })
+    }
     const { settings, mediaUserToken } = await readCloudCreds()
     if (!mediaUserToken) {
       return res.status(412).json({ error: 'media-user-token not configured' })
@@ -86,10 +92,10 @@ async function listKind(req, res, kind) {
     const force = req.query?.refresh === '1' || req.query?.refresh === 'true'
     // The token is part of the key: another Apple account has another library.
     const listKey = `${mediaUserToken}|${kind}|`
-    const key = `${listKey}${settings.storefront}|${settings.language}|${offset}|${limit}`
+    const key = `${listKey}${settings.storefront}|${settings.language}|${offset}|${limit}|${sort || ''}`
     const now = Date.now()
     if (force) {
-      // The later pages were cut from the old list and no longer line up.
+      // The later pages and other orders were cut from the old list and no longer line up.
       for (const k of pageCache.keys()) if (k.startsWith(listKey)) pageCache.delete(k)
     } else {
       const hit = pageCache.get(key)
@@ -107,12 +113,15 @@ async function listKind(req, res, kind) {
       storefront: settings.storefront,
       offset,
       limit,
+      sort,
     })
       .then((page) => {
         const payload = {
           items: page.items,
           next: page.next ? offset + page.items.length : null,
           total: page.total,
+          // false: Apple does not take this order, the list is in its usual one
+          ...(sort ? { sorted: page.sorted } : {}),
         }
         if (pageCache.has(key)) pageCache.delete(key)
         pageCache.set(key, { expiresAt: Date.now() + PAGE_CACHE_TTL_MS, payload })

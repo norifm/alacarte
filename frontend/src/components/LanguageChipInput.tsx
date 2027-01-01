@@ -69,7 +69,7 @@ export function LanguageChipInput({ value, onChange, options, placeholder, empty
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-1.5 rounded-card bg-[var(--field)] p-2">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-card border border-[var(--hair)] bg-surface p-2 focus-within:border-accent">
         {value.map((code, i) => (
           <span
             key={code}
@@ -99,7 +99,7 @@ export function LanguageChipInput({ value, onChange, options, placeholder, empty
             <button
               type="button"
               onClick={() => removeCode(code)}
-              className="inline-flex h-4 w-4 items-center justify-center rounded-full text-quiet hover:bg-[var(--hover)] hover:text-white"
+              className="inline-flex h-4 w-4 items-center justify-center rounded-full text-quiet hover:bg-[var(--hover)] hover:text-white active:bg-[var(--press)]"
               aria-label={`Remove ${labelFor(code)}`}
             >
               <X className="h-3 w-3" />
@@ -125,7 +125,7 @@ export function LanguageChipInput({ value, onChange, options, placeholder, empty
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => addCode(o.code)}
-                    className="popover-item justify-between"
+                    className="popover-item min-h-10 justify-between [@media(pointer:coarse)]:min-h-12"
                   >
                     <span>{o.label}</span>
                     <span className="text-xs uppercase text-quiet">{o.code}</span>

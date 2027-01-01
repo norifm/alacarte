@@ -16,6 +16,7 @@ import { useAppSettings } from '../hooks/useAppSettings'
 import { Modal } from './Modal'
 import { Badge } from './Badge'
 import { Button } from './Button'
+import { ChoiceRow } from './ChoiceRow'
 import { QualityPicker } from './QualityPicker'
 
 type Kind = 'LP' | 'EP' | 'Single'
@@ -163,10 +164,10 @@ export function SelectDownloadsModal({
       placement="center"
       className="!max-w-[44rem] max-h-[calc(100dvh-4rem)] overflow-hidden flex flex-col"
     >
-      <header className="shrink-0 flex items-start justify-between gap-4 p-5 border-b border-[var(--line)]">
+      <header className="shrink-0 flex items-start justify-between gap-4 p-[var(--pad-dialog)] border-b border-[var(--line)]">
         <div className="min-w-0">
           <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet mb-1">{t('selectDownloadsModal.queueAlbumsLabel')}</div>
-          <h2 className="truncate text-lg font-semibold md:text-xl">{artistName}</h2>
+          <h2 className="truncate text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{artistName}</h2>
           <div className="mt-1 text-sm text-quiet">
             {t('selectDownloadsModal.selectedCount', { selected: selected.size, total: albums.length })}
           </div>
@@ -181,8 +182,8 @@ export function SelectDownloadsModal({
         </button>
       </header>
 
-      <div
-        className="shrink-0 px-5 py-3 flex flex-wrap gap-2 border-b border-[var(--line)]"
+      <ChoiceRow
+        className="shrink-0 px-0.5 py-2 flex flex-wrap gap-y-1 border-b border-[var(--line)]"
         role="group"
         aria-label={t('selectDownloadsModal.filterAlbumTypes')}
       >
@@ -191,9 +192,9 @@ export function SelectDownloadsModal({
         <FilterPill label={t('selectDownloadsModal.eps')} icon={Disc3} active={!allKindsSelected && kindSet.has('EP')} onClick={() => toggleKind('EP')} count={epIds.length} />
         <FilterPill label={t('selectDownloadsModal.singles')} icon={Music2} active={!allKindsSelected && kindSet.has('Single')} onClick={() => toggleKind('Single')} count={singleIds.length} />
         <FilterPill label={t('selectDownloadsModal.deselectAll')} icon={X} active={deselectActive} onClick={deselectAll} count={0} />
-      </div>
+      </ChoiceRow>
 
-      <div className="min-h-0 flex-1 overflow-auto px-2 py-2">
+      <div className="min-h-0 flex-1 overflow-auto p-2">
         {albums.length === 0 ? (
           <div className="p-8 text-center text-quiet text-sm">{t('selectDownloadsModal.noAlbumsToQueue')}</div>
         ) : (
@@ -216,13 +217,13 @@ export function SelectDownloadsModal({
       </div>
 
       {error && (
-        <div className="px-5 pb-2">
+        <div className="px-[var(--pad-dialog)] pb-2">
           <Badge variant="bad">{error}</Badge>
         </div>
       )}
 
       {appSettings?.promptForDownloadQuality && (
-        <div className="shrink-0 border-t border-[var(--line)] px-5 py-4">
+        <div className="shrink-0 border-t border-[var(--line)] px-[var(--pad-dialog)] py-4">
           <div className="mb-3">
             <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">{t('selectDownloadsModal.downloadQualityLabel')}</div>
             <div className="mt-1 text-sm text-quiet">
@@ -233,7 +234,7 @@ export function SelectDownloadsModal({
         </div>
       )}
 
-      <footer className="shrink-0 p-4 flex items-center justify-end gap-2 border-t border-[var(--line)]">
+      <footer className="shrink-0 p-[var(--pad-dialog)] flex items-center justify-end gap-2 border-t border-[var(--line)]">
         <Button variant="ghost" onClick={onClose} disabled={submitting}>{t('selectDownloadsModal.cancel')}</Button>
         <Button variant="primary" onClick={submit} disabled={submitting || selected.size === 0}>
           <ListChecks className="h-4 w-4" />
@@ -270,7 +271,7 @@ function FilterPill({
       )}
     >
       <Icon className="h-3.5 w-3.5" />
-      {label}
+      <span>{label}</span>
       {count > 0 && <span className="text-quiet text-[11px] font-normal">{count}</span>}
     </button>
   )
@@ -293,7 +294,7 @@ function AlbumRow({
   const KindIcon = kind === 'Single' ? Music2 : kind === 'EP' ? Disc3 : AlbumIcon
   return (
     <li>
-      <div className="flex items-center gap-3 rounded-[14px] px-3 py-2 transition-colors hover:bg-[var(--hover)]">
+      <div className="flex items-center gap-3 rounded-[10px] px-2 py-2 transition-colors hover:bg-[var(--hover)]">
         <input
           type="checkbox"
           className="disabled:cursor-not-allowed disabled:opacity-60"

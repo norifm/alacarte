@@ -48,7 +48,7 @@ export function HomePage() {
               )}
             </div>
             {pending === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">
+              <p className="py-2 text-[15px] text-quiet">
                 {t('home.noActiveDownloads')}
               </p>
             ) : (
@@ -70,7 +70,7 @@ export function HomePage() {
               <CheckCircle2 /> {t('home.recentlyImported')}
             </h2>
             {recentList.length === 0 ? (
-              <p className="flex items-center gap-2 px-2 py-2 text-[15px] text-quiet">
+              <p className="flex items-center gap-2 py-2 text-[15px] text-quiet">
                 <AlertCircle className="h-4 w-4" />
                 {t('home.noRecentDownloads')}
               </p>
@@ -90,7 +90,7 @@ export function HomePage() {
         onClose={() => {
           if (!abortingAll) setConfirmAbortAll(false)
         }}
-        className="max-w-md p-6"
+        className="max-w-md p-[var(--pad-dialog)]"
         label={t('home.confirmAbortAllLabel')}
         placement="center"
       >
@@ -99,7 +99,7 @@ export function HomePage() {
             <XCircle className="h-3.5 w-3.5" />
             {t('home.abortDownloadsBadge')}
           </div>
-          <h3 className="text-lg font-semibold leading-tight text-white">
+          <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
             {t('home.abortConfirmTitle', { count: pending })}
           </h3>
           <p className="text-sm text-quiet">

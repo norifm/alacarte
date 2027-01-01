@@ -19,8 +19,6 @@
     "downloads": "Téléchargements",
     "appleMusic": "Apple Music",
     "following": "Abonnements",
-    "system": "Système",
-    "status": "État",
     "settings": "Réglages",
     "signOut": "Se déconnecter",
     "confirmSignOut": "Se déconnecter ?",
@@ -28,9 +26,7 @@
     "imports": "Imports"
   },
   "topbar": {
-    "search": "Rechercher",
-    "home": "Accueil",
-    "library": "Bibliothèque"
+    "search": "Rechercher"
   },
   "settings": {
     "libraryOutput": "Sortie de la bibliothèque",
@@ -120,7 +116,6 @@
     "coverSize5000": "5000×5000 (max, volumineux)",
     "showOtherVersionOptions": "Afficher les autres options de version sur les pages d'albums",
     "versionsToOffer": "Versions à proposer",
-    "offer": "Proposer :",
     "versionLossless": "Sans perte",
     "versionAtmos": "Atmos",
     "versionAac": "AAC",
@@ -252,8 +247,6 @@
     "artistsUpdatedCount": "{{count}} mis à jour",
     "lastRunArtistsUpdated": "Dernière exécution : {{count}} mis à jour",
     "alreadyCorrectCount": "{{count}} déjà corrects",
-    "namingModeOriginalIfAcceptedHelp": "Noms originaux si leur langue est dans votre liste acceptée.",
-    "namingModeDualHelp": "Nom affiché suivi de l'original, par ex. Bubbles (泡沫).",
     "cardLibraryMaintenance": "Entretien de la bibliothèque",
     "cardAppleApi": "API Apple Music",
     "appleStatusOk": "Apple accepte les requêtes",
@@ -280,7 +273,6 @@
     "appearance": "Apparence",
     "season": "Saison",
     "seasonFollow": "Suivre le calendrier",
-    "seasonNext": "{{season}} en ce moment · {{next}} dès le {{date}}",
     "theme": "Thème",
     "seasons": {
       "spring": "Printemps",
@@ -308,7 +300,6 @@
     "downloading": "Téléchargement…",
     "fillMissingTracks": "Compléter les pistes manquantes · {{count}}",
     "download": "Télécharger",
-    "albumLabel": "Album",
     "trackCount_one": "{{count}} piste",
     "trackCount_other": "{{count}} pistes",
     "hiResLossless": "Hi-Res sans perte",
@@ -340,6 +331,11 @@
     "follow": "Suivre",
     "downloadMultiple": "Télécharger plusieurs",
     "albums": "Albums",
+    "eps": "EPs",
+    "singles": "Singles",
+    "compilations": "Compilations",
+    "releaseCount_one": "{{count}} sortie",
+    "releaseCount_other": "{{count}} sorties",
     "noAlbumsFound": "Aucun album trouvé.",
     "followArtist": "Suivre l'artiste",
     "trackScopeForFutureReleases": "Suivre {{scope}} pour les futures sorties, avec la possibilité de télécharger dès maintenant les sorties correspondantes.",
@@ -422,8 +418,6 @@
     "tooManyAttemptsWait": "Trop de tentatives. Veuillez patienter et réessayer.",
     "createAccountTitle": "Créez votre compte",
     "welcomeBackTitle": "Content de vous revoir",
-    "createAccountSubtitle": "Choisissez un nom d'utilisateur et un mot de passe.",
-    "signInSubtitle": "Connectez-vous pour continuer.",
     "setupTokenLabel": "Jeton de configuration depuis les journaux du serveur",
     "usernameLabel": "Nom d'utilisateur",
     "passwordLabel": "Mot de passe",
@@ -483,8 +477,6 @@
     "stalled": "Bloqué",
     "stalledTitle": "Le wrapper de téléchargement ne répond plus depuis un moment ; le téléchargement sera arrêté s'il ne se rétablit pas.",
     "ready": "Prêt",
-    "issue": "Problème",
-    "somethingNotReady": "Quelque chose n'est pas prêt",
     "signInRequired": "Connexion requise",
     "wrapperOfflineTitle": "Le wrapper Apple Music est hors ligne — ajoutez vos identifiants dans les réglages.",
     "appleToken": "Jeton Apple",
@@ -545,13 +537,8 @@
     "singleCount_one": "{{count}} single",
     "singleCount_other": "{{count}} singles",
     "refresh": "Actualiser",
-    "filterLabel": "Filtrer les éléments de la bibliothèque",
-    "filterPlaceholder": "Filtrer cette page de la bibliothèque",
-    "sortLabel": "Trier les éléments de la bibliothèque",
-    "sortDateNewest": "Date d'ajout (plus récent)",
-    "sortDateOldest": "Date d'ajout (plus ancien)",
-    "sortName": "Nom",
-    "sortArtist": "Artiste",
+    "find": "Rechercher",
+    "closeFind": "Fermer la recherche",
     "albums": "Albums",
     "noAlbumsFound": "Aucun album trouvé.",
     "noAlbumsMatch": "Aucun album ne correspond à votre filtre.",
@@ -630,7 +617,6 @@
     "kindSingularSong": "morceau",
     "failedToLoad": "Échec du chargement",
     "bulkDownloadFailed": "Échec du téléchargement groupé",
-    "checkingAccess": "Vérification de l'accès à Apple Music…",
     "queuedPrefix": "En file d'attente",
     "alreadyInLibrary": "{{count}} déjà dans la bibliothèque",
     "notDownloadable": "{{count}} non téléchargeables",
@@ -669,7 +655,9 @@
     "inLibrary": "Dans la bibliothèque",
     "unavailable": "Indisponible",
     "inLibraryLower": "Dans la bibliothèque",
-    "downloadAriaLabel": "Télécharger {{name}}"
+    "downloadAriaLabel": "Télécharger {{name}}",
+    "songCount_one": "{{count}} morceau",
+    "songCount_other": "{{count}} morceaux"
   },
   "following": {
     "errorLoad": "Échec du chargement des éléments suivis",
@@ -758,7 +746,9 @@
     "playlists": "Playlists",
     "albumsSearching": "Albums · recherche en cours",
     "playlistsSearching": "Playlists · recherche en cours",
-    "downloadAriaLabel": "Télécharger {{name}}"
+    "downloadAriaLabel": "Télécharger {{name}}",
+    "nothingFound": "Aucun résultat",
+    "nothingFoundFor": "Apple Music n’a rien pour « {{query}} »."
   },
   "status": {
     "title": "État",
@@ -842,5 +832,42 @@
     "errorAdd": "Échec de l'import des fichiers",
     "errorResync": "Échec de la resynchronisation du fichier",
     "errorRemove": "Échec du retrait du fichier"
+  },
+  "sort": {
+    "sortBy": "Trier par : {{label}}",
+    "sortByWay": "Trier par : {{label}}, {{way}}",
+    "popular": "Popularité",
+    "relevance": "Pertinence",
+    "released": "Sortie",
+    "title": "Titre",
+    "artist": "Artiste",
+    "album": "Album",
+    "added": "Date d'ajout",
+    "length": "Durée",
+    "name": "Nom",
+    "latestRelease": "Dernière sortie",
+    "followed": "Suivi depuis",
+    "missing": "Manquants",
+    "playlistOrder": "Ordre de la playlist",
+    "appleOrder": "Ordre d'Apple Music",
+    "default": "Par défaut",
+    "ways": {
+      "date": {
+        "up": "du plus ancien au plus récent",
+        "down": "du plus récent au plus ancien"
+      },
+      "text": {
+        "up": "de A à Z",
+        "down": "de Z à A"
+      },
+      "count": {
+        "up": "ordre croissant",
+        "down": "ordre décroissant"
+      },
+      "length": {
+        "up": "du plus court au plus long",
+        "down": "du plus long au plus court"
+      }
+    }
   }
 }

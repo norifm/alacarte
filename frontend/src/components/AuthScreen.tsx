@@ -189,18 +189,13 @@ export function AuthScreen({
               <h1 className="text-[27px] leading-8 text-white">
                 {isSetup ? t('authScreen.createAccountTitle') : t('authScreen.welcomeBackTitle')}
               </h1>
-              <p className="text-sm text-quiet mt-1">
-                {isSetup
-                  ? t('authScreen.createAccountSubtitle')
-                  : t('authScreen.signInSubtitle')}
-              </p>
             </div>
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {isSetup && requiresSetupToken && (
               <div className="flex flex-col gap-1.5">
-                <label htmlFor={setupTokenId} className="ml-1 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
+                <label htmlFor={setupTokenId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                   {t('authScreen.setupTokenLabel')}
                 </label>
                 <Input
@@ -226,7 +221,7 @@ export function AuthScreen({
             )}
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor={usernameId} className="ml-1 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
+              <label htmlFor={usernameId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                 {t('authScreen.usernameLabel')}
               </label>
               <Input
@@ -251,7 +246,7 @@ export function AuthScreen({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor={passwordId} className="ml-1 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
+              <label htmlFor={passwordId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                 {t('authScreen.passwordLabel')}
               </label>
               <PasswordField
@@ -272,7 +267,7 @@ export function AuthScreen({
 
             {isSetup && (
               <div className="flex flex-col gap-1.5">
-                <label htmlFor={confirmId} className="ml-1 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
+                <label htmlFor={confirmId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
                   {t('authScreen.confirmPasswordLabel')}
                 </label>
                 <PasswordField
@@ -298,7 +293,7 @@ export function AuthScreen({
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   style={{ overflow: 'hidden' }}
                 >
-                  <div className={cx('pt-1 text-xs ml-1', TONE_COLOR[hint.tone])}>
+                  <div className={cx('pt-1 text-xs ml-4 md:ml-2.5', TONE_COLOR[hint.tone])}>
                     {hint.text}
                   </div>
                 </motion.div>

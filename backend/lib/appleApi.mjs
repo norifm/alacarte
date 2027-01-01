@@ -285,7 +285,7 @@ const ARTIST_NEWEST_VIEWS = ['singles', 'full-albums', 'live-albums', 'compilati
 
 // The albums list comes most popular first and stops at 50, so a new release
 // can be missing from it. The views are newest first; what only they have is
-// added to the end of the list.
+// added to the end of the list, and popularCount says where that part starts.
 export async function getArtist({ storefront, id, language = 'en-US' }) {
   const qs = new URLSearchParams({
     include: 'albums',
@@ -298,6 +298,7 @@ export async function getArtist({ storefront, id, language = 'en-US' }) {
   const artist = raw?.data?.[0]
   const albums = artist?.relationships?.albums?.data
   if (albums) {
+    artist.relationships.albums.popularCount = albums.length
     const listed = new Set(albums.map((album) => album.id))
     for (const view of ARTIST_NEWEST_VIEWS) {
       for (const album of artist.views?.[view]?.data || []) {
@@ -308,6 +309,17 @@ export async function getArtist({ storefront, id, language = 'en-US' }) {
     }
   }
   return raw
+}
+
+// Nearly every discography fits. The few that don't run into the thousands
+// (classical composers, mostly), and each page waits its turn at the gateway.
+const ARTIST_MAX_ALBUMS = 650
+
+// What follows in the popularity list after the albums getArtist returns.
+export async function getRestOfArtistAlbums({ storefront, id, from, language = 'en-US' }) {
+  const path = `${BASE}/${encodeURIComponent(storefront)}/artists/${encodeURIComponent(id)}/albums`
+  const rest = await fetchRestOfList(path, { from, limit: 100, maxItems: ARTIST_MAX_ALBUMS, language })
+  return { ...rest, capped: from + rest.items.length >= ARTIST_MAX_ALBUMS }
 }
 
 export async function getPlaylist({ storefront, id, language = 'en-US' }) {
@@ -333,6 +345,8 @@ async function fetchRestOfList(path, { from, limit, maxItems, language, params =
     try {
       data = (await apiGet(`${path}?${qs.toString()}`, { language }))?.data || []
     } catch (err) {
+      // The page before was full and also the last one.
+      if (offset > from && isMissingCatalogResource(err)) break
       console.warn(`[apple] ${new URL(path).pathname} stopped at ${offset}: ${err.message}`)
       return { items, complete: false }
     }
@@ -532,6 +546,7 @@ export function normalizePlaylist(raw) {
       artistName: ta.artistName,
       artistId: artistsRel[0]?.id || null,
       albumName: ta.albumName,
+      releaseDate: ta.releaseDate || null,
       artworkTemplate: ta.artwork?.url || null,
       hasLossless: Boolean(ta.audioTraits?.includes?.('lossless')),
       hasHiRes: Boolean(ta.audioTraits?.includes?.('hi-res-lossless')),

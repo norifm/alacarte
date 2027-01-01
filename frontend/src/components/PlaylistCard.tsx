@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Playlist as PlaylistIcon } from 'iconoir-react'
 
 import { api, artworkSrcSet, artworkUrl, type Playlist } from '../api/client'
 import { cx } from '../lib/cx'
@@ -41,7 +42,7 @@ export const PlaylistCard = memo(function PlaylistCard({ playlist, href, library
         <Link
           to={targetHref}
           onMouseEnter={() => prefetchRoute('/playlist/')}
-          className="block h-full w-full"
+          className="relative block h-full w-full after:absolute after:inset-0 active:after:bg-[var(--press)]"
         >
           {thumb ? (
             <img
@@ -53,8 +54,8 @@ export const PlaylistCard = memo(function PlaylistCard({ playlist, href, library
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-3xl">
-              ♫
+            <div className="flex h-full w-full items-center justify-center">
+              <PlaylistIcon className="h-[34%] w-[34%]" />
             </div>
           )}
           {(blocked || userCreatedBadge) && (
@@ -105,8 +106,8 @@ export const PlaylistCard = memo(function PlaylistCard({ playlist, href, library
           {qualityPrompt}
         </div>
       </div>
-      <div className="pt-2">
-        <div className="truncate text-sm font-medium leading-[19px] text-white">
+      <div className="pt-2 md:pb-1">
+        <div className="truncate text-sm font-medium leading-[19px] text-white md:leading-[18px]">
           <Link to={targetHref}>
             {playlist.name}
           </Link>

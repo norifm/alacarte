@@ -144,11 +144,11 @@ function PlaylistRow({ playlist, inQueue, checked, onToggle }: {
         <div className="min-w-0">
           <Link
             to={playlist.libraryId ? `/playlist/library/${playlist.libraryId}` : `/playlist/${playlist.catalogId}`}
-            className="block truncate text-[15px]"
+            className="block truncate"
           >
             {playlist.name}
           </Link>
-          <div className="truncate text-[13px] text-quiet">
+          <div className="sub truncate">
             {t('following.trackCount', { count: playlist.totalTrackCount })}
           </div>
         </div>
@@ -282,8 +282,8 @@ function DialogBody({ title, error, confirmLabel, disabled, onClose, onConfirm, 
 }) {
   const { t } = useTranslation()
   return (
-    <div className="p-6">
-      <h2 className="text-lg font-semibold">{title}</h2>
+    <div className="p-[var(--pad-dialog)]">
+      <h2 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{title}</h2>
       <div className="mt-2 space-y-2 text-sm text-quiet">{children}</div>
       {error && <p className="mt-3 text-sm text-rose-500">{error}</p>}
       <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

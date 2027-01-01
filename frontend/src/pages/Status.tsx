@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity,
   WarningCircle as AlertCircle,
   CheckCircle as CheckCircle2,
   RefreshDouble as Loader2,
@@ -93,32 +92,27 @@ export function StatusPage() {
         />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div className="space-y-6">
           <div>
-            <div className="group-label !mt-0 flex items-center gap-2">
-              <Activity className="h-3.5 w-3.5" />
-              {t('status.systemHealth')}
-            </div>
+            <div className="group-label !mt-0">{t('status.systemHealth')}</div>
             <div className="grouped">
               {healthLoading || !health ? (
                 <div className="group-row text-quiet">{t('status.checkingSystemStatus')}</div>
               ) : (
                 healthRows.map((row) => (
-                  <div key={row.label} className="group-row justify-between">
-                    <div className="flex min-w-0 items-center gap-3">
-                      {row.ok ? (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-on" />
-                      ) : (
-                        <AlertCircle className="h-5 w-5 shrink-0 text-rose-500" />
-                      )}
-                      <span className="truncate">{row.label}</span>
-                    </div>
-                    {!row.ok && (
-                      <span className="max-w-[48%] truncate text-right text-[13px] text-rose-500">
-                        {row.hint || row.error || t('status.unavailable')}
-                      </span>
+                  <div key={row.label} className="group-row">
+                    {row.ok ? (
+                      <CheckCircle2 className="h-5 w-5 shrink-0 text-on" />
+                    ) : (
+                      <AlertCircle className="h-5 w-5 shrink-0 text-rose-500" />
                     )}
+                    <span className="words">
+                      <span>{row.label}</span>
+                      {!row.ok && (
+                        <span className="sub !text-rose-500">{row.hint || row.error || t('status.unavailable')}</span>
+                      )}
+                    </span>
                   </div>
                 ))
               )}
@@ -126,10 +120,7 @@ export function StatusPage() {
           </div>
 
           <div>
-            <div className="group-label flex items-center gap-2">
-              <Loader2 className="h-3.5 w-3.5" />
-              {t('status.activeWork')}
-            </div>
+            <div className="group-label">{t('status.activeWork')}</div>
             <div className="grouped">
               {loading ? (
                 <div className="group-row text-quiet">{t('status.loadingRecentJobState')}</div>
@@ -148,7 +139,7 @@ export function StatusPage() {
                         <div className="truncate">
                           {job.artist} – {job.albumTitle}
                         </div>
-                        <div className="truncate text-[13px] text-quiet">
+                        <div className="sub truncate">
                           {job.message || job.currentTrack || (job.status === 'queued' ? t('status.queued') : t('status.running'))}
                         </div>
                       </div>
@@ -177,7 +168,7 @@ export function StatusPage() {
             </div>
 
             {feedItems.length === 0 ? (
-              <p className="px-2 py-2 text-[15px] text-quiet">
+              <p className="py-2 text-[15px] text-quiet">
                 {t('status.noActivityYet')}
               </p>
             ) : (
@@ -205,7 +196,7 @@ export function StatusPage() {
                           terminalRef.current.scrollTop = terminalRef.current.scrollHeight
                         }
                       }}
-                      className="chip on !h-8 !px-3 !text-xs"
+                      className="pill small quiet"
                     >
                       <span className="md:hidden">{t('status.latest')}</span>
                       <span className="hidden md:inline">{t('status.jumpToLatest')}</span>
