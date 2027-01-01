@@ -7,7 +7,7 @@ import {
   playlistFromNormalized,
 } from './appleApi.mjs'
 import { filterAlbumsByRating } from './contentRatingFilter.mjs'
-import { decodeEntities } from './ttmlLrc.mjs'
+import { plainText } from './plainText.mjs'
 
 // Pages seen lately are served again without asking apple; a list cut short by
 // a failed page is not kept.
@@ -32,7 +32,7 @@ function header(item, description) {
   return {
     id: item.id,
     name: a.name,
-    description: decodeEntities(String(description || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim(),
+    description: plainText(description),
     url: a.url,
     artworkTemplate: a.artwork?.url || null,
     artworkColor: a.artwork?.bgColor || null,

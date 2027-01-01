@@ -1,5 +1,6 @@
 import { getBearerToken, invalidateBearerCache } from './appleToken.mjs'
 import { appleFetch, searchCatalog } from './appleApi.mjs'
+import { plainText } from './plainText.mjs'
 
 const ME = 'https://amp-api.music.apple.com/v1/me'
 const LIBRARY_PAGE_SIZE = 100
@@ -140,7 +141,7 @@ export function normalizeLibraryPlaylist(raw) {
     catalogId,
     name: a.name || 'Untitled playlist',
     curatorName: a.curatorName || (isUserCreated ? 'You' : 'Apple Music'),
-    description: a.description?.standard || '',
+    description: plainText(a.description?.standard),
     artworkTemplate: a.artwork?.url || null,
     artworkColor: a.artwork?.bgColor || null,
     dateAdded: a.dateAdded || null,

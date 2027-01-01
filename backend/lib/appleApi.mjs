@@ -1,6 +1,7 @@
 import { isMissingCatalogResource } from './appleErrors.mjs'
 import { getBearerToken, invalidateBearerCache } from './appleToken.mjs'
 import { AppleRateLimitedError, appleGateway, currentLane } from './appleGateway.mjs'
+import { plainText } from './plainText.mjs'
 
 const BASE = 'https://amp-api.music.apple.com/v1/catalog'
 
@@ -545,7 +546,7 @@ export function normalizePlaylist(raw) {
     id: raw.id,
     type: raw.type,
     name: a.name,
-    description: a.description?.standard || '',
+    description: plainText(a.description?.standard),
     curatorName: curator?.attributes?.name || a.curatorName || 'Apple Music',
     curatorId: curator?.id || null,
     trackCount: audioTrackCount(raw),
