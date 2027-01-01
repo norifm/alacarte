@@ -240,8 +240,9 @@ function AuthedApp() {
           {detail && <BackButton mobile />}
           <Suspense fallback={<RouteFallback wide={wide} />}>
             {/* Keyed so that going from one album or artist to the next starts a new page; without it the last
-                one's errors, banners and follow state stay on screen. */}
-            <Routes location={location} key={location.pathname}>
+                one's errors, banners and follow state stay on screen. Settings is one page, so what is being
+                typed stays when the category changes. */}
+            <Routes location={location} key={location.pathname.replace(/^\/settings\/.*/, '/settings')}>
               <Route path="/" element={<PageWrapper><HomePage /></PageWrapper>} />
               <Route path="/search" element={<PageWrapper><SearchPage /></PageWrapper>} />
               <Route path="/library" element={<PageWrapper><LibraryPage /></PageWrapper>} />
@@ -255,7 +256,7 @@ function AuthedApp() {
               <Route path="/playlist/library/:libraryId" element={<PageWrapper><PlaylistPage /></PageWrapper>} />
               <Route path="/playlist/:id" element={<PageWrapper><PlaylistPage /></PageWrapper>} />
               <Route path="/status" element={<PageWrapper><StatusPage /></PageWrapper>} />
-              <Route path="/settings" element={<PageWrapper><SettingsPage /></PageWrapper>} />
+              <Route path="/settings/:category?" element={<PageWrapper><SettingsPage /></PageWrapper>} />
             </Routes>
           </Suspense>
         </div>

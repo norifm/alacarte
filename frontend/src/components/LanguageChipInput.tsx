@@ -6,6 +6,7 @@ import { cx } from '../lib/cx'
 export type LanguageOption = { code: string; label: string }
 
 type Props = {
+  label: string
   value: string[]
   onChange: (next: string[]) => void
   options: LanguageOption[]
@@ -19,7 +20,7 @@ type Props = {
  * preference ranking, first = most preferred (see Settings' "accepted
  * languages" field).
  */
-export function LanguageChipInput({ value, onChange, options, placeholder, emptyHint }: Props) {
+export function LanguageChipInput({ label, value, onChange, options, placeholder, emptyHint }: Props) {
   const [query, setQuery] = useState('')
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
@@ -69,7 +70,7 @@ export function LanguageChipInput({ value, onChange, options, placeholder, empty
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-1.5 rounded-card border border-[var(--hair)] bg-surface p-2 focus-within:border-accent">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-tile border-hair border-[var(--hair)] bg-surface p-1.5 focus-within:border-accent md:rounded-[9px] md:p-1">
         {value.map((code, i) => (
           <span
             key={code}
@@ -90,8 +91,8 @@ export function LanguageChipInput({ value, onChange, options, placeholder, empty
               setOverIndex(null)
             }}
             className={cx(
-              'inline-flex cursor-grab select-none items-center gap-1.5 rounded-full border-hair border-[var(--hair)] bg-surface py-1 pl-3 pr-1.5 text-[13px] font-medium text-white active:cursor-grabbing',
-              overIndex === i && dragIndex !== null && dragIndex !== i && '!border-[var(--outline)]',
+              'inline-flex cursor-grab select-none items-center gap-1.5 rounded-full bg-[var(--veil)] py-1 pl-3 pr-1.5 text-[13px] font-medium text-ink md:rounded-[6px] md:py-0.5 md:pl-2 md:pr-1 active:cursor-grabbing',
+              overIndex === i && dragIndex !== null && dragIndex !== i && 'bg-[var(--press)]',
             )}
             title="Drag to reorder"
           >
@@ -114,7 +115,8 @@ export function LanguageChipInput({ value, onChange, options, placeholder, empty
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder={value.length === 0 ? placeholder : undefined}
-            className="w-full min-w-[8rem] bg-transparent px-2 py-1 text-sm text-white placeholder:text-quiet outline-none"
+            aria-label={label}
+            className="w-full min-w-[8rem] bg-transparent px-2 py-1 text-base text-ink outline-none placeholder:text-quiet md:py-0.5 md:text-[13px]"
           />
           {suggestions.length > 0 && (
             // opens upward: the input sits at the bottom of its card, which clips overflow
@@ -137,7 +139,7 @@ export function LanguageChipInput({ value, onChange, options, placeholder, empty
         </div>
       </div>
       {value.length === 0 && emptyHint && (
-        <p className="mt-1.5 text-xs text-quiet">{emptyHint}</p>
+        <p className="sub mt-2">{emptyHint}</p>
       )}
     </div>
   )
