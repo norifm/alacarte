@@ -457,10 +457,20 @@ export type CloudLibraryHealth = {
 
 export type CloudLibraryPage<T> = {
   items: T[]
+  // Where the items belong. 0 when the list changed and everything before them is replaced.
+  offset: number
   next: number | null
   total: number | null
-  // only with a sort: false when Apple does not take it and the list is in its usual order
-  sorted?: boolean
+  // What these items were cut from; the next page is asked for with it.
+  list: string
+}
+
+export type CloudLibraryQuery = {
+  offset?: number
+  limit?: number
+  list?: string | null
+  sort?: CloudLibrarySort
+  refresh?: boolean
 }
 
 export type CloudDownloadAllResult = {
@@ -708,20 +718,26 @@ export type WrapperLoginStatus =
       }
     }
 
-function cloudLibraryUrl(
+async function cloudLibraryPage<T>(
   kind: CloudLibraryKind,
-  offset: number,
-  limit: number,
-  refresh: boolean,
-  sort?: CloudLibrarySort,
-) {
+  { offset = 0, limit = 100, list, sort, refresh }: CloudLibraryQuery = {},
+): Promise<CloudLibraryPage<T>> {
   const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (list) params.set('list', list)
   if (refresh) params.set('refresh', '1')
   if (sort) {
     params.set('sort', sort.key)
     params.set('dir', sort.dir)
   }
-  return `/api/cloud-library/${kind}?${params.toString()}`
+  for (;;) {
+    const page = await http<CloudLibraryPage<T> | { pending: true; list: string }>(
+      `/api/cloud-library/${kind}?${params.toString()}`,
+    )
+    if (!('pending' in page)) return page
+    // The server is still reading a long list from Apple: wait on for the same one.
+    if (!params.has('list')) params.set('list', page.list)
+    params.delete('refresh')
+  }
 }
 
 export const api = {
@@ -1123,18 +1139,9 @@ export const api = {
     }),
   cloudLibraryHealth: () =>
     http<CloudLibraryHealth>('/api/cloud-library/health'),
-  cloudLibraryAlbums: (offset = 0, limit = 100, refresh = false, sort?: CloudLibrarySort) =>
-    http<CloudLibraryPage<CloudLibraryAlbum>>(
-      cloudLibraryUrl('albums', offset, limit, refresh, sort),
-    ),
-  cloudLibraryPlaylists: (offset = 0, limit = 100, refresh = false, sort?: CloudLibrarySort) =>
-    http<CloudLibraryPage<CloudLibraryPlaylist>>(
-      cloudLibraryUrl('playlists', offset, limit, refresh, sort),
-    ),
-  cloudLibrarySongs: (offset = 0, limit = 100, refresh = false, sort?: CloudLibrarySort) =>
-    http<CloudLibraryPage<CloudLibrarySong>>(
-      cloudLibraryUrl('songs', offset, limit, refresh, sort),
-    ),
+  cloudLibraryAlbums: (query?: CloudLibraryQuery) => cloudLibraryPage<CloudLibraryAlbum>('albums', query),
+  cloudLibraryPlaylists: (query?: CloudLibraryQuery) => cloudLibraryPage<CloudLibraryPlaylist>('playlists', query),
+  cloudLibrarySongs: (query?: CloudLibraryQuery) => cloudLibraryPage<CloudLibrarySong>('songs', query),
   cloudLibraryDownloadAll: (kind: CloudLibraryKind, quality?: QualityPreference) =>
     http<CloudDownloadAllResult>('/api/cloud-library/download-all', {
       method: 'POST',

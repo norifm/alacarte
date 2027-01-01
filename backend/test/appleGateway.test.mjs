@@ -61,6 +61,22 @@ test('interactive calls can burst, other lanes cannot', async () => {
   assert.ok(Date.now() - t0 >= 190, 'batch calls wait for the gap')
 })
 
+test('steady background work leaves the burst and a free slot to interactive calls', async () => {
+  const gw = createGateway({ intervalMs: 50, minIntervalMs: 50, burst: 3, maxInFlight: 2 })
+  const { runs, task } = recorder()
+  const slow = (name) => async () => {
+    await task(name, 200, gw)()
+    await sleep(70)
+  }
+  for (let i = 0; i < 6; i++) gw.schedule(slow(`bg${i}`), { lane: 'background' })
+  await sleep(160)
+  const before = runs.length
+  const asked = Date.now()
+  await Promise.all(['a', 'b'].map((name) => gw.schedule(task(name, 200, gw), { lane: 'interactive' })))
+  assert.ok(Date.now() - asked < 30, 'both ran at once')
+  assert.deepEqual(runs.slice(before).map((r) => r.name), ['a', 'b'])
+})
+
 test('the gap shrinks after a run of successes but not below the floor', async () => {
   const gw = createGateway({ intervalMs: 0.4 * 100, minIntervalMs: 30, speedUpAfter: 3, speedUpFactor: 0.5, burst: 10, maxInFlight: 5 })
   assert.equal(gw.status().intervalMs, 40)

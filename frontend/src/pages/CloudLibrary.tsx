@@ -20,8 +20,8 @@ import {
   type CloudLibraryKind,
   type CloudLibraryPage as CloudPage,
   type CloudLibraryPlaylist,
+  type CloudLibraryQuery,
   type CloudLibrarySong,
-  type CloudLibrarySort,
   type Playlist,
   type QualityPreference,
   type Song,
@@ -53,6 +53,10 @@ type AnyItem = CloudLibraryAlbum | CloudLibraryPlaylist | CloudLibrarySong
 
 type TabState<T> = {
   items: T[]
+  // The order the items are in, which is not yet the picked one while that loads.
+  order: string | null
+  // What the server cut them from, see CloudLibraryPage.
+  list: string | null
   total: number | null
   next: number | null
   loading: boolean
@@ -76,6 +80,8 @@ function isTabKey(value: string | null): value is TabKey {
 function emptyTab<T>(): TabState<T> {
   return {
     items: [],
+    order: null,
+    list: null,
     total: null,
     next: 0,
     loading: false,
@@ -85,11 +91,10 @@ function emptyTab<T>(): TabState<T> {
 }
 
 const VIEW_TTL_MS = 5 * 60 * 1000
-// A list is paged, so what is loaded belongs to the order it was asked for in.
-const viewKey = (kind: TabKey, order: string) => `cloud:${kind}:${order}`
+const viewKey = (kind: TabKey) => `cloud:${kind}`
 
-function cachedTab<K extends TabKey>(kind: K, order: string): AllTabs[K] {
-  return getViewCache<AllTabs[K]>(viewKey(kind, order), VIEW_TTL_MS) || (emptyTab() as AllTabs[K])
+function cachedTab<K extends TabKey>(kind: K): AllTabs[K] {
+  return getViewCache<AllTabs[K]>(viewKey(kind), VIEW_TTL_MS) || (emptyTab() as AllTabs[K])
 }
 
 const fetchers = {
@@ -139,15 +144,17 @@ export function CloudLibraryPage() {
   const [health, setHealth] = useState<CloudLibraryHealth | null>(cachedHealth)
   const [healthLoading, setHealthLoading] = useState(!cachedHealth)
   // Until an order is picked none is asked for, and the list comes as Apple gives it.
-  const sortOptions: SortOption[] = [
+  const playlistSorts: SortOption[] = [
     { key: 'default', label: t('sort.appleOrder'), dir: null },
     { key: 'added', label: t('sort.added'), dir: 'down', kind: 'date' },
     { key: 'title', label: t('sort.title'), dir: 'up' },
   ]
+  const artistSorts: SortOption[] = [...playlistSorts, { key: 'artist', label: t('sort.artist'), dir: 'up' }]
+  const sortOptions = activeTab === 'playlists' ? playlistSorts : artistSorts
   const sorts = {
-    albums: useSort('cloud-albums', sortOptions),
-    playlists: useSort('cloud-playlists', sortOptions),
-    songs: useSort('cloud-songs', sortOptions),
+    albums: useSort('cloud-albums', artistSorts),
+    playlists: useSort('cloud-playlists', playlistSorts),
+    songs: useSort('cloud-songs', artistSorts),
   }
   const [sort, setSort] = sorts[activeTab]
   const order = writeSort(sort)
@@ -158,9 +165,9 @@ export function CloudLibraryPage() {
   })
 
   const [tabs, setTabs] = useState<AllTabs>(() => ({
-    albums: cachedTab('albums', ordersRef.current.albums),
-    playlists: cachedTab('playlists', ordersRef.current.playlists),
-    songs: cachedTab('songs', ordersRef.current.songs),
+    albums: cachedTab('albums'),
+    playlists: cachedTab('playlists'),
+    songs: cachedTab('songs'),
   }))
   const [confirmKind, setConfirmKind] = useState<TabKey | null>(null)
   const [bulkRunning, setBulkRunning] = useState<TabKey | null>(null)
@@ -194,66 +201,51 @@ export function CloudLibraryPage() {
     }
   }, [])
 
+  // 'reset' starts at the top, 'append' goes on, and 'sync' asks for the end of what is shown
+  // again, which brings everything up to there when the list has changed.
   const loadPage = useCallback(
-    async (kind: TabKey, mode: 'reset' | 'append', forceRefresh = false) => {
-      const fetcher = fetchers[kind] as (
-        offset?: number,
-        limit?: number,
-        refresh?: boolean,
-        sort?: CloudLibrarySort,
-      ) => Promise<CloudPage<AnyItem>>
-      const offset = mode === 'reset' ? 0 : tabs[kind].next ?? 0
+    async (kind: TabKey, mode: 'reset' | 'append' | 'sync', refresh = false) => {
+      const fetcher = fetchers[kind] as (query: CloudLibraryQuery) => Promise<CloudPage<AnyItem>>
+      const shown = tabs[kind]
+      const offset = mode === 'reset' ? 0 : mode === 'append' ? shown.next ?? 0 : Math.max(0, shown.items.length - PAGE_SIZE)
+      const list = mode === 'reset' ? null : shown.list
       const [asked] = sorts[kind]
       const { key, dir } = asked
-      const view = viewKey(kind, writeSort(asked))
+      const order = writeSort(asked)
       // An answer for an order no longer picked is not drawn.
-      const late = () => ordersRef.current[kind] !== writeSort(asked)
+      const late = () => ordersRef.current[kind] !== order
       const inflight = inFlightRef.current
-      const request = `${view}:${offset}`
+      const request = [kind, order, list, offset, refresh].join()
       if (late() || inflight.has(request)) return
       inflight.add(request)
-      setTabs((prev) => ({
-        ...prev,
-        [kind]: {
-          ...prev[kind],
-          loading: mode === 'reset',
-          loadingMore: mode === 'append',
-          error: null,
-        },
-      }))
+      if (mode !== 'sync') {
+        setTabs((prev) => ({
+          ...prev,
+          [kind]: { ...prev[kind], loading: mode === 'reset', loadingMore: mode === 'append', error: null },
+        }))
+      }
       try {
-        const page = await fetcher(offset, PAGE_SIZE, forceRefresh, dir ? { key, dir } : undefined)
+        const page = await fetcher({ offset, limit: PAGE_SIZE, list, refresh, sort: dir ? { key, dir } : undefined })
         if (late()) return
-        // Apple refused the order: go back to its own rather than show a wrong name over the list.
-        if (page.sorted === false) {
-          const [standard] = sortOptions
-          sorts[kind][1](standard)
-          ordersRef.current[kind] = writeSort(standard)
-          setTabs((prev) => ({ ...prev, [kind]: cachedTab(kind, writeSort(standard)) }))
-          return
-        }
         setTabs((prev) => {
           const current = prev[kind]
-          // The list was started over meanwhile and this page no longer follows its end.
-          if (mode === 'append' && current.next !== offset) return prev
-          const merged =
-            mode === 'reset' ? page.items : [...current.items, ...page.items]
+          // The list was started over or went on meanwhile, and this no longer follows it.
+          if (mode !== 'reset' && (current.list !== list || current.items.length !== shown.items.length)) return prev
           const nextTab = {
-            items: merged as never,
+            items: [...current.items.slice(0, page.offset), ...page.items] as never,
+            order,
+            list: page.list,
             total: page.total,
             next: page.next,
-            loading: false,
+            loading: mode === 'sync' && current.loading,
             loadingMore: false,
             error: null,
           }
-          setViewCache(view, nextTab)
-          return {
-            ...prev,
-            [kind]: nextTab,
-          }
+          setViewCache(viewKey(kind), nextTab)
+          return { ...prev, [kind]: nextTab }
         })
       } catch (err: any) {
-        if (late()) return
+        if (late() || mode === 'sync') return
         setTabs((prev) => ({
           ...prev,
           [kind]: {
@@ -270,22 +262,14 @@ export function CloudLibraryPage() {
     [tabs],
   )
 
-  // Start health check and active tab fetch in parallel on cold visit so the
-  // first page doesn't wait behind a sequential health round-trip.
   useEffect(() => {
     void checkHealth(Boolean(cachedHealth))
-    if (tabs[activeTab].items.length === 0 && !tabs[activeTab].loading) {
-      void loadPage(activeTab, 'reset', false)
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Doesn't wait for the health check: the list is usually there first.
   useEffect(() => {
-    if (!health?.available) return
-    const tab = tabs[activeTab]
-    if (tab.items.length === 0 && !tab.loading) {
-      void loadPage(activeTab, 'reset', false)
-    }
+    void loadPage(activeTab, tabs[activeTab].order === order ? 'sync' : 'reset')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, order, health?.available])
 
@@ -293,7 +277,7 @@ export function CloudLibraryPage() {
     const node = sentinelRef.current
     if (!node) return
     const tab = tabs[activeTab]
-    if (tab.next === null || tab.loading || tab.loadingMore) return
+    if (tab.next === null || tab.order !== order || tab.loading || tab.loadingMore) return
     const obs = new IntersectionObserver((entries) => {
       const e = entries[0]
       if (e?.isIntersecting) {
@@ -306,6 +290,23 @@ export function CloudLibraryPage() {
   }, [activeTab, order, tabs[activeTab].next, tabs[activeTab].loading, tabs[activeTab].loadingMore])
 
   useEventStream((type, data) => {
+    if (type === 'cloud-library.updated') {
+      const { kind, list } = data as { kind: TabKey; list: string }
+      const shown = tabs[kind]
+      if (shown.list && !shown.list.endsWith(list)) void loadPage(kind, 'sync')
+      return
+    }
+    if (type === 'cloud-library.matched') {
+      const { kind, items } = data as { kind: TabKey; items: Partial<CloudLibrarySong>[] }
+      const found = new Map(items.map((item) => [item.libraryId, { ...item, downloadable: true }]))
+      setTabs((prev) => {
+        const items = prev[kind].items.map((it) => (found.has(it.libraryId) ? { ...it, ...found.get(it.libraryId) } : it))
+        const nextTab = { ...prev[kind], items }
+        if (nextTab.order) setViewCache(viewKey(kind), nextTab)
+        return { ...prev, [kind]: nextTab }
+      })
+      return
+    }
     if (type !== 'cloud-library.download-all.progress') return
     const payload = data as {
       kind: TabKey
@@ -324,13 +325,13 @@ export function CloudLibraryPage() {
     })
   })
 
-  // Another order is another list, from its first page.
+  // What is shown stays until the new order is there.
   const changeSort = (next: typeof sort) => {
     setSort(next)
     ordersRef.current[activeTab] = writeSort(next)
     setTabs((prev) => ({
       ...prev,
-      [activeTab]: { ...cachedTab(activeTab, writeSort(next)), total: prev[activeTab].total },
+      [activeTab]: { ...prev[activeTab], loading: false, loadingMore: false, error: null },
     }))
   }
 
@@ -366,7 +367,10 @@ export function CloudLibraryPage() {
     }
   }
 
-  if (healthLoading) {
+  const activeState = tabs[activeTab]
+  const hasItems = activeState.items.length > 0
+
+  if (healthLoading && !hasItems) {
     return (
       <div className="flex w-full justify-center py-16">
         <Dots />
@@ -374,12 +378,10 @@ export function CloudLibraryPage() {
     )
   }
 
-  if (!health?.available) {
-    return <NotConnectedScreen reason={health?.reason} error={health?.error} onRetry={() => void checkHealth(false)} />
+  if (health && !health.available) {
+    return <NotConnectedScreen reason={health.reason} error={health.error} onRetry={() => void checkHealth(false)} />
   }
 
-  const activeState = tabs[activeTab]
-  const hasItems = activeState.items.length > 0
   const neverFetched =
     activeState.total === null && activeState.items.length === 0 && !activeState.error
   const showSkeleton = (activeState.loading || neverFetched || activeState.next === 0) && !activeState.error && !hasItems

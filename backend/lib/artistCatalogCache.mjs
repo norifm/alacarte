@@ -49,10 +49,10 @@ export async function loadArtistCatalogCached(opts, { force = false, followedCou
     return pending
   }
   stats.misses += 1
-  const ttlMs = await currentTtlMs(followedCount)
   sweepExpired(now)
-  const promise = loadArtistCatalogRaw(opts)
-    .then((catalog) => {
+  // Nothing is awaited before the request is noted, or a second caller would send it again.
+  const promise = Promise.all([loadArtistCatalogRaw(opts), currentTtlMs(followedCount)])
+    .then(([catalog, ttlMs]) => {
       if (catalog) {
         cache.set(key, { catalog, fetchedAt: Date.now(), ttlMs })
       }
