@@ -1,11 +1,5 @@
-import { forwardRef, useEffect, useId, useRef, useState } from 'react'
-import { AnimatePresence, motion, useAnimationControls } from 'framer-motion'
-import {
-  Eye,
-  EyeClosed as EyeOff,
-  Lock,
-  ShieldCheck,
-} from 'iconoir-react'
+import { forwardRef, useEffect, useRef, useState } from 'react'
+import { Eye, EyeClosed as EyeOff } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from './Button'
@@ -18,8 +12,8 @@ type HintTone = 'dim' | 'warn' | 'error'
 
 const TONE_COLOR: Record<HintTone, string> = {
   dim: 'text-quiet',
-  warn: 'text-amber-300/85',
-  error: 'text-rose-300',
+  warn: 'text-quiet',
+  error: 'text-rose-500',
 }
 
 type Props = {
@@ -50,14 +44,9 @@ export function AuthScreen({
   const [showConfirm, setShowConfirm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const shakeControls = useAnimationControls()
   const usernameRef = useRef<HTMLInputElement | null>(null)
   const passwordRef = useRef<HTMLInputElement | null>(null)
   const setupTokenRef = useRef<HTMLInputElement | null>(null)
-  const setupTokenId = useId()
-  const usernameId = useId()
-  const passwordId = useId()
-  const confirmId = useId()
 
   useEffect(() => {
     if (mode === 'setup' && requiresSetupToken) {
@@ -121,7 +110,10 @@ export function AuthScreen({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!canSubmit) return
+    if (!canSubmit) {
+      if (!submitting) (trimmedUser ? passwordRef : usernameRef).current?.focus()
+      return
+    }
     setError(null)
     setSubmitting(true)
     try {
@@ -154,10 +146,6 @@ export function AuthScreen({
         }
       }
       setError(message)
-      shakeControls.start({
-        x: [0, -10, 10, -8, 8, -4, 4, 0],
-        transition: { duration: 0.5, ease: 'easeOut' },
-      })
       setSubmitting(false)
       if (isSetup) {
         setSetupToken(null)
@@ -165,237 +153,129 @@ export function AuthScreen({
     }
   }
 
+  const edited = (set: (value: string) => void) => (value: string) => {
+    set(value)
+    if (error) setError(null)
+  }
+  const plain = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', disabled: submitting }
+
   return (
-    <motion.div
-      key={mode}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="fixed inset-0 flex overflow-y-auto px-4 py-10"
-    >
-      <div className="m-auto w-full max-w-[26rem]">
-        <motion.div
-          layout
-          transition={{ layout: { type: 'spring', stiffness: 380, damping: 32 } }}
-          className="overflow-hidden rounded-sheet border-hair bg-surface"
+    <div className="fixed inset-0 overflow-y-auto">
+      <form onSubmit={handleSubmit} className="gate">
+        <h1>{isSetup ? t('authScreen.createAccountTitle') : 'alacarte'}</h1>
+        {setupTokenRequired && (
+          <Input
+            ref={setupTokenRef}
+            type="text"
+            aria-label={t('authScreen.setupTokenLabel')}
+            placeholder={t('authScreen.setupTokenLabel')}
+            value={setupTokenInput}
+            onChange={(e) => edited(setSetupTokenInput)(e.target.value)}
+            autoComplete="off"
+            {...plain}
+          />
+        )}
+        <Input
+          ref={usernameRef}
+          type="text"
+          aria-label={t('authScreen.usernameLabel')}
+          placeholder={t('authScreen.usernameLabel')}
+          value={username}
+          onChange={(e) => edited(setUsername)(e.target.value)}
+          autoComplete="username"
+          aria-invalid={usernameInvalid || (!isSetup && !!error)}
+          {...plain}
+        />
+        <PasswordField
+          ref={passwordRef}
+          label={t('authScreen.passwordLabel')}
+          value={password}
+          onChange={edited(setPassword)}
+          show={showPassword}
+          toggleShow={() => setShowPassword((s) => !s)}
+          autoComplete={isSetup ? 'new-password' : 'current-password'}
+          disabled={submitting}
+          invalid={tooShort || (!isSetup && !!error)}
+        />
+        {isSetup && (
+          <PasswordField
+            label={t('authScreen.confirmPasswordLabel')}
+            value={confirm}
+            onChange={setConfirm}
+            show={showConfirm}
+            toggleShow={() => setShowConfirm((s) => !s)}
+            autoComplete="new-password"
+            disabled={submitting}
+            invalid={mismatch}
+          />
+        )}
+        <Button type="submit" variant="primary" disabled={isSetup ? !canSubmit : submitting}>
+          {submitting
+            ? isSetup
+              ? t('authScreen.creatingAccount')
+              : t('authScreen.signingIn')
+            : isSetup
+              ? t('authScreen.createAccountButton')
+              : t('authScreen.signInButton')}
+        </Button>
+        {hint && (
+          <p role={hint.tone === 'error' ? 'alert' : 'status'} className={cx('text-[13px] leading-5', TONE_COLOR[hint.tone])}>
+            {hint.text}
+          </p>
+        )}
+        <a
+          href="https://github.com/sosjalapeno/alacarte/blob/main/README.md"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-action self-center"
         >
-        <motion.div animate={shakeControls} className="p-8">
-          <div className="flex flex-col items-center gap-3 mb-7">
-            <div className="flex h-12 w-12 items-center justify-center text-quiet" aria-hidden>
-              {isSetup ? <ShieldCheck className="h-7 w-7" /> : <Lock className="h-[26px] w-[26px]" />}
-            </div>
-            <div className="text-center">
-              <h1 className="text-[27px] leading-8 text-white">
-                {isSetup ? t('authScreen.createAccountTitle') : t('authScreen.welcomeBackTitle')}
-              </h1>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            {isSetup && requiresSetupToken && (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={setupTokenId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                  {t('authScreen.setupTokenLabel')}
-                </label>
-                <Input
-                  id={setupTokenId}
-                  ref={setupTokenRef}
-                  type="text"
-                  value={setupTokenInput}
-                  onChange={(e) => {
-                    setSetupTokenInput(e.target.value)
-                    if (error) setError(null)
-                  }}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  disabled={submitting}
-                  className={cx(
-                    setupTokenMissing &&
-                      '!border-rose-500/60',
-                  )}
-                />
-              </div>
-            )}
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={usernameId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                {t('authScreen.usernameLabel')}
-              </label>
-              <Input
-                id={usernameId}
-                ref={usernameRef}
-                type="text"
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value)
-                  if (error) setError(null)
-                }}
-                autoComplete="username"
-                spellCheck={false}
-                autoCapitalize="none"
-                autoCorrect="off"
-                disabled={submitting}
-                className={cx(
-                  (usernameInvalid || (!isSetup && !!error)) &&
-                    '!border-rose-500/60',
-                )}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={passwordId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                {t('authScreen.passwordLabel')}
-              </label>
-              <PasswordField
-                id={passwordId}
-                ref={passwordRef}
-                value={password}
-                onChange={(v) => {
-                  setPassword(v)
-                  if (error) setError(null)
-                }}
-                show={showPassword}
-                toggleShow={() => setShowPassword((s) => !s)}
-                autoComplete={isSetup ? 'new-password' : 'current-password'}
-                disabled={submitting}
-                hasError={!isSetup && !!error}
-              />
-            </div>
-
-            {isSetup && (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={confirmId} className="ml-4 md:ml-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                  {t('authScreen.confirmPasswordLabel')}
-                </label>
-                <PasswordField
-                  id={confirmId}
-                  value={confirm}
-                  onChange={setConfirm}
-                  show={showConfirm}
-                  toggleShow={() => setShowConfirm((s) => !s)}
-                  autoComplete="new-password"
-                  disabled={submitting}
-                  hasError={mismatch}
-                />
-              </div>
-            )}
-
-            <AnimatePresence initial={false}>
-              {hint && (
-                <motion.div
-                  key="hint-slot"
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  style={{ overflow: 'hidden' }}
-                >
-                  <div className={cx('pt-1 text-xs ml-4 md:ml-2.5', TONE_COLOR[hint.tone])}>
-                    {hint.text}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <Button
-              type="submit"
-              variant="primary"
-              className={cx(
-                'mt-2 min-h-[46px] justify-center text-[15px]',
-                !canSubmit && 'opacity-50 cursor-not-allowed pointer-events-none',
-              )}
-              disabled={!canSubmit}
-            >
-              {submitting
-                ? isSetup
-                  ? t('authScreen.creatingAccount')
-                  : t('authScreen.signingIn')
-                : isSetup
-                  ? t('authScreen.createAccountButton')
-                  : t('authScreen.signInButton')}
-            </Button>
-          </form>
-        </motion.div>
-        </motion.div>
-
-        <p className="mt-5 text-center text-xs text-quiet">
-          {isSetup ? (
-            t('authScreen.changeLaterHint')
-          ) : (
-            <>
-              alacarte ·{' '}
-              <a
-                href="https://github.com/sosjalapeno/alacarte/blob/main/README.md"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-2 hover:text-white"
-              >
-                {t('authScreen.readmeLinkText')}
-              </a>
-            </>
-          )}
-        </p>
-      </div>
-    </motion.div>
+          {t('authScreen.readmeLinkText')}
+        </a>
+      </form>
+    </div>
   )
 }
 
 type PasswordFieldProps = {
-  id: string
+  label: string
   value: string
   onChange: (v: string) => void
   show: boolean
   toggleShow: () => void
   autoComplete: string
   disabled?: boolean
-  hasError?: boolean
+  invalid?: boolean
 }
 
 const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
-  ({ id, value, onChange, show, toggleShow, autoComplete, disabled, hasError }, ref) => {
+  ({ label, value, onChange, show, toggleShow, autoComplete, disabled, invalid }, ref) => {
     const { t } = useTranslation()
+    const Glyph = show ? EyeOff : Eye
     return (
-    <div className="relative">
-      <Input
-        id={id}
-        ref={ref}
-        type={show ? 'text' : 'password'}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete={autoComplete}
-        disabled={disabled}
-        className={cx(
-          'pr-12',
-          hasError &&
-            '!border-rose-500/60',
-        )}
-      />
-      <button
-        type="button"
-        onClick={toggleShow}
-        tabIndex={-1}
-        aria-label={show ? t('authScreen.hidePassword') : t('authScreen.showPassword')}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-quiet hover:text-white/80 transition-colors"
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={show ? 'on' : 'off'}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-            className="block"
-          >
-            {show ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
-          </motion.span>
-        </AnimatePresence>
-      </button>
-    </div>
+      <div className="relative">
+        <Input
+          ref={ref}
+          type={show ? 'text' : 'password'}
+          aria-label={label}
+          placeholder={label}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete={autoComplete}
+          disabled={disabled}
+          aria-invalid={invalid}
+          className="!pr-11 md:!pr-9"
+        />
+        <button
+          type="button"
+          onClick={toggleShow}
+          tabIndex={-1}
+          aria-label={show ? t('authScreen.hidePassword') : t('authScreen.showPassword')}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center text-quiet hover:text-ink md:w-9"
+        >
+          <Glyph className="h-[18px] w-[18px]" />
+        </button>
+      </div>
     )
   },
 )
 PasswordField.displayName = 'PasswordField'
-
