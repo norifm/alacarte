@@ -6,34 +6,52 @@ import {
   useRef,
   useState,
 } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
-  CompactDisc as BookAudio,
-  QuoteMessage as FileText,
-  MusicNote as Music2,
-  Refresh as RefreshCw,
-  Trash as Trash2,
-  WarningCircle as AlertCircle,
+  CompactDisc,
+  MusicNote,
+  NavArrowRight,
+  Playlist,
+  Refresh,
   Search,
-  Xmark as X,
-  NumberedListLeft as ListOrdered,
+  Trash,
+  WarningCircle,
 } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
 
-import { api, type LibraryAlbum, type LibraryPlaylist, type LibrarySingle } from '../api/client'
+import {
+  api,
+  libraryCoverUrl,
+  type LibraryAlbum,
+  type LibraryPlaylist,
+  type LibrarySingle,
+} from '../api/client'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
+import { CategoryChip, CategoryRow } from '../components/CategoryChip'
+import { Empty } from '../components/Empty'
+import { useFind } from '../components/FindField'
+import { ListRow, Picture, RowArt } from '../components/ListRow'
 import { Modal } from '../components/Modal'
 import { LibraryUpgrades } from '../components/LibraryUpgrades'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
 import { SortButton } from '../components/SortButton'
-import { cx } from '../lib/cx'
 import { formatNames } from '../lib/format'
 import { sortItems, writeSort, type SortFields, type SortOption } from '../lib/sort'
 import { PageTitle } from '../components/PageTitle'
-import { Dots } from '../components/Dots'
+import { PageAction } from '../components/PageAction'
+import { Sketch } from '../components/Sketch'
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
 import { useSort } from '../hooks/useSort'
 
+const KINDS = ['albums', 'playlists', 'singles'] as const
+type Kind = (typeof KINDS)[number]
+const TABS = ['all', ...KINDS] as const
+type Tab = (typeof TABS)[number]
+/** How many of each kind All shows; the title opens the rest. */
+const SHORT = 8
+
+type LibraryItem = LibraryAlbum | LibrarySingle | LibraryPlaylist
 type BusyMap = Record<string, boolean>
 type DeleteTarget =
   | { kind: 'album'; item: LibraryAlbum }
@@ -107,6 +125,9 @@ function useProgressiveCount(total: number, resetKey: string) {
 
 export function LibraryPage() {
   const { t } = useTranslation()
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((key) => key === params.get('tab')) ?? 'all'
+  const setTab = (next: Tab) => setParams(next === 'all' ? {} : { tab: next }, { replace: true })
   const {
     albums: sharedAlbums,
     singles: sharedSingles,
@@ -124,7 +145,6 @@ export function LibraryPage() {
   ]
   const [sort, setSort] = useSort('library', sortOptions)
   const [query, setQuery] = useState('')
-  const [finding, setFinding] = useState(false)
   const deferredQuery = useDeferredValue(query)
   const [refreshing, setRefreshing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -190,13 +210,12 @@ export function LibraryPage() {
       albums: albums.length,
       singles: singles.length,
       playlists: playlists.length,
-      lyrics: singles.filter((s) => s.hasLyrics).length,
     }),
     [albums, singles, playlists],
   )
 
   const normalizedQuery = useMemo(() => deferredQuery.trim().toLowerCase(), [deferredQuery])
-  const resetKey = `${writeSort(sort)}\u0000${normalizedQuery}`
+  const resetKey = `${tab}\u0000${writeSort(sort)}\u0000${normalizedQuery}`
 
   const visibleAlbums = useMemo(() => {
     const filtered = normalizedQuery
@@ -235,18 +254,6 @@ export function LibraryPage() {
   const albumSlice = useProgressiveCount(visibleAlbums.length, resetKey)
   const playlistSlice = useProgressiveCount(visiblePlaylists.length, resetKey)
   const singleSlice = useProgressiveCount(visibleSingles.length, resetKey)
-
-  const removeSong = (item: LibrarySingle) => {
-    setDeleteTarget({ kind: 'song', item })
-  }
-
-  const removeAlbum = (item: LibraryAlbum) => {
-    setDeleteTarget({ kind: 'album', item })
-  }
-
-  const removePlaylist = (item: LibraryPlaylist) => {
-    setDeleteTarget({ kind: 'playlist', item })
-  }
 
   const closeDeleteModal = () => {
     setDeleteTarget(null)
@@ -292,303 +299,232 @@ export function LibraryPage() {
 
   const error = actionError || presenceError
   const loading = !ready && presenceLoading
-  const showFind = finding || Boolean(query)
-  const closeFind = () => {
-    setFinding(false)
-    setQuery('')
+  const find = useFind({ value: query, onChange: setQuery, label: t('library.find') })
+
+  const artistLink = (item: LibraryAlbum | LibrarySingle) => (
+    <ResolvedMediaLink kind="artist" artistId={item.artistId} artistName={item.artistName}>
+      {item.artistName}
+    </ResolvedMediaLink>
+  )
+  const deleteButton = (item: LibraryItem, name: string, onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={Boolean(busy[item.id])}
+      aria-label={t('library.deleteNamed', { name })}
+      data-hint={t('library.delete')}
+      className="glyph row-tool"
+    >
+      <Trash />
+    </button>
+  )
+
+  const deleteWords = (target: NonNullable<DeleteTarget>) => {
+    if (target.kind === 'album') {
+      return {
+        title: t('library.deleteAlbumTitle', { name: albumTitle(target.item) }),
+        body: t('library.deleteAlbumBody', { artist: target.item.artistName }),
+      }
+    }
+    if (target.kind === 'song') {
+      return { title: t('library.deleteSongTitle', { name: target.item.songName }), body: t('library.deleteSongBody') }
+    }
+    const name = target.item.playlistName
+    return { title: t('library.deletePlaylistTitle', { name }), body: t('library.deletePlaylistBody', { name }) }
   }
 
+  const parts = {
+    albums: {
+      items: visibleAlbums,
+      slice: albumSlice,
+      total: totals.albums,
+      count: t('library.albumCount', { count: totals.albums }),
+      none: t('library.noAlbumsFound'),
+      icon: CompactDisc,
+      row: (a: LibraryAlbum) => {
+        const link = { kind: 'album', artistId: a.artistId, artistName: a.artistName, albumName: albumTitle(a) } as const
+        return (
+          <ListRow
+            key={a.id}
+            art={
+              <ResolvedMediaLink {...link} className="row-art plate">
+                <Picture src={libraryCoverUrl(a)} fallback={<CompactDisc />} />
+              </ResolvedMediaLink>
+            }
+            title={<ResolvedMediaLink {...link}>{albumTitle(a)}</ResolvedMediaLink>}
+            by={artistLink(a)}
+            more={[
+              a.hasLyrics && a.lyricsCount === a.trackCount
+                ? t('library.tracksWithLyrics', { count: a.trackCount })
+                : t('library.tracks', { count: a.trackCount }),
+              a.hasLyrics && a.lyricsCount !== a.trackCount && t('library.withLyricsCount', { count: a.lyricsCount }),
+              a.formats?.length && formatNames(a.formats),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            end={deleteButton(a, albumTitle(a), () => setDeleteTarget({ kind: 'album', item: a }))}
+          />
+        )
+      },
+    },
+    playlists: {
+      items: visiblePlaylists,
+      slice: playlistSlice,
+      total: totals.playlists,
+      count: t('library.playlistCount', { count: totals.playlists }),
+      none: t('library.noPlaylistsFound'),
+      icon: Playlist,
+      row: (p: LibraryPlaylist) => {
+        const to = p.catalogPlaylistId
+          ? `/playlist/${p.catalogPlaylistId}`
+          : p.libraryPlaylistId && `/playlist/library/${p.libraryPlaylistId}`
+        return (
+          <ListRow
+            key={p.id}
+            art={<RowArt to={to} fallback={<Playlist />} />}
+            title={to ? <Link to={to}>{p.playlistName}</Link> : p.playlistName}
+            by={t('library.entryCount', { count: p.trackCount })}
+            more={p.fileName}
+            end={deleteButton(p, p.playlistName, () => setDeleteTarget({ kind: 'playlist', item: p }))}
+          />
+        )
+      },
+    },
+    singles: {
+      items: visibleSingles,
+      slice: singleSlice,
+      total: totals.singles,
+      count: t('library.singleCount', { count: totals.singles }),
+      none: t('library.noSinglesFound'),
+      icon: MusicNote,
+      row: (s: LibrarySingle) => (
+        <ListRow
+          key={s.id}
+          art={<RowArt src={libraryCoverUrl(s)} fallback={<MusicNote />} />}
+          title={s.songName}
+          by={artistLink(s)}
+          more={[s.hasLyrics ? t('library.lyrics') : t('library.noLyrics'), s.format && formatNames([s.format])]
+            .filter(Boolean)
+            .join(' · ')}
+          end={deleteButton(s, s.songName, () => setDeleteTarget({ kind: 'song', item: s }))}
+        />
+      ),
+    },
+  }
+  const rows = (kind: Kind, limit: number) =>
+    (parts[kind].items as never[]).slice(0, limit).map(parts[kind].row as (item: never) => React.ReactNode)
+
+  const all = KINDS.reduce((n, kind) => n + parts[kind].total, 0)
+  // All names only the kinds it has something of.
+  const listed = (tab === 'all' ? KINDS : [tab]).filter((kind) => parts[kind].items.length > 0)
+  const shownTotal = tab === 'all' ? all : parts[tab].total
+
   return (
-    <div className="flex w-full flex-col gap-[var(--gap-section)]">
-      <div className="flex flex-col gap-[var(--gap-section)]">
-        <PageTitle
-          sub={
-            <span className="caption">
-              {t('library.albumCount', { count: totals.albums })} ·{' '}
-              {t('library.playlistCount', { count: totals.playlists })} ·{' '}
-              {t('library.singleCount', { count: totals.singles })}
-            </span>
-          }
-          aside={
-            <>
-              <FindField value={query} onChange={setQuery} className="hidden w-[226px] md:flex" />
-              <button
-                type="button"
-                onClick={() => setFinding(true)}
-                aria-label={t('library.find')}
-                aria-expanded={showFind}
-                className="glyph quiet h-11 w-11 md:hidden"
-              >
-                <Search className="h-[22px] w-[22px]" />
-              </button>
-              <Button onClick={() => void refresh(true)} disabled={refreshing} aria-label={t('library.refresh')} className="max-md:!px-3">
-                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-                <span className="max-md:hidden">{t('library.refresh')}</span>
-              </Button>
-            </>
-          }
-        >
-          {t('nav.downloads')}
-        </PageTitle>
-
-        {/* On a phone the field opens from the glyph beside the title. */}
-        {showFind && (
-          <div className="flex items-center gap-1.5 md:hidden">
-            <FindField value={query} onChange={setQuery} onClose={closeFind} autoFocus={finding} className="flex min-w-0 flex-1" />
-            <button type="button" onClick={closeFind} aria-label={t('library.closeFind')} className="glyph quiet -mr-2 h-11 w-11">
-              <X className="h-[22px] w-[22px]" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      <LibraryUpgrades onUpgraded={reloadQuietly} />
+    <div className="list-page">
+      <PageTitle
+        line={find.line}
+        aside={
+          <>
+            {find.glyph}
+            <PageAction
+              icon={Refresh}
+              label={t('library.refresh')}
+              busy={refreshing}
+              disabled={refreshing}
+              onClick={() => void refresh(true)}
+            />
+            {find.field}
+          </>
+        }
+        tabs={
+          <CategoryRow label={t('cloudLibrary.librarySectionAriaLabel')}>
+            {TABS.map((key) => (
+              <CategoryChip
+                key={key}
+                label={t(key === 'all' ? 'search.showAll' : `library.${key}`)}
+                active={tab === key}
+                onClick={() => setTab(key)}
+              />
+            ))}
+          </CategoryRow>
+        }
+      >
+        {t('nav.downloads')}
+      </PageTitle>
 
       {error && (
-        <Badge variant="bad">
-          <AlertCircle className="h-4 w-4" /> {error}
-        </Badge>
+        <div className="mb-3.5">
+          <Badge variant="bad">
+            <WarningCircle className="h-4 w-4" /> {error}
+          </Badge>
+        </div>
       )}
 
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <Dots />
+      {shownTotal > 0 && (
+        <div className="list-bar">
+          <SortButton value={sort} options={sortOptions} onChange={setSort} />
+          {tab !== 'all' && <span className="caption self-center">{parts[tab].count}</span>}
         </div>
+      )}
+
+      {tab === 'all' && !normalizedQuery && <LibraryUpgrades onUpgraded={reloadQuietly} />}
+
+      {loading ? (
+        <Sketch kind="rows" />
+      ) : shownTotal === 0 ? (
+        <Empty
+          icon={tab === 'all' ? CompactDisc : parts[tab].icon}
+          title={tab === 'all' ? t('cloudLibrary.emptyTitle') : parts[tab].none}
+        />
+      ) : listed.length === 0 ? (
+        <Empty icon={Search} title={t('search.nothingFound')} body={t('library.nothingHas', { query: deferredQuery.trim() })} />
+      ) : tab === 'all' ? (
+        listed.map((kind) => {
+          const { items, total, slice } = parts[kind]
+          const more = items.length > SHORT
+          // The title opens the whole list when only its start is here.
+          const heading = (
+            <span className="min-w-0 flex-1 truncate">
+              {t(`library.${kind}`)}
+              <span className="count ml-2">{normalizedQuery ? items.length : total}</span>
+            </span>
+          )
+          return (
+            <section key={kind}>
+              <h2 className="section-title">
+                {more ? (
+                  <button type="button" onClick={() => setTab(kind)} className="flex w-full items-center gap-2 text-left">
+                    {heading}
+                    <NavArrowRight className="h-5 w-5 text-quiet" aria-hidden />
+                  </button>
+                ) : (
+                  heading
+                )}
+              </h2>
+              <div className="rows">{rows(kind, Math.min(SHORT, slice.limit))}</div>
+            </section>
+          )
+        })
       ) : (
-        <div className="flex flex-col gap-[var(--gap-section)]">
-          {albums.length + singles.length + playlists.length > 1 && (
-            <div className="list-bar !mb-0">
-              <SortButton value={sort} options={sortOptions} onChange={setSort} />
-            </div>
-          )}
-          <section>
-            <h2 className="section-title">{t('library.albums')}</h2>
-            {albums.length === 0 ? (
-              <p className="py-2 text-[15px] text-quiet">{t('library.noAlbumsFound')}</p>
-            ) : visibleAlbums.length === 0 ? (
-              <p className="py-2 text-[15px] text-quiet">{t('library.noAlbumsMatch')}</p>
-            ) : (
-              <div className="rows">
-                {visibleAlbums.slice(0, albumSlice.limit).map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
-                  >
-                    <ResolvedMediaLink
-                      kind="album"
-                      artistId={a.artistId}
-                      artistName={a.artistName}
-                      albumName={albumTitle(a)}
-                      className="plate flex h-10 w-10 shrink-0 items-center justify-center rounded-cover"
-                    >
-                      <BookAudio className="h-5 w-5" />
-                    </ResolvedMediaLink>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-base leading-[21px]">
-                        <ResolvedMediaLink
-                          kind="album"
-                          artistId={a.artistId}
-                          artistName={a.artistName}
-                          albumName={albumTitle(a)}
-                          className="hover:text-white transition-colors"
-                        >
-                          {albumTitle(a)}
-                        </ResolvedMediaLink>
-                      </div>
-                      <div className="truncate text-[13px] text-quiet">
-                        <ResolvedMediaLink
-                          kind="artist"
-                          artistId={a.artistId}
-                          artistName={a.artistName}
-                          className="hover:text-white transition-colors"
-                        >
-                          {a.artistName}
-                        </ResolvedMediaLink>{' '}
-                        ·{' '}
-                        {a.hasLyrics && a.lyricsCount === a.trackCount
-                          ? t('library.tracksWithLyrics', { count: a.trackCount })
-                          : `${t('library.tracks', { count: a.trackCount })}${a.hasLyrics ? ` · ${t('library.withLyricsCount', { count: a.lyricsCount })}` : ''}`}
-                        {a.formats?.length ? ` · ${formatNames(a.formats)}` : ''}
-                      </div>
-                    </div>
-                    <Button variant="ghost" onClick={() => removeAlbum(a)} disabled={Boolean(busy[a.id])} className="!font-medium !text-quiet hover:!text-white">
-                      <Trash2 />
-                      {busy[a.id] ? t('library.deleting') : t('library.delete')}
-                    </Button>
-                  </div>
-                ))}
-                {albumSlice.hasMore && <div ref={albumSlice.sentinelRef} className="h-4 w-full" aria-hidden />}
-              </div>
-            )}
-          </section>
-
-          <section>
-            <h2 className="section-title">{t('library.playlists')}</h2>
-            {playlists.length === 0 ? (
-              <p className="py-2 text-[15px] text-quiet">{t('library.noPlaylistsFound')}</p>
-            ) : visiblePlaylists.length === 0 ? (
-              <p className="py-2 text-[15px] text-quiet">{t('library.noPlaylistsMatch')}</p>
-            ) : (
-              <div className="rows">
-                {visiblePlaylists.slice(0, playlistSlice.limit).map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
-                  >
-                    <div className="plate flex h-10 w-10 shrink-0 items-center justify-center rounded-cover">
-                      <ListOrdered className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-base leading-[21px]">{p.playlistName}</div>
-                      <div className="truncate text-[13px] text-quiet">
-                        {t('library.entryCount', { count: p.trackCount })} · {p.fileName}
-                      </div>
-                    </div>
-                    <Button variant="ghost" onClick={() => removePlaylist(p)} disabled={Boolean(busy[p.id])} className="!font-medium !text-quiet hover:!text-white">
-                      <Trash2 />
-                      {busy[p.id] ? t('library.deleting') : t('library.delete')}
-                    </Button>
-                  </div>
-                ))}
-                {playlistSlice.hasMore && <div ref={playlistSlice.sentinelRef} className="h-4 w-full" aria-hidden />}
-              </div>
-            )}
-          </section>
-
-          <section>
-            <h2 className="section-title">{t('library.singles')}</h2>
-            {singles.length === 0 ? (
-              <p className="py-2 text-[15px] text-quiet">{t('library.noSinglesFound')}</p>
-            ) : visibleSingles.length === 0 ? (
-              <p className="py-2 text-[15px] text-quiet">{t('library.noSinglesMatch')}</p>
-            ) : (
-              <div className="rows">
-                {visibleSingles.slice(0, singleSlice.limit).map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]"
-                  >
-                    <div className="plate flex h-10 w-10 shrink-0 items-center justify-center rounded-cover">
-                      <Music2 className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-base leading-[21px]">{s.songName}</div>
-                      <div className="truncate text-[13px] text-quiet">
-                        <ResolvedMediaLink
-                          kind="artist"
-                          artistId={s.artistId}
-                          artistName={s.artistName}
-                          className="hover:text-white transition-colors"
-                        >
-                          {s.artistName}
-                        </ResolvedMediaLink>
-                        {s.format ? ` · ${formatNames([s.format])}` : ''}
-                      </div>
-                    </div>
-                    <div
-                      className={cx(
-                        'inline-flex shrink-0 select-none items-center gap-1.5 px-2 text-[13px] font-medium',
-                        s.hasLyrics ? 'text-white' : 'text-quiet',
-                      )}
-                      title={s.hasLyrics ? t('library.lyricsSidecarAvailable') : t('library.noLyricsSidecar')}
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      {s.hasLyrics ? t('library.lyrics') : t('library.noLyrics')}
-                    </div>
-                    <Button variant="ghost" onClick={() => removeSong(s)} disabled={Boolean(busy[s.id])} className="!font-medium !text-quiet hover:!text-white">
-                      <Trash2 />
-                      {busy[s.id] ? t('library.deleting') : t('library.delete')}
-                    </Button>
-                  </div>
-                ))}
-                {singleSlice.hasMore && <div ref={singleSlice.sentinelRef} className="h-4 w-full" aria-hidden />}
-              </div>
-            )}
-          </section>
+        <div className="rows">
+          {rows(tab, parts[tab].slice.limit)}
+          {parts[tab].slice.hasMore && <div ref={parts[tab].slice.sentinelRef} className="h-4 w-full" aria-hidden />}
         </div>
       )}
 
       <Modal
         open={Boolean(deleteTarget)}
         onClose={closeDeleteModal}
-        className="max-w-md p-[var(--pad-dialog)]"
-        label={t('library.confirmDeleteLabel')}
-        placement="center"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Badge variant="bad">
-              <AlertCircle className="h-3.5 w-3.5" />
-              {t('library.confirmDeleteBadge')}
-            </Badge>
-          </div>
-
-          {deleteTarget?.kind === 'album' ? (
-            <>
-              <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                {t('library.deleteAlbumTitle', { name: albumTitle(deleteTarget.item) })}
-              </h3>
-              <p className="text-sm text-quiet">
-                {t('library.deleteAlbumBody', { artist: deleteTarget.item.artistName })}
-              </p>
-            </>
-          ) : deleteTarget?.kind === 'song' ? (
-            <>
-              <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                {t('library.deleteSongTitle', { name: deleteTarget.item.songName })}
-              </h3>
-              <p className="text-sm text-quiet">
-                {t('library.deleteSongBody')}
-              </p>
-            </>
-          ) : deleteTarget?.kind === 'playlist' ? (
-            <>
-              <h3 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                {t('library.deletePlaylistTitle', { name: deleteTarget.item.playlistName })}
-              </h3>
-              <p className="text-sm text-quiet">
-                {t('library.deletePlaylistBody', { name: deleteTarget.item.playlistName })}
-              </p>
-            </>
-          ) : null}
-
-          <div className="flex justify-end gap-2">
+        title={deleteTarget && deleteWords(deleteTarget).title}
+        actions={
+          <>
             <Button onClick={closeDeleteModal}>{t('library.cancel')}</Button>
-            <Button
-              onClick={confirmDelete}
-              disabled={!deleteTarget}
-              variant="ghost" className="!text-rose-500"
-            >
-              {t('library.delete')}
-            </Button>
-          </div>
-        </div>
+            <Button onClick={confirmDelete}>{t('library.delete')}</Button>
+          </>
+        }
+      >
+        <p>{deleteTarget && deleteWords(deleteTarget).body}</p>
       </Modal>
     </div>
-  )
-}
-
-function FindField({ value, onChange, onClose, autoFocus, className }: {
-  value: string
-  onChange: (value: string) => void
-  onClose?: () => void
-  autoFocus?: boolean
-  className?: string
-}) {
-  const { t } = useTranslation()
-  return (
-    <label className={cx('field items-center gap-2 !px-3.5 text-quiet md:rounded-[17px]', className)}>
-      <Search className="h-[19px] w-[19px] shrink-0" />
-      <input
-        type="search"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && onClose?.()}
-        placeholder={t('library.find')}
-        aria-label={t('library.find')}
-        autoFocus={autoFocus}
-        className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-quiet md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
-      />
-    </label>
   )
 }

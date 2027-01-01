@@ -15,6 +15,21 @@ export function formatPercent(value: number | null | undefined): string {
   return `${clamped}%`
 }
 
+/** A length as it is read aloud: 3:07, 1:04:30. */
+export function formatDuration(ms: number | null | undefined): string {
+  if (!ms || !Number.isFinite(ms)) return '—'
+  const total = Math.floor(ms / 1000)
+  const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+  const seconds = String(s).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${seconds}` : `${m}:${seconds}`
+}
+
+/** How long all of `tracks` take, or nothing when one of them doesn't say. */
+export function totalDuration(tracks: Array<{ durationMs?: number }>): string | null {
+  const lengths = tracks.map((track) => track.durationMs)
+  return lengths.length && lengths.every(Boolean) ? formatDuration(lengths.reduce((sum, ms) => sum! + ms!, 0)) : null
+}
+
 export function formatRelativeTime(ts: number) {
   const diff = Date.now() - ts
   if (diff < 10_000) return i18n.t('following.relativeJustNow')

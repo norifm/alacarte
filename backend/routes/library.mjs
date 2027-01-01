@@ -26,6 +26,7 @@ import {
   scanLibraryOnce,
   stripTrailingYear,
 } from '../lib/libraryIndex.mjs'
+import { COVER_SIZES, libraryCover } from '../lib/libraryCovers.mjs'
 import { triggerNavidromeScan } from '../lib/navidromeApi.mjs'
 import { activeUpgradeIds, enqueueUpgrades, upgradeQuality } from '../lib/queue.mjs'
 import {
@@ -411,6 +412,23 @@ libraryRouter.delete('/album', async (req, res) => {
       return res.status(400).json({ error: 'invalid path' })
     }
     return res.status(500).json({ error: err.message })
+  }
+})
+
+libraryRouter.get('/cover', async (req, res) => {
+  try {
+    const relPath = String(req.query.path || '')
+    const size = Number(req.query.size || COVER_SIZES[0])
+    if (!relParts(relPath).length || !COVER_SIZES.includes(size)) return res.status(400).end()
+    const cover = await libraryCover(resolveUnderMusicRoot(relPath), size)
+    // Asked again on the next day, or on a reload for one that changed.
+    res.set('Cache-Control', 'private, max-age=86400')
+    if (!cover) return res.status(404).end()
+    res.set('ETag', `"${cover.key}"`)
+    if (req.fresh) return res.status(304).end()
+    res.type('jpg').send(cover.data)
+  } catch (err) {
+    res.status(err.message === 'out of music root' ? 400 : 500).end()
   }
 })
 

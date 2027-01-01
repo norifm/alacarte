@@ -1,21 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import {
-  Clock,
-  PagePlus as FileUp,
-  RefreshDouble as Loader2,
-  Refresh as RefreshCw,
-  Xmark as X,
-} from "iconoir-react";
+import { PagePlus as FileUp, Refresh as RefreshCw, Trash } from "iconoir-react";
 
 import { api, type ImportedFile } from "../api/client";
-import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
-import { Card } from "../components/Card";
-import { PageTitle } from "../components/PageTitle";
 import { Dots } from "../components/Dots";
-import { StaggeredItem, StaggeredList } from "../components/StaggeredList";
+import { Empty } from "../components/Empty";
+import { PageAction } from "../components/PageAction";
+import { PageTitle } from "../components/PageTitle";
 import i18n from "../i18n";
 
 export function ImportsPage() {
@@ -106,18 +98,21 @@ export function ImportsPage() {
         }
     };
 
-    const addButton = (
-        <Button onClick={pickFiles} disabled={uploading} className="whitespace-nowrap">
-            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
-            {uploading ? t("imports.adding") : t("imports.add")}
-        </Button>
-    );
-
     return (
-        <div className="flex w-full flex-col gap-[var(--gap-section)]">
-            {error && <Badge variant="bad">{error}</Badge>}
-
-            <PageTitle aside={!loading && files.length > 0 && addButton}>
+        <div className="plates">
+            <PageTitle
+                aside={
+                    !loading &&
+                    files.length > 0 && (
+                        <PageAction
+                            icon={FileUp}
+                            label={uploading ? t("imports.adding") : t("imports.add")}
+                            onClick={pickFiles}
+                            disabled={uploading}
+                        />
+                    )
+                }
+            >
                 {t("imports.title")}
             </PageTitle>
 
@@ -130,42 +125,41 @@ export function ImportsPage() {
                 onChange={onFilesChosen}
             />
 
+            {error && (
+                <p role="alert" className="mt-[22px] text-[13px] leading-[17px] text-rose-500 [overflow-wrap:anywhere]">
+                    {error}
+                </p>
+            )}
+
             {loading ? (
                 <div className="flex justify-center py-16" aria-label={t("imports.loading")}>
                     <Dots />
                 </div>
             ) : files.length === 0 ? (
-                <div className="empty-note">
-                    <div className="mb-3.5 grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--veil)] text-quiet">
-                        <FileUp className="h-8 w-8" />
-                    </div>
-                    <p className="text-[15px] font-medium text-quiet">
-                        {t("imports.empty")}
-                    </p>
-                    <div className="mt-4">{addButton}</div>
-                </div>
+                <Empty icon={FileUp} title={t("imports.empty")} body={t("imports.emptyBody")}>
+                    <Button variant="primary" onClick={pickFiles} disabled={uploading}>
+                        {uploading ? t("imports.adding") : t("imports.add")}
+                    </Button>
+                </Empty>
             ) : (
-                <StaggeredList className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    <AnimatePresence initial={false}>
-                        {files.map((file) => (
-                            <StaggeredItem key={file.id}>
-                                <ImportedFileCard
-                                    file={file}
-                                    running={runningFileId === file.id}
-                                    removing={removingFileId === file.id}
-                                    onRerun={() => rerunFile(file.id)}
-                                    onRemove={() => removeFile(file.id)}
-                                />
-                            </StaggeredItem>
-                        ))}
-                    </AnimatePresence>
-                </StaggeredList>
+                <div className="grouped mt-[22px]">
+                    {files.map((file) => (
+                        <ImportedFileRow
+                            key={file.id}
+                            file={file}
+                            running={runningFileId === file.id}
+                            removing={removingFileId === file.id}
+                            onRerun={() => rerunFile(file.id)}
+                            onRemove={() => removeFile(file.id)}
+                        />
+                    ))}
+                </div>
             )}
         </div>
     );
 }
 
-function ImportedFileCard({
+function ImportedFileRow({
     file,
     running,
     removing,
@@ -180,156 +174,59 @@ function ImportedFileCard({
 }) {
     const { t } = useTranslation();
     const counts = file.counts;
-    const failedCount = counts.failed.length;
+    const failed = counts.failed.length;
+    const holds = [
+        counts.playlists > 0 && t("imports.countsPlaylists", { count: counts.playlists }),
+        counts.albums > 0 && t("imports.countsAlbums", { count: counts.albums }),
+        counts.songs > 0 && t("imports.countsSongs", { count: counts.songs }),
+        counts.artists > 0 && t("imports.countsArtists", { count: counts.artists }),
+    ].filter(Boolean);
+    const came = [
+        file.lastRunAt
+            ? t("imports.lastRun", { time: formatRelativeTime(file.lastRunAt) })
+            : t("imports.waitingFirstRun"),
+        counts.queued > 0 && t("imports.queued", { count: counts.queued }),
+        counts.skippedExisting > 0 &&
+            t("cloudLibrary.alreadyInLibrary", { count: counts.skippedExisting }),
+    ].filter(Boolean);
+    const wrong = [
+        counts.invalid > 0 && t("imports.invalid", { count: counts.invalid }),
+        failed > 0 && t("imports.failed", { count: failed }),
+    ].filter(Boolean);
     return (
-        <motion.div
-            layout
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="h-full"
-        >
-            <Card
-                hover
-                className="group relative flex h-full flex-col gap-4 overflow-hidden p-4"
-            >
-                <div className="flex flex-1 flex-col gap-3">
-                    <div className="flex items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center plate rounded-cover">
-                            <FileUp className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <div
-                                className="truncate text-base font-semibold text-white"
-                                title={file.name}
-                            >
-                                {file.name}
-                            </div>
-                            <div className="mt-0.5 truncate text-[13px] text-quiet">
-                                {t("imports.linkCount", {
-                                    count: counts.links,
-                                })}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                        {counts.playlists > 0 && (
-                            <Badge>
-                                {t("imports.countsPlaylists", {
-                                    count: counts.playlists,
-                                })}
-                            </Badge>
-                        )}
-                        {counts.albums > 0 && (
-                            <Badge>
-                                {t("imports.countsAlbums", {
-                                    count: counts.albums,
-                                })}
-                            </Badge>
-                        )}
-                        {counts.songs > 0 && (
-                            <Badge>
-                                {t("imports.countsSongs", {
-                                    count: counts.songs,
-                                })}
-                            </Badge>
-                        )}
-                        {counts.artists > 0 && (
-                            <Badge>
-                                {t("imports.countsArtists", {
-                                    count: counts.artists,
-                                })}
-                            </Badge>
-                        )}
-                        {counts.invalid > 0 && (
-                            <Badge variant="warn">
-                                {t("imports.invalid", {
-                                    count: counts.invalid,
-                                })}
-                            </Badge>
-                        )}
-                    </div>
-                </div>
-                <div className="mt-auto flex flex-col gap-3">
-                    {(counts.queued > 0 ||
-                        counts.skippedExisting > 0 ||
-                        failedCount > 0) && (
-                        <div className="flex flex-wrap gap-1.5 text-xs">
-                            {counts.queued > 0 && (
-                                <span className="text-white">
-                                    {t("imports.queued", {
-                                        count: counts.queued,
-                                    })}
-                                </span>
-                            )}
-                            {counts.queued > 0 &&
-                                counts.skippedExisting > 0 && (
-                                    <span className="text-quiet">·</span>
-                                )}
-                            {counts.skippedExisting > 0 && (
-                                <span className="text-quiet">
-                                    {t("cloudLibrary.alreadyInLibrary", {
-                                        count: counts.skippedExisting,
-                                    })}
-                                </span>
-                            )}
-                            {counts.queued > 0 &&
-                                counts.skippedExisting > 0 &&
-                                failedCount > 0 && (
-                                    <span className="text-quiet">·</span>
-                                )}
-                            {failedCount > 0 && (
-                                <span className="text-amber-300/90">
-                                    {t("imports.failed", {
-                                        count: failedCount,
-                                    })}
-                                </span>
-                            )}
-                        </div>
-                    )}
-                    <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5 text-xs text-quiet">
-                            <Clock className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                                {file.lastRunAt
-                                    ? t("imports.lastRun", {
-                                          time: formatRelativeTime(
-                                              file.lastRunAt,
-                                          ),
-                                      })
-                                    : t("imports.waitingFirstRun")}
-                            </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={onRerun}
-                                disabled={running || removing}
-                                className="pill small quiet"
-                            >
-                                <RefreshCw
-                                    className={
-                                        running
-                                            ? "h-3.5 w-3.5 animate-spin"
-                                            : "h-3.5 w-3.5"
-                                    }
-                                />
-                                {running
-                                    ? t("imports.resyncing")
-                                    : t("imports.resync")}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={onRemove}
-                                disabled={running || removing}
-                                aria-label={t("imports.remove")}
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-quiet transition-colors hover:bg-[var(--hover)] hover:text-rose-500 disabled:opacity-40"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </Card>
-        </motion.div>
+        <div className="group-row !pr-1.5">
+            <FileUp aria-hidden />
+            <span className="words">
+                <span>{file.name}</span>
+                <span className="sub">
+                    {holds.length > 0 ? holds.join(" · ") : t("imports.linkCount", { count: counts.links })}
+                </span>
+                <span className="sub">{came.join(" · ")}</span>
+                {wrong.length > 0 && <span className="sub !text-amber-500">{wrong.join(" · ")}</span>}
+            </span>
+            <span className="flex shrink-0">
+                <button
+                    type="button"
+                    onClick={onRerun}
+                    disabled={running || removing}
+                    aria-label={running ? t("imports.resyncing") : t("imports.resync")}
+                    data-hint=""
+                    className="glyph quiet h-10 w-10"
+                >
+                    <RefreshCw className={running ? "h-5 w-5 animate-spin" : "h-5 w-5"} />
+                </button>
+                <button
+                    type="button"
+                    onClick={onRemove}
+                    disabled={running || removing}
+                    aria-label={t("imports.remove")}
+                    data-hint=""
+                    className="glyph quiet h-10 w-10"
+                >
+                    <Trash className="h-5 w-5" />
+                </button>
+            </span>
+        </div>
     );
 }
 

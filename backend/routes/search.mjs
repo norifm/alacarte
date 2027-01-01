@@ -225,6 +225,8 @@ searchRouter.get('/', async (req, res) => {
       name: x.attributes?.name,
       genreNames: x.attributes?.genreNames || [],
       url: x.attributes?.url,
+      artworkTemplate: x.attributes?.artwork?.url || null,
+      artworkColor: x.attributes?.artwork?.bgColor || null,
     }))
 
     rememberArtistNames(storefront, artists)

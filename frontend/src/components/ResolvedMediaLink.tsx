@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { api, type Album, type Artist } from '../api/client'
 import { stripYear } from '../lib/format'
+import { know } from '../lib/viewCache'
 
 type Props = {
   kind: 'artist' | 'album'
@@ -149,12 +150,13 @@ export function ResolvedMediaLink({
   const handleClick = useCallback(
     async (e: MouseEvent<HTMLAnchorElement>) => {
       cancelPrewarm()
+      if (kind === 'artist' && artistId) know('artist', artistId, { id: artistId, name: artistName })
       if (directPath || resolvedPath || !fallbackPath) return
       e.preventDefault()
       const target = await resolvePath()
       navigate(target || fallbackPath)
     },
-    [cancelPrewarm, directPath, fallbackPath, navigate, resolvePath, resolvedPath],
+    [artistId, artistName, cancelPrewarm, directPath, fallbackPath, kind, navigate, resolvePath, resolvedPath],
   )
 
   const to = resolvedPath || directPath || fallbackPath || '#'

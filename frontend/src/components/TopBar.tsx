@@ -48,8 +48,8 @@ export function BackButton({ mobile = false }: { mobile?: boolean }) {
 
 // The chrome, as nori's: one outlined pill floating over the page, which scrolls under it and shows
 // blurred inside. On a wide window it runs along the top (the sections, the current one in the accent,
-// then search, the status and Settings); on a phone it sits at the bottom, the status over the tabs in
-// the same outline.
+// then search, the status and Settings); on a phone it sits at the bottom, the tabs with the status over them
+// while it is not ready.
 export function TopBar({ health, loading }: Props) {
   const { t } = useTranslation()
 
@@ -111,11 +111,9 @@ export function TopBar({ health, loading }: Props) {
         {settings}
       </header>
 
-      {/* A phone: the dock at the bottom, 12 px in so 8 px-inset content lands on the 20 px gutter, 16 px round. */}
-      <div className="chrome fixed inset-x-3 bottom-[max(6px,env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-[16px] md:hidden">
-        {/* The status rides on every page, so the dock keeps one shape. */}
+      {/* A phone: the dock at the bottom, 12 px in from the window's edges. */}
+      <div className="dock chrome fixed inset-x-3 bottom-[max(6px,env(safe-area-inset-bottom))] z-30 overflow-hidden md:hidden">
         <HealthRow health={health} loading={loading} />
-        <hr className="mx-0 border-0 border-t border-[var(--line)]" />
         <nav className="flex h-[50px] items-center px-1.5" aria-label={t('nav.browse')}>
           {([tabs[0], { to: '/search', icon: SearchIcon, label: t('nav.search') }, ...tabs.slice(1)] as Tab[]).map((tab) => (
             <NavLink

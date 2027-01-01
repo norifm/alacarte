@@ -30,7 +30,7 @@ export function QueuePausedNotice() {
   const Icon = interruption ? WarningTriangle : Pause
 
   return (
-    <div className="grouped flex flex-col gap-3 p-4 md:flex-row md:items-center" role="status">
+    <div className="grouped mb-[var(--gap-section)] flex flex-col gap-3 p-4 md:flex-row md:items-center" role="status">
       <Icon className={interruption ? 'h-5 w-5 shrink-0 text-amber-500' : 'h-5 w-5 shrink-0 text-quiet'} />
       <div className="min-w-0 flex-1">
         <div className="text-[15px] font-medium">

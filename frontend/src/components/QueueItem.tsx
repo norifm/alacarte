@@ -2,10 +2,7 @@ import { Link } from 'react-router-dom'
 import { memo, type ReactNode } from 'react'
 import {
   Xmark as X,
-  CheckCircle as CheckCircle2,
   WarningCircle as AlertCircle,
-  RefreshDouble as Loader2,
-  Clock,
   Prohibition as CircleSlash,
   AlignTopBox as ArrowUpToLine,
   Calendar as CalendarClock,
@@ -13,6 +10,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { api, type Job } from '../api/client'
+import { cx } from '../lib/cx'
 import { stripYear, formatPercent } from '../lib/format'
 import { ProgressBar } from './ProgressBar'
 import { ResolvedMediaLink } from './ResolvedMediaLink'
@@ -27,31 +25,12 @@ export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }:
   const { t } = useTranslation()
   const cancelled = Boolean(job.cancelled || job.error === 'Cancelled')
   const unavailable = Boolean(job.unavailable)
-  const StatusIcon =
-    job.status === 'done'
-      ? job.partial
-        ? AlertCircle
-        : CheckCircle2
-      : cancelled
-        ? CircleSlash
-        : unavailable
-        ? CalendarClock
-        : job.status === 'failed'
-        ? AlertCircle
-        : job.status === 'running'
-          ? Loader2
-          : Clock
-  // A download under way is "you, now" (the accent); a failure the error color, a done job with
-  // missing tracks the warning color; the rest quiet.
-  const statusColor =
-    job.status === 'failed' && !cancelled && !unavailable
-      ? 'text-rose-500'
-      : job.status === 'running'
-        ? 'text-accent'
-        : job.partial
-          ? 'text-amber-500'
-          : 'text-quiet'
-  const spin = job.status === 'running' ? 'animate-spin' : ''
+  const running = job.status === 'running'
+  const failed = job.status === 'failed' && !cancelled && !unavailable
+  // Only what did not go as it should gets a mark: a failure in the error color, missing tracks in the
+  // warning color, a cancelled or unreleased one quiet.
+  const StatusIcon = cancelled ? CircleSlash : unavailable ? CalendarClock : failed || job.partial ? AlertCircle : null
+  const statusColor = failed ? 'text-rose-500' : job.partial && !cancelled && !unavailable ? 'text-amber-500' : 'text-quiet'
 
   const onCancel = async () => {
     try {
@@ -67,7 +46,7 @@ export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }:
       : null
 
   return (
-    <div className="flex items-center gap-2.5 rounded-card py-1.5 pl-2 pr-1 hover:bg-[var(--hover)] md:gap-3 md:rounded-[15px] md:py-[7px] md:pl-[7px]">
+    <div className="group flex items-center gap-2.5 rounded-[inherit] px-2 py-1.5 hover:bg-[var(--hover)] md:gap-3 md:py-[7px]">
       {dragHandle}
       <div className="plate h-10 w-10 shrink-0 overflow-hidden rounded-cover">
         {job.artworkUrl ? (
@@ -78,8 +57,8 @@ export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }:
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 min-w-0">
-          <StatusIcon className={`h-4 w-4 shrink-0 ${statusColor} ${spin}`} />
-          <div className="truncate text-[15px] leading-5 md:text-sm md:leading-[18px]">
+          {StatusIcon && <StatusIcon className={cx('h-4 w-4 shrink-0', statusColor)} />}
+          <div className={cx('truncate text-[15px] leading-5 md:text-sm md:leading-[18px]', running && 'font-semibold text-accent')}>
             {isPlaylist && playlistHref ? (
               <Link to={playlistHref} className="hover:text-white transition-colors">
                 {stripYear(job.albumTitle)}
@@ -124,10 +103,13 @@ export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }:
                 ? ` · ${job.message}`
                 : ''}
         </div>
-        {(job.status === 'running' || job.status === 'queued') && (
-          <div className="mt-2"><ProgressBar value={job.progress} label={formatPercent(job.progress)} /></div>
+        {running && (
+          <div className="mt-1.5 flex items-center gap-2.5 text-xs tabular-nums text-quiet">
+            <ProgressBar value={job.progress} />
+            {formatPercent(job.progress)}
+          </div>
         )}
-        {job.status === 'failed' && !cancelled && !unavailable && (job.error || job.message) && (
+        {failed && (job.error || job.message) && (
           <div className="truncate text-[13px] text-rose-500 md:text-xs md:leading-4">{job.error || job.message}</div>
         )}
       </div>
@@ -136,10 +118,10 @@ export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }:
           type="button"
           onClick={onMoveTop}
           aria-label={t('queueItem.moveToTop')}
-          title={t('queueItem.moveToTop')}
-          className="glyph quiet h-10 w-10"
+          data-hint=""
+          className="glyph row-tool"
         >
-          <ArrowUpToLine className="h-5 w-5" />
+          <ArrowUpToLine />
         </button>
       )}
       {(job.status === 'queued' || job.status === 'running') && (
@@ -147,9 +129,10 @@ export const QueueItem = memo(function QueueItem({ job, onMoveTop, dragHandle }:
           type="button"
           onClick={onCancel}
           aria-label={t('queueItem.cancel')}
-          className="glyph quiet h-10 w-10"
+          data-hint=""
+          className={cx('glyph row-tool', running && 'shown')}
         >
-          <X className="h-5 w-5" />
+          <X />
         </button>
       )}
     </div>

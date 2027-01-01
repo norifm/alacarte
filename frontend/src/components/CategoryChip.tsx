@@ -42,10 +42,13 @@ export function CategoryChip({ label, active, onClick, count }: Props) {
       onClick={onClick}
       className={cx('chip h-10 select-none text-[15px] font-semibold [--chip-inset:8px]', active && 'on')}
     >
-      <span>{label}</span>
-      {Boolean(count) && (
-        <small className={cx('text-[12.5px] font-medium tabular-nums', active ? 'text-accent' : 'text-quiet')}>{count}</small>
-      )}
+      {/* One span, so the line under the chosen one runs under the number too. */}
+      <span>
+        {label}
+        {Boolean(count) && (
+          <small className={cx('ml-[5px] text-[12.5px] font-medium leading-none tabular-nums', active ? 'text-accent' : 'text-quiet')}>{count}</small>
+        )}
+      </span>
     </button>
   )
 }

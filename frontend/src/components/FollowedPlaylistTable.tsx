@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 
 import {
   api,
-  artworkUrl,
   type BackfillPreview,
   type FollowedPlaylist,
   type QualityPreference,
@@ -13,11 +12,10 @@ import {
 import { useAppSettings } from '../hooks/useAppSettings'
 import { formatRelativeTime } from '../lib/format'
 import { Button } from './Button'
+import { RowArt } from './ListRow'
 import { Modal } from './Modal'
+import { PageAction } from './PageAction'
 import { QualityPicker } from './QualityPicker'
-
-// Both actions fit beside each other on a phone.
-const compact = 'max-md:!px-3 max-md:!text-[13px] max-md:[&>svg]:hidden'
 
 type Props = {
   playlists: FollowedPlaylist[]
@@ -51,8 +49,8 @@ export function FollowedPlaylistTable({ playlists, inQueue, onQueued, onFutureOn
 
   return (
     <div className="flex flex-col gap-[var(--gap-row)]">
-      <div className="grouped sticky top-[var(--top-h)] z-10 flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2">
-        <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 whitespace-nowrap text-[15px]">
+      <div className="sticky top-[var(--top-h)] z-10 flex min-h-11 items-center gap-3 border-b border-[var(--hair)] bg-[var(--page)]">
+        <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 whitespace-nowrap text-[13px] text-quiet">
           <input
             type="checkbox"
             checked={allSelected}
@@ -66,20 +64,14 @@ export function FollowedPlaylistTable({ playlists, inQueue, onQueued, onFutureOn
             : t('following.selectAll', { count: playlists.length })}
         </label>
         {selected.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" className={compact} onClick={() => setDialog('futureOnly')}>
-              <Calendar />
-              {t('following.futureOnly')}
-            </Button>
-            <Button variant="primary" className={compact} onClick={() => setDialog('download')}>
-              <Download />
-              {t('following.downloadMissing')}
-            </Button>
+          <div className="list-tools">
+            <PageAction icon={Calendar} label={t('following.futureOnly')} onClick={() => setDialog('futureOnly')} />
+            <PageAction icon={Download} label={t('following.downloadMissing')} onClick={() => setDialog('download')} />
           </div>
         )}
       </div>
 
-      <div className="grouped">
+      <div className="rows">
         {playlists.map((playlist) => (
           <PlaylistRow
             key={playlist.id}
@@ -91,27 +83,20 @@ export function FollowedPlaylistTable({ playlists, inQueue, onQueued, onFutureOn
         ))}
       </div>
 
-      <Modal
-        open={dialog !== null}
-        onClose={() => setDialog(null)}
-        placement="center"
-        className="!max-w-[30rem]"
-        label={dialog === 'futureOnly' ? t('following.futureOnly') : t('following.downloadMissing')}
-      >
-        {dialog === 'download' ? (
-          <DownloadDialog
-            ids={selected}
-            onClose={() => setDialog(null)}
-            onDone={(tracks) => finish(() => onQueued(tracks))}
-          />
-        ) : (
-          <FutureOnlyDialog
-            ids={selected}
-            onClose={() => setDialog(null)}
-            onDone={(count) => finish(() => onFutureOnly(count))}
-          />
-        )}
-      </Modal>
+      {dialog === 'download' && (
+        <DownloadDialog
+          ids={selected}
+          onClose={() => setDialog(null)}
+          onDone={(tracks) => finish(() => onQueued(tracks))}
+        />
+      )}
+      {dialog === 'futureOnly' && (
+        <FutureOnlyDialog
+          ids={selected}
+          onClose={() => setDialog(null)}
+          onDone={(count) => finish(() => onFutureOnly(count))}
+        />
+      )}
     </div>
   )
 }
@@ -123,32 +108,23 @@ function PlaylistRow({ playlist, inQueue, checked, onToggle }: {
   onToggle: () => void
 }) {
   const { t } = useTranslation()
-  const art = artworkUrl(playlist.artworkTemplate, 100)
+  const to = playlist.libraryId ? `/playlist/library/${playlist.libraryId}` : `/playlist/${playlist.catalogId}`
   const missing = playlist.missingTrackCount
   return (
-    <div className="group-row transition-colors hover:bg-[var(--hover)]">
+    <div className="list-row">
       <input
         type="checkbox"
         checked={checked}
         onChange={onToggle}
         aria-label={t('following.selectPlaylist', { name: playlist.name })}
       />
-      <div className="plate grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-cover">
-        {art ? (
-          <img src={art} alt="" loading="lazy" className="h-full w-full object-cover" />
-        ) : (
-          <ListMusic className="h-5 w-5" />
-        )}
-      </div>
+      <RowArt artwork={playlist.artworkTemplate} to={to} fallback={<ListMusic />} />
       <div className="grid min-w-0 flex-1 gap-x-4 md:grid-cols-[minmax(0,1fr)_110px_170px_120px] md:items-center">
         <div className="min-w-0">
-          <Link
-            to={playlist.libraryId ? `/playlist/library/${playlist.libraryId}` : `/playlist/${playlist.catalogId}`}
-            className="block truncate"
-          >
+          <Link to={to} className="title block">
             {playlist.name}
           </Link>
-          <div className="sub truncate">
+          <div className="truncate text-[13px] leading-[17px] text-quiet md:text-xs">
             {t('following.trackCount', { count: playlist.totalTrackCount })}
           </div>
         </div>
@@ -232,7 +208,7 @@ function DownloadDialog({ ids, onClose, onDone }: DialogProps) {
       {preview && preview.notSynced > 0 && (
         <p className="text-amber-500">{t('following.bulkNotSynced', { count: preview.notSynced })}</p>
       )}
-      {askQuality && <QualityPicker value={chosen} onChange={setQuality} className="!mt-4 text-ink" />}
+      {askQuality && <QualityPicker value={chosen} onChange={setQuality} />}
     </DialogBody>
   )
 }
@@ -282,18 +258,21 @@ function DialogBody({ title, error, confirmLabel, disabled, onClose, onConfirm, 
 }) {
   const { t } = useTranslation()
   return (
-    <div className="p-[var(--pad-dialog)]">
-      <h2 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{title}</h2>
-      <div className="mt-2 space-y-2 text-sm text-quiet">{children}</div>
-      {error && <p className="mt-3 text-sm text-rose-500">{error}</p>}
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="ghost" onClick={onClose}>
-          {t('home.cancel')}
-        </Button>
-        <Button variant="primary" disabled={disabled} onClick={onConfirm}>
-          {confirmLabel}
-        </Button>
-      </div>
-    </div>
+    <Modal
+      open
+      onClose={onClose}
+      title={title}
+      actions={
+        <>
+          <Button onClick={onClose}>{t('home.cancel')}</Button>
+          <Button disabled={disabled} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      {children}
+      {error && <p className="!text-rose-500">{error}</p>}
+    </Modal>
   )
 }

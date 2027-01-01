@@ -1,18 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   TaskList as ListChecks,
-  Antenna as Radar,
+  User,
   UserBadgeCheck as UserRoundCheck,
   UserXmark as UserRoundMinus,
-  Xmark as X,
 } from "iconoir-react";
-import { AnimatePresence, motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
 import {
     api,
-    artworkUrl,
     type Album,
     type Artist as ArtistT,
     type QualityPreference,
@@ -21,21 +18,18 @@ import {
 import { AlbumCard } from "../components/AlbumCard";
 import { SelectDownloadsModal } from "../components/SelectDownloadsModal";
 import { SortButton } from "../components/SortButton";
-import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
+import { LoadFailed, Messages } from "../components/Messages";
 import { Modal } from "../components/Modal";
 import { QualityPicker } from "../components/QualityPicker";
-import {
-    ReleaseScopePicker,
-    releaseScopeLabel,
-} from "../components/ReleaseScopePicker";
-import { useCoverTint } from "../hooks/useCoverTint";
+import { BodySketch, ReleaseHeader, ReleaseSketch } from "../components/ReleaseHeader";
+import { ReleaseScopePicker } from "../components/ReleaseScopePicker";
 import { useLibraryPresence } from "../hooks/useLibraryPresence";
 import { useFollowingLiveState } from "../hooks/useFollowingLiveState";
 import { useAppSettings } from "../hooks/useAppSettings";
 import { useSort } from "../hooks/useSort";
 import { shelves, sortItems, type SortFields, type SortOption } from "../lib/sort";
-import { getViewCache, isViewFresh, setViewCache } from "../lib/viewCache";
+import { getViewCache, isViewFresh, known, setViewCache } from "../lib/viewCache";
 
 const SORT_FIELDS: SortFields<Album> = {
     released: { kind: "date", of: (a) => a.releaseDate },
@@ -52,11 +46,13 @@ export function ArtistPage() {
     const [artist, setArtist] = useState<ArtistT | null>(
         cachedArtistView?.artist ?? null,
     );
-    useCoverTint(artist?.artworkTemplate);
+    // Until the artist is read, what the link that opened the page knew.
+    const shown = artist ?? known<ArtistT>("artist", id);
     const [albums, setAlbums] = useState<Album[]>(
         cachedArtistView?.albums ?? [],
     );
     const [error, setError] = useState<string | null>(null);
+    const [tries, setTries] = useState(0);
     const [modalOpen, setModalOpen] = useState(false);
     const [followModalOpen, setFollowModalOpen] = useState(false);
     const [following, setFollowing] = useState(
@@ -91,18 +87,6 @@ export function ArtistPage() {
     }, [id, followingState]);
 
     useEffect(() => {
-        if (!queuedCount) return;
-        const timer = setTimeout(() => setQueuedCount(0), 6000);
-        return () => clearTimeout(timer);
-    }, [queuedCount]);
-
-    useEffect(() => {
-        if (!followBanner) return;
-        const timer = setTimeout(() => setFollowBanner(null), 6000);
-        return () => clearTimeout(timer);
-    }, [followBanner]);
-
-    useEffect(() => {
         if (followModalOpen && appSettings?.quality)
             setFollowQuality(appSettings.quality);
     }, [followModalOpen, appSettings?.quality]);
@@ -120,6 +104,7 @@ export function ArtistPage() {
             setAlbums([]);
         }
         let cancelled = false;
+        setError(null);
         api.artist(id)
             .then((r) => {
                 // A discography cut short is asked for again on the next visit.
@@ -137,7 +122,7 @@ export function ArtistPage() {
         return () => {
             cancelled = true;
         };
-    }, [id]);
+    }, [id, tries]);
 
     useEffect(() => {
         if (!id) return;
@@ -218,141 +203,97 @@ export function ArtistPage() {
     };
 
     return (
-        <div className="artist-page w-full">
-            <div className="messages">
-            <AnimatePresence>
-                {queuedCount > 0 && (
-                    <motion.div
-                        key="queued-banner"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 8 }}
-                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className="message"
-                    >
-                        <div>
-                            {t("artist.queuedAlbums", { count: queuedCount })}{" "}
-                            <Link to="/">{t("artist.openActivity")}</Link>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setQueuedCount(0)}
-                            aria-label={t("artist.dismiss")}
-                            className="glyph h-9 w-9"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    </motion.div>
-                )}
-                {followBanner && (
-                    <motion.div
-                        key="follow-banner"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 8 }}
-                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className={
-                            followBanner === "unfollowed"
-                                ? "message"
-                                : "message"
+        <div className="w-full">
+            <Messages
+                of={[
+                    queuedCount > 0 && {
+                        key: "queued",
+                        text: (
+                            <>
+                                {t("artist.queuedAlbums", { count: queuedCount })}{" "}
+                                <Link to="/">{t("artist.openActivity")}</Link>
+                            </>
+                        ),
+                        onDismiss: () => setQueuedCount(0),
+                    },
+                    followBanner && {
+                        key: followBanner,
+                        text: (
+                            <>
+                                <b>{shown?.name}</b>{" "}
+                                {followBanner === "unfollowed" ? (
+                                    t("artist.unfollowed")
+                                ) : (
+                                    <>
+                                        {t("artist.isNowFollowed")}{" "}
+                                        <Link to="/following">{t("artist.openFollowing")}</Link>
+                                    </>
+                                )}
+                            </>
+                        ),
+                        onDismiss: () => setFollowBanner(null),
+                    },
+                    error && artist && { key: "error", text: error, onDismiss: () => setError(null), bad: true },
+                ]}
+            />
+            {error && !artist && <LoadFailed why={error} onRetry={() => setTries(tries + 1)} />}
+            {!error && !shown && <ReleaseSketch kind="grid" />}
+            {shown && !(error && !artist) && (
+                <>
+                    <ReleaseHeader
+                        artwork={shown.artworkTemplate || albums[0]?.artworkTemplate}
+                        crop
+                        fallback={<User />}
+                        title={shown.name}
+                        pending={!artist}
+                        caption={[
+                            albums.length > 0 && t("artist.releaseCount", { count: albums.length }),
+                            ...(shown.genreNames ?? []).filter((g) => g !== "Music").slice(0, 2),
+                        ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        tools={
+                            <button
+                                type="button"
+                                className="pill plain"
+                                onClick={() => (following ? setUnfollowModalOpen(true) : setFollowModalOpen(true))}
+                                disabled={followSubmitting}
+                            >
+                                {following ? <UserRoundMinus className="text-accent" /> : <UserRoundCheck />}
+                                {following ? t("artist.unfollow") : t("artist.follow")}
+                            </button>
                         }
                     >
-                        <div>
-                            {followBanner === "unfollowed" ? (
-                                <>
-                                    <b>{artist?.name || t("artist.artistLabel")}</b>{" "}
-                                    {t("artist.unfollowed")}
-                                </>
-                            ) : (
-                                <>
-                                    <b>{artist?.name || t("artist.artistLabel")}</b>{" "}
-                                    {t("artist.isNowFollowed")}{" "}
-                                    <Link
-                                        to="/following"
-                                    >
-                                        {t("artist.openFollowing")}
-                                    </Link>
-                                </>
-                            )}
-                        </div>
                         <button
                             type="button"
-                            onClick={() => setFollowBanner(null)}
-                            aria-label={t("artist.dismiss")}
-                            className="glyph h-9 w-9"
+                            className="pill"
+                            onClick={() => setModalOpen(true)}
+                            disabled={albums.length === 0}
                         >
-                            <X className="h-3.5 w-3.5" />
+                            <ListChecks />
+                            {t("artist.downloadMultiple")}
                         </button>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-            </div>
-            {error && <Badge variant="bad">{error}</Badge>}
-            {artist && (
-                <>
-                    {artist.artworkTemplate && <ArtistBanner template={artist.artworkTemplate} />}
-                    <header className="artist-head flex flex-col items-center justify-end gap-3 pb-2 text-center md:items-start md:text-left">
-                        <div>
-                            <h1 className="break-words text-[34px] font-extrabold leading-[1.1] tracking-[-1px] md:text-[44px]">
-                                {artist.name}
-                            </h1>
-                            {artist.genreNames && artist.genreNames.length > 0 && (
-                                <div className="caption mt-2">
-                                    {artist.genreNames.slice(0, 4).join(" · ")}
-                                </div>
-                            )}
-                        </div>
-                        <div className="flex w-full flex-wrap items-center justify-center gap-2.5 md:w-auto md:gap-1.5">
-                            {following ? (
-                                <Button
-                                    onClick={() => setUnfollowModalOpen(true)}
-                                    disabled={followSubmitting}
-                                    className="min-h-[46px] px-5 text-[15px]"
-                                >
-                                    <UserRoundMinus className="text-accent" />
-                                    {t("artist.unfollow")}
-                                </Button>
-                            ) : (
-                                <Button
-                                    onClick={() => setFollowModalOpen(true)}
-                                    disabled={followSubmitting}
-                                    className="min-h-[46px] px-5 text-[15px]"
-                                >
-                                    <UserRoundCheck />
-                                    {t("artist.follow")}
-                                </Button>
-                            )}
-                            {albums.length > 0 && (
-                                <Button
-                                    variant="primary"
-                                    onClick={() => setModalOpen(true)}
-                                    className="min-h-[46px] min-w-[180px] px-5 text-[15px]"
-                                >
-                                    <ListChecks />
-                                    {t("artist.downloadMultiple")}
-                                </Button>
-                            )}
-                        </div>
-                    </header>
-                    {albums.length > 1 && (
-                        <div className="list-bar mt-[var(--gap-section)]">
-                            <SortButton value={sort} options={sortOptions} onChange={setSort} />
-                        </div>
-                    )}
-                    {albums.length === 0 && (
+                    </ReleaseHeader>
+                    {!artist && <BodySketch kind="grid" />}
+                    {artist && albums.length === 0 && (
                         <p className="py-10 text-center font-medium text-quiet">
                             {t("artist.noAlbumsFound")}
                         </p>
                     )}
-                    {sections.map(({ shelf, releases }) => (
-                        <section key={shelf} className="mb-[30px]">
-                            <h2 className="section-title">{t(`artist.${shelf}`)}</h2>
-                            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+                    {sections.map(({ shelf, releases }, i) => (
+                        <section key={shelf} className="detail-section">
+                            <div className="section-head">
+                                <h2 className="section-title">{t(`artist.${shelf}`)}</h2>
+                                {i === 0 && albums.length > 1 && (
+                                    <SortButton value={sort} options={sortOptions} onChange={setSort} />
+                                )}
+                            </div>
+                            <div className="card-grid">
                                 {releases.map((a) => (
                                     <AlbumCard
                                         key={a.id}
                                         album={a}
-                                        hideArtist={a.artistId ? a.artistId === artist.id : a.artistName === artist.name}
+                                        hideArtist={a.artistId ? a.artistId === shown.id : a.artistName === shown.name}
                                     />
                                 ))}
                             </div>
@@ -371,165 +312,44 @@ export function ArtistPage() {
             <Modal
                 open={followModalOpen}
                 onClose={() => setFollowModalOpen(false)}
-                label={t("artist.followArtist")}
-                placement="center"
-                className="!max-w-[40rem]"
+                title={t("artist.followArtist")}
+                actions={
+                    <>
+                        <Button onClick={() => setFollowModalOpen(false)}>{t("artist.cancel")}</Button>
+                        <Button onClick={() => followArtist(false)}>{t("artist.futureReleasesOnly")}</Button>
+                        <Button onClick={() => followArtist(true)}>{t("artist.downloadMatchingReleases")}</Button>
+                    </>
+                }
             >
-                <div className="p-[var(--pad-dialog)]">
-                    <div className="flex items-start gap-4">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
-                            <Radar className="h-5 w-5" />
+                <p>{t("artist.chooseWhatToWatch")}</p>
+                <ReleaseScopePicker value={followReleaseScope} onChange={setFollowReleaseScope} />
+                {appSettings?.promptForDownloadQuality && (
+                    <>
+                        <div>
+                            <h3 className="font-medium">{t("artist.downloadQuality")}</h3>
+                            <p className="text-quiet">{t("artist.appliesIfDownloadDiscographyNow")}</p>
                         </div>
-                        <div className="min-w-0">
-                            <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                                {t("artist.followArtist")}
-                            </div>
-                            <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                                {artist?.name || t("artist.artistLabel")}
-                            </h2>
-                            <p className="mt-2 text-sm text-quiet">
-                                {t("artist.trackScopeForFutureReleases", {
-                                    scope: releaseScopeLabel(followReleaseScope).toLowerCase(),
-                                })}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="mt-5">
-                        <div className="mb-3">
-                            <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                                {t("artist.releaseScope")}
-                            </div>
-                            <div className="mt-1 text-sm text-quiet">
-                                {t("artist.chooseWhatToWatch")}
-                            </div>
-                        </div>
-                        <ReleaseScopePicker
-                            value={followReleaseScope}
-                            onChange={setFollowReleaseScope}
-                        />
-                    </div>
-                    {appSettings?.promptForDownloadQuality && (
-                        <div className="mt-5">
-                            <div className="mb-3">
-                                <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                                    {t("artist.downloadQuality")}
-                                </div>
-                                <div className="mt-1 text-sm text-quiet">
-                                    {t("artist.appliesIfDownloadDiscographyNow")}
-                                </div>
-                            </div>
-                            <QualityPicker
-                                value={followQuality}
-                                onChange={setFollowQuality}
-                            />
-                        </div>
-                    )}
-                    <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <Button
-                            onClick={() => setFollowModalOpen(false)}
-                            disabled={followSubmitting}
-                            variant="ghost"
-                        >
-                            {t("artist.cancel")}
-                        </Button>
-                        <Button
-                            onClick={() => followArtist(false)}
-                            disabled={followSubmitting}
-                        >
-                            {t("artist.futureReleasesOnly")}
-                        </Button>
-                        <Button
-                            variant="primary"
-                            onClick={() => followArtist(true)}
-                            disabled={followSubmitting}
-                        >
-                            {t("artist.downloadMatchingReleases")}
-                        </Button>
-                    </div>
-                </div>
+                        <QualityPicker value={followQuality} onChange={setFollowQuality} />
+                    </>
+                )}
             </Modal>
             <Modal
                 open={unfollowModalOpen}
                 onClose={() => setUnfollowModalOpen(false)}
-                label={t("artist.unfollowArtist")}
-                placement="center"
-                className="!max-w-[36rem]"
-            >
-                <div className="p-[var(--pad-dialog)]">
-                    <div className="flex items-start gap-4">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
-                            <UserRoundMinus className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                                {t("artist.unfollowArtist")}
-                            </div>
-                            <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                                {artist?.name || t("artist.artistLabel")}
-                            </h2>
-                            <p className="mt-2 text-sm text-quiet">
-                                {t("artist.stopWatchingConfirm")}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <Button
-                            onClick={() => setUnfollowModalOpen(false)}
-                            disabled={followSubmitting}
-                            variant="ghost"
-                        >
+                title={t("artist.unfollowArtist")}
+                actions={
+                    <>
+                        <Button onClick={() => setUnfollowModalOpen(false)} disabled={followSubmitting}>
                             {t("artist.cancel")}
                         </Button>
-                        <Button
-                            onClick={unfollowArtist}
-                            disabled={followSubmitting}
-                            variant="ghost"
-                            className="!text-rose-500"
-                        >
-                            <UserRoundMinus className="h-4 w-4" />
+                        <Button onClick={unfollowArtist} disabled={followSubmitting}>
                             {t("artist.unfollow")}
                         </Button>
-                    </div>
-                </div>
+                    </>
+                }
+            >
+                <p>{t("artist.stopWatchingConfirm")}</p>
             </Modal>
-        </div>
-    );
-}
-
-// The artist's picture across the page's whole width, dissolving into the page's paper; it drifts up slower
-// than the page as the page scrolls and fades as it goes.
-function ArtistBanner({ template }: { template?: string | null }) {
-    const [loaded, setLoaded] = useState(false);
-    const ref = useRef<HTMLImageElement | null>(null);
-    const src = artworkUrl(template, 1400);
-    useEffect(() => {
-        const b = ref.current;
-        const page = document.getElementById("main");
-        const banner = b?.parentElement;
-        if (!b || !banner || !page) return;
-        const moved = () => {
-            const top = page.scrollTop;
-            b.style.transform = `translateY(${(top * 0.55).toFixed(1)}px)`;
-            banner.style.opacity = String(1 + Math.max(-0.8, -top / b.offsetHeight));
-        };
-        moved();
-        page.addEventListener("scroll", moved, { passive: true });
-        return () => page.removeEventListener("scroll", moved);
-    }, []);
-    return (
-        <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 -z-10 artist-banner overflow-hidden"
-        >
-            {src && (
-                <img
-                    ref={ref}
-                    src={src}
-                    alt=""
-                    onLoad={() => setLoaded(true)}
-                    className={`absolute inset-0 h-full w-full will-change-transform object-cover object-[50%_30%] transition-opacity duration-[400ms] ease-out ${loaded ? "opacity-100" : "opacity-0"}`}
-                />
-            )}
         </div>
     );
 }

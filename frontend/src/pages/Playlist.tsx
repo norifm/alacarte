@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Clock as Clock3,
+  Check,
   Hd as BadgeIcon,
   Download,
-  Playlist as ListMusic,
+  MusicNote,
+  Playlist as PlaylistIcon,
   PlaylistPlus as ListPlus,
   MinusCircle as ListX,
-  Xmark as X,
 } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
 
@@ -16,6 +15,7 @@ import {
   api,
   type FollowedPlaylist,
   type LibraryPlaylistDetail,
+  type Playlist,
   type PlaylistDetail,
   type PlaylistTrack,
   type QualityPreference,
@@ -26,15 +26,17 @@ import { useFollowingLiveState } from '../hooks/useFollowingLiveState'
 import { useAppSettings } from '../hooks/useAppSettings'
 import { useSort } from '../hooks/useSort'
 import { AdmChip } from '../components/AdmChip'
-import { Badge } from '../components/Badge'
+import { Empty } from '../components/Empty'
+import { ListRow, RowArt } from '../components/ListRow'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
 import { SortButton } from '../components/SortButton'
-import { formatPercent } from '../lib/format'
+import { cx } from '../lib/cx'
+import { formatDuration, formatPercent, totalDuration } from '../lib/format'
 import { sortItems, type SortFields, type SortOption } from '../lib/sort'
-import { getViewCache, isViewFresh, setViewCache } from '../lib/viewCache'
-import { ReleaseHeader } from '../components/ReleaseHeader'
-import { ProgressBar } from '../components/ProgressBar'
+import { getViewCache, isViewFresh, known, setViewCache } from '../lib/viewCache'
+import { BodySketch, JobProgress, ReleaseHeader, ReleaseSketch } from '../components/ReleaseHeader'
 import { Button } from '../components/Button'
+import { LoadFailed, Messages } from '../components/Messages'
 import { Modal } from '../components/Modal'
 import { QualityPicker } from '../components/QualityPicker'
 
@@ -53,14 +55,6 @@ const SORT_FIELDS: SortFields<Row> = {
   length: { kind: 'length', of: ({ track }) => track.durationMs || null },
 }
 
-function formatDur(ms: number | undefined) {
-  if (!ms || !Number.isFinite(ms)) return '—'
-  const total = Math.floor(ms / 1000)
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${s.toString().padStart(2, '0')}`
-}
-
 export function PlaylistPage() {
   const { t } = useTranslation()
   const params = useParams<{ id?: string; libraryId?: string }>()
@@ -75,7 +69,10 @@ export function PlaylistPage() {
   const [playlist, setPlaylist] = useState<AnyPlaylist | null>(() =>
     playlistCacheKey ? getViewCache<AnyPlaylist>(playlistCacheKey) : null,
   )
+  // Until the playlist is read, what the card that opened it knew.
+  const shown = playlist ?? known<Playlist & { isUserCreated?: boolean }>('playlist', pageId)
   const [error, setError] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
   const [enqueueing, setEnqueueing] = useState(false)
   const [followed, setFollowed] = useState<FollowedPlaylist | null>(() =>
     pageId ? getViewCache<FollowedPlaylist | null>(`followedPlaylist:${pageId}`) : null,
@@ -103,13 +100,6 @@ export function PlaylistPage() {
     const numbered = (playlist?.tracks ?? []).map((track, i) => ({ track, number: i + 1 }))
     return sortItems<Row>(numbered, sort, SORT_FIELDS, ({ track }) => track.name)
   }, [playlist, sort])
-  const bannerTimersRef = useRef<number[]>([])
-
-  const clearBannerTimers = () => {
-    for (const t of bannerTimersRef.current) window.clearTimeout(t)
-    bannerTimersRef.current = []
-  }
-  useEffect(() => clearBannerTimers, [])
 
   useEffect(() => {
     if (!pageId) return
@@ -162,6 +152,7 @@ export function PlaylistPage() {
     } else {
       setPlaylist(null)
     }
+    setError(null)
     const loader = libraryId ? api.libraryPlaylist(libraryId) : api.playlist(catalogId!)
     loader
       .then((r) => {
@@ -174,7 +165,7 @@ export function PlaylistPage() {
     return () => {
       cancelled = true
     }
-  }, [catalogId, libraryId])
+  }, [catalogId, libraryId, tries])
 
 
   const activePlaylistTrackJobs = useMemo(() => {
@@ -222,14 +213,7 @@ export function PlaylistPage() {
       setFollowed(result.playlist)
       setViewCache(`followedPlaylist:${pageId}`, result.playlist)
       setFollowBanner('followed')
-      if (downloadNow) {
-        setFollowQueuedCount(result.queued)
-      }
-      clearBannerTimers()
-      bannerTimersRef.current = [
-        window.setTimeout(() => setFollowBanner(null), 6000),
-        window.setTimeout(() => setFollowQueuedCount(0), 6000),
-      ]
+      setFollowQueuedCount(downloadNow ? result.queued : 0)
     } catch (err: any) {
       setError(err?.message || t('playlist.failedToFollow'))
     } finally {
@@ -246,11 +230,6 @@ export function PlaylistPage() {
       setViewCache(`followedPlaylist:${pageId}`, null)
       setUnfollowModalOpen(false)
       setFollowBanner('unfollowed')
-      setFollowQueuedCount(0)
-      clearBannerTimers()
-      bannerTimersRef.current = [
-        window.setTimeout(() => setFollowBanner(null), 6000),
-      ]
     } catch (err: any) {
       setError(err?.message || t('playlist.failedToUnfollow'))
     } finally {
@@ -261,206 +240,152 @@ export function PlaylistPage() {
   const undownloadable = isLibraryMode
     ? (playlist as LibraryPlaylistDetail | null)?.undownloadableCount || 0
     : 0
-  const isUserCreated = isLibraryMode
-    ? Boolean((playlist as LibraryPlaylistDetail | null)?.isUserCreated)
-    : false
+  const underWay = existingPlaylistJob?.status === 'queued' || existingPlaylistJob?.status === 'running'
   const downloadable = isLibraryMode
     ? Boolean((playlist as LibraryPlaylistDetail | null)?.downloadable)
     : true
 
   return (
     <div className="w-full">
-      {error && <Badge variant="bad">{error}</Badge>}
-
-      <div className="messages">
-      <AnimatePresence>
-        {(followBanner || followQueuedCount > 0) && (
-          <motion.div
-            key="follow-banner"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="message"
-          >
-            <div>
-              {followBanner === 'unfollowed'
-                ? t('playlist.unfollowedBanner')
-                : t('playlist.followedBanner')}{' '}
-              {followQueuedCount > 0 && (
+      <Messages
+        of={[
+          followBanner && {
+            key: followBanner,
+            text:
+              followBanner === 'unfollowed' ? (
+                t('playlist.unfollowedBanner')
+              ) : (
                 <>
-                  {t('playlist.queuedTracksForDownload', { count: followQueuedCount })}{' '}
+                  {t('playlist.followedBanner')}{' '}
+                  {followQueuedCount > 0 && t('playlist.queuedTracksForDownload', { count: followQueuedCount })}{' '}
+                  <Link to="/following">{t('playlist.openFollowing')}</Link>
                 </>
-              )}
-              {followBanner !== 'unfollowed' && (
-                <Link
-                  to="/following"
-                >
-                  {t('playlist.openFollowing')}
-                </Link>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setFollowBanner(null)
-                setFollowQueuedCount(0)
-              }}
-              aria-label={t('playlist.dismiss')}
-              className="glyph h-9 w-9"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      </div>
+              ),
+            onDismiss: () => setFollowBanner(null),
+          },
+          error && playlist && { key: 'error', text: error, onDismiss: () => setError(null), bad: true },
+        ]}
+      />
+      {error && !playlist && <LoadFailed why={error} onRetry={() => setTries(tries + 1)} />}
+      {!error && !shown && <ReleaseSketch kind="rows" />}
 
-      {playlist && (
+      {shown && !(error && !playlist) && (
         <>
           <ReleaseHeader
-            artwork={playlist.artworkTemplate}
-            title={playlist.name}
-            by={playlist.curatorName}
-            details={playlist.description && (
-              <p className="mt-1 line-clamp-3 text-[13px] text-quiet">{playlist.description}</p>
-            )}
+            artwork={shown.artworkTemplate}
+            fallback={<PlaylistIcon />}
+            title={shown.name}
+            pending={!playlist}
+            by={
+              shown.isUserCreated ? null : 'curatorId' in shown && shown.curatorId ? (
+                <Link to={`/curator/${shown.curatorId}`}>{shown.curatorName}</Link>
+              ) : (
+                shown.curatorName
+              )
+            }
+            note={shown.description}
             caption={
-              <span>
-                {[
-                  isUserCreated ? t('playlist.yourPlaylist') : t('playlist.playlist'),
-                  playlist.trackCount ? t('playlist.trackCount', { count: playlist.trackCount }) : null,
+              playlist &&
+                [
+                  t('playlist.trackCount', { count: playlist.trackCount || playlist.tracks.length }),
+                  totalDuration(playlist.tracks),
                   playlist.hasHiRes ? t('playlist.hiResLossless') : playlist.hasLossless ? t('playlist.lossless') : null,
                   playlist.hasAtmos ? t('playlist.dolbyAtmos') : null,
+                  undownloadable > 0 && t('playlist.notOnAppleMusic', { count: undownloadable }),
                 ]
                   .filter(Boolean)
-                  .join(' · ')}
-                {undownloadable > 0 && (
-                  <span className="text-amber-500">
-                    {' · '}
-                    {t('playlist.notOnAppleMusic', { count: undownloadable })}
-                  </span>
-                )}
-              </span>
+                  .join(' · ')
+            }
+            status={
+              underWay && existingPlaylistJob ? (
+                <JobProgress job={existingPlaylistJob} />
+              ) : (
+                activePlaylistTrackJobs.length > 0 && t('playlist.tracksDownloading', { count: activePlaylistTrackJobs.length })
+              )
+            }
+            tools={
+              <button
+                type="button"
+                className="pill plain"
+                onClick={followed ? () => setUnfollowModalOpen(true) : openFollowModal}
+                disabled={followSubmitting}
+              >
+                {followed ? <ListX className="text-accent" /> : <ListPlus />}
+                {followed ? t('playlist.unfollow') : t('playlist.follow')}
+              </button>
             }
           >
-            {(existingPlaylistJob?.status === 'queued' ||
-              existingPlaylistJob?.status === 'running') && (
-              <div className="mt-3">
-                <ProgressBar
-                  value={existingPlaylistJob.progress}
-                  label={`${formatPercent(existingPlaylistJob.progress)} · ${existingPlaylistJob.message || existingPlaylistJob.status}`}
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap justify-center gap-2.5 md:justify-start md:gap-1.5">
-              <Button
-                variant="primary"
-                onClick={onDownload}
-                disabled={
-                  enqueueing ||
-                  !downloadable ||
-                  (existingPlaylistJob && existingPlaylistJob.status !== 'failed')
-                }
-                className="min-h-[46px] min-w-[180px] px-6 text-[15px]"
-              >
-                <Download />
-                {existingPlaylistJob?.status === 'done'
-                  ? t('playlist.alreadyImported')
-                  : existingPlaylistJob?.status === 'queued'
-                    ? t('playlist.queued')
-                    : existingPlaylistJob?.status === 'running'
-                      ? t('playlist.downloading')
-                      : !downloadable
-                        ? t('playlist.noDownloadableTracks')
-                        : t('playlist.downloadPlaylist')}
-              </Button>
-              {followed ? (
-                <Button
-                  onClick={() => setUnfollowModalOpen(true)}
-                  disabled={followSubmitting}
-                  className="min-h-[46px] px-5 text-[15px]"
-                >
-                  <ListX className="text-accent" />
-                  {t('playlist.unfollow')}
-                </Button>
-              ) : (
-                <Button
-                  onClick={openFollowModal}
-                  disabled={followSubmitting}
-                  className="min-h-[46px] px-5 text-[15px]"
-                >
-                  <ListPlus />
-                  {t('playlist.follow')}
-                </Button>
-              )}
-            </div>
-            {activePlaylistTrackJobs.length > 0 && (
-              <div className="mt-3 text-[13px] text-quiet">
-                {t('playlist.tracksDownloading', { count: activePlaylistTrackJobs.length })}
-              </div>
-            )}
+            <button
+              type="button"
+              className={cx('pill', underWay && 'filling')}
+              style={{ '--done': formatPercent(existingPlaylistJob?.progress) } as React.CSSProperties}
+              onClick={onDownload}
+              disabled={
+                !playlist || enqueueing || !downloadable || (existingPlaylistJob && existingPlaylistJob.status !== 'failed')
+              }
+            >
+              {existingPlaylistJob?.status === 'done' ? <Check /> : <Download />}
+              {existingPlaylistJob?.status === 'done'
+                ? t('playlist.alreadyImported')
+                : existingPlaylistJob?.status === 'queued'
+                  ? t('playlist.queued')
+                  : existingPlaylistJob?.status === 'running'
+                    ? t('playlist.downloading')
+                    : playlist && !downloadable
+                      ? t('playlist.noDownloadableTracks')
+                      : t('playlist.downloadPlaylist')}
+            </button>
           </ReleaseHeader>
+          {!playlist && <BodySketch kind="rows" />}
+          {playlist && rows.length === 0 && <Empty icon={MusicNote} title={t('playlist.noTracks')} />}
           {rows.length > 1 && (
             <div className="list-bar">
               <SortButton value={sort} options={sortOptions} onChange={setSort} />
             </div>
           )}
-          <div className="track-columns min-h-7 text-xs font-semibold text-quiet">
-            <div className="text-right">#</div>
-            <div>{t('playlist.title')}</div>
-            <div className="hidden md:block">{t('playlist.artist')}</div>
-            <div className="text-right"><Clock3 className="inline h-3.5 w-3.5" /></div>
-          </div>
-          <div className="rows">
+          {rows.length > 0 && (
+            <div className="list-heads" aria-hidden>
+              <span className="words">
+                <span>{t('playlist.title')}</span>
+                <span>{t('playlist.artist')}</span>
+                <span>{t('sort.album')}</span>
+              </span>
+              <span className="end">{t('sort.length')}</span>
+            </div>
+          )}
+          <div className="rows songs">
             {rows.map(({ track, number }) => {
-              const matchingJob = getSongJob(track.id, false)
+              const job = getSongJob(track.id, false)
+              const missing = 'downloadable' in track && track.downloadable === false
               return (
-                <div
-                  key={number}
-                  className="track-row"
-                >
-                  <div className="text-right text-[13px] text-quiet tabular-nums">{number}</div>
-                  <div className="min-w-0">
-                    <div className="truncate text-base leading-[21px] md:text-[13px] md:leading-[17px]">
-                      {track.name}
-                      {track.hasHiRes && (
-                        <BadgeIcon className="ml-1.5 inline h-3.5 w-3.5 text-quiet" aria-label={t('playlist.hiRes')} />
-                      )}
-                      {track.isAppleDigitalMaster && <AdmChip />}
-                    </div>
-                    <div className="truncate text-[13px] text-quiet md:hidden">
-                      <ResolvedMediaLink
-                        kind="artist"
-                        artistId={track.artistId}
-                        artistName={track.artistName}
-                        className="transition-colors hover:text-white"
-                      >
+                <div key={number} className={cx(missing && 'opacity-50')}>
+                  <ListRow
+                    art={<RowArt artwork={track.artworkTemplate} fallback={<MusicNote />} />}
+                    title={
+                      <>
+                        {track.name}
+                        {track.isAppleDigitalMaster && <AdmChip />}
+                      </>
+                    }
+                    by={
+                      <ResolvedMediaLink kind="artist" artistId={track.artistId} artistName={track.artistName}>
                         {track.artistName}
                       </ResolvedMediaLink>
-                      {track.albumName && ` · ${track.albumName}`}
-                    </div>
-                  </div>
-                  <div className="hidden truncate text-quiet md:block">
-                    <ResolvedMediaLink
-                      kind="artist"
-                      artistId={track.artistId}
-                      artistName={track.artistName}
-                      className="transition-colors hover:text-white"
-                    >
-                      {track.artistName}
-                    </ResolvedMediaLink>
-                  </div>
-                  <div className="flex items-center justify-end gap-1.5 text-right text-[13px] text-quiet tabular-nums">
-                    {matchingJob && (
-                      <span className="text-[11px] font-semibold text-quiet">
-                        {matchingJob.status === 'running'
-                          ? `${formatPercent(matchingJob.progress)}`
-                          : t('playlist.queued')}
-                      </span>
-                    )}
-                    {formatDur(track.durationMs)}
-                  </div>
+                    }
+                    more={track.albumName}
+                    end={
+                      <>
+                        {track.hasHiRes && <BadgeIcon className="h-[15px] w-[15px]" role="img" aria-label={t('playlist.hiRes')} />}
+                        <span className="len">
+                          {!job
+                            ? formatDuration(track.durationMs)
+                            : job.status === 'running'
+                              ? formatPercent(job.progress)
+                              : t('playlist.queued')}
+                        </span>
+                      </>
+                    }
+                  />
                 </div>
               )
             })}
@@ -471,106 +396,42 @@ export function PlaylistPage() {
       <Modal
         open={followModalOpen}
         onClose={() => setFollowModalOpen(false)}
-        label={t('playlist.followPlaylist')}
-        placement="center"
-        className="!max-w-[40rem]"
+        title={t('playlist.followPlaylist')}
+        actions={
+          <>
+            <Button onClick={() => setFollowModalOpen(false)}>{t('playlist.cancel')}</Button>
+            <Button onClick={() => submitFollow(false)}>{t('playlist.futureAdditionsOnly')}</Button>
+            <Button onClick={() => submitFollow(true)}>{t('playlist.downloadExistingTracks')}</Button>
+          </>
+        }
       >
-        <div className="p-[var(--pad-dialog)]">
-          <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
-              <ListMusic className="h-5 w-5" />
+        <p>{t('playlist.followModalDescription')}</p>
+        {appSettings?.promptForDownloadQuality && (
+          <>
+            <div>
+              <h3 className="font-medium">{t('playlist.downloadQuality')}</h3>
+              <p className="text-quiet">{t('playlist.appliesIfDownloadNow')}</p>
             </div>
-            <div className="min-w-0">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                {t('playlist.followPlaylist')}
-              </div>
-              <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                {playlist?.name || t('playlist.playlist')}
-              </h2>
-              <p className="mt-2 text-sm text-quiet">
-                {t('playlist.followModalDescription')}
-              </p>
-            </div>
-          </div>
-          {appSettings?.promptForDownloadQuality && (
-            <div className="mt-5">
-              <div className="mb-3">
-                <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                  {t('playlist.downloadQuality')}
-                </div>
-                <div className="mt-1 text-sm text-quiet">
-                  {t('playlist.appliesIfDownloadNow')}
-                </div>
-              </div>
-              <QualityPicker value={followQuality} onChange={setFollowQuality} />
-            </div>
-          )}
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              onClick={() => setFollowModalOpen(false)}
-              disabled={followSubmitting}
-              variant="ghost"
-            >
-              {t('playlist.cancel')}
-            </Button>
-            <Button
-              onClick={() => submitFollow(false)}
-              disabled={followSubmitting}
-            >
-              {t('playlist.futureAdditionsOnly')}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => submitFollow(true)}
-              disabled={followSubmitting}
-            >
-              {t('playlist.downloadExistingTracks')}
-            </Button>
-          </div>
-        </div>
+            <QualityPicker value={followQuality} onChange={setFollowQuality} />
+          </>
+        )}
       </Modal>
       <Modal
         open={unfollowModalOpen}
         onClose={() => setUnfollowModalOpen(false)}
-        label={t('playlist.unfollowPlaylist')}
-        placement="center"
-        className="!max-w-[36rem]"
-      >
-        <div className="p-[var(--pad-dialog)]">
-          <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet">
-              <ListX className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">
-                {t('playlist.unfollowPlaylist')}
-              </div>
-              <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                {playlist?.name || t('playlist.playlist')}
-              </h2>
-              <p className="mt-2 text-sm text-quiet">
-                {t('playlist.unfollowModalDescription')}
-              </p>
-            </div>
-          </div>
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              onClick={() => setUnfollowModalOpen(false)}
-              disabled={followSubmitting}
-              variant="ghost"
-            >
+        title={t('playlist.unfollowPlaylist')}
+        actions={
+          <>
+            <Button onClick={() => setUnfollowModalOpen(false)} disabled={followSubmitting}>
               {t('playlist.cancel')}
             </Button>
-            <Button
-              onClick={submitUnfollow}
-              disabled={followSubmitting}
-              variant="ghost" className="!text-rose-500"
-            >
-              <ListX className="h-4 w-4" />
+            <Button onClick={submitUnfollow} disabled={followSubmitting}>
               {t('playlist.unfollow')}
             </Button>
-          </div>
-        </div>
+          </>
+        }
+      >
+        <p>{t('playlist.unfollowModalDescription')}</p>
       </Modal>
     </div>
   )

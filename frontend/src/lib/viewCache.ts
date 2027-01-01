@@ -32,6 +32,14 @@ export function setViewCache<T>(key: string, value: T): void {
   }
 }
 
+/** Keeps what a card shows, so the page it opens has its head at once. */
+export function know(kind: 'album' | 'artist' | 'playlist', id: string, value: unknown): void {
+  setViewCache(`known:${kind}:${id}`, value)
+}
+
+export const known = <T>(kind: 'album' | 'artist' | 'playlist', id: string | null | undefined) =>
+  id ? getViewCache<T>(`known:${kind}:${id}`) : null
+
 export function clearViewCache(): void {
   cache.clear()
 }

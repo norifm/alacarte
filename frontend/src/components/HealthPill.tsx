@@ -62,7 +62,7 @@ type Props = {
 
 // The status in the top bar: a glyph of a fixed size, so nothing beside it moves whatever it says, with the
 // state's dot on it; the words are its tooltip. Anything but ready colors the glyph too.
-export function HealthGlyph({ health, loading }: Props) {
+export function HealthGlyph({ health, loading, className }: Props & { className?: string }) {
   useTranslation()
   const here = useLocation().pathname === '/status'
   const s = healthStatus(health, loading)
@@ -71,27 +71,30 @@ export function HealthGlyph({ health, loading }: Props) {
       to={getHealthPillTarget(health)}
       aria-label={`${s.title}. ${getHealthPillAriaLabel(health)}`}
       data-hint={s.title}
-      className={cx('glyph h-9 w-9', s.tone === 'warn' ? '!text-amber-500' : here ? 'on' : 'quiet')}
+      className={cx('glyph', className ?? 'h-9 w-9', s.tone === 'warn' ? '!text-amber-500' : here ? 'on' : 'quiet')}
     >
-      <Activity className="h-5 w-5" />
-      <span className={cx('!absolute right-[7px] top-[7px] h-2 w-2 rounded-full ring-2 ring-[var(--page)]', DOT[s.tone])} />
+      <span>
+        <Activity className="h-5 w-5" />
+        <span className={cx('absolute -right-px -top-px h-2 w-2 rounded-full ring-2 ring-[var(--page)]', DOT[s.tone])} />
+      </span>
     </Link>
   )
 }
 
-// The status on a phone: the whole row over the tabs, as nori's mini player sits there; the state's dot and
-// word, the sentence when it is not ready, and a way to the status.
+// The status on a phone, over the tabs as nori's mini player while there is something to say: the state's dot,
+// its word and sentence, and a way to the status. Home has the glyph for when all is well.
 export function HealthRow({ health, loading }: Props) {
   useTranslation()
   const s = healthStatus(health, loading)
+  if (s.tone !== 'warn') return null
   return (
     <Link
       to={getHealthPillTarget(health)}
-      aria-label={getHealthPillAriaLabel(health)}
-      className="flex min-h-11 w-full items-center gap-2.5 px-4 text-[13px] transition-colors active:bg-[var(--press)]"
+      aria-label={`${s.title}. ${getHealthPillAriaLabel(health)}`}
+      className="dock-notice flex min-h-[45px] border-b border-[var(--line)] w-full items-center gap-2.5 px-4 text-[13px] transition-colors active:bg-[var(--press)]"
     >
       <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[s.tone])} />
-      <span className={cx('shrink-0 font-semibold', s.tone === 'warn' ? 'text-amber-500' : 'text-white')}>{s.label}</span>
+      <span className="shrink-0 font-semibold text-amber-500">{s.label}</span>
       {s.title !== s.label && <span className="min-w-0 truncate text-quiet">{s.title}</span>}
       <ChevronRight className="ml-auto h-[18px] w-[18px] shrink-0 text-quiet opacity-70" />
     </Link>
@@ -133,7 +136,7 @@ function needsSignIn(health: HealthReport): boolean {
 
 export function getHealthPillTarget(health: HealthReport | null): string {
   if (!health) return '/status'
-  return needsSignIn(health) ? '/settings' : '/status'
+  return needsSignIn(health) ? '/settings/account' : '/status'
 }
 
 export function getHealthPillAriaLabel(health: HealthReport | null): string {

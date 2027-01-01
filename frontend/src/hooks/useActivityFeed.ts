@@ -666,7 +666,7 @@ function makeJobFeedItem(job: Job, ts: number, id: string): ActivityFeedItem {
         id,
         ts,
         source: "job",
-        severity: "warning",
+        severity: "info",
         title: queuedTitle,
         detail: label,
         jobId: job.id,
@@ -699,9 +699,7 @@ function makeJobEventLine(
                 ? "success"
                 : job.status === "failed"
                   ? "error"
-                  : job.status === "queued"
-                    ? "warning"
-                    : "info",
+                  : "info",
         text,
         channel: "event",
         jobId: job.id,
@@ -983,13 +981,6 @@ function inferLogSeverity(line: string, channel?: string): ActivitySeverity {
     }
     if (/success|ready|imported|done|cached successfully/.test(lower)) {
         return "success";
-    }
-    if (
-        /queued|waiting|preparing|starting|verifying|moving|converting/.test(
-            lower,
-        )
-    ) {
-        return "warning";
     }
     return "info";
 }
