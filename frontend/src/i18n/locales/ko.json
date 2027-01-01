@@ -468,6 +468,7 @@
     "version": "{{format}} 버전",
     "cancelled": "취소됨",
     "cancel": "취소",
+    "cancelNamed": "{{name}} 취소",
     "moveToTop": "맨 위로 이동",
     "dragToReorder": "드래그하여 순서 변경"
   },
@@ -513,9 +514,12 @@
     "singlesEpsHint": "짧은 형식의 발매작만"
   },
   "home": {
-    "title": "즐거운 감상 되세요",
-    "active": "진행 중",
-    "recentlyImported": "최근 가져온 항목",
+    "downloading": "다운로드 중",
+    "justAdded": "최근 추가됨",
+    "newReleases": "팔로우한 아티스트의 신보",
+    "showQueue": "대기열 보기",
+    "problems_other": "다운로드 {{count}}개에 문제가 있었습니다",
+    "tryAgain": "다시 시도",
     "abortAll": "모두 중단",
     "noActiveDownloads": "지금 다운로드 중인 항목이 없습니다.",
     "noRecentDownloads": "아직 완료된 다운로드가 없습니다.",
@@ -577,6 +581,8 @@
     "nothingHas": "“{{query}}”이(가) 포함된 항목이 없습니다."
   },
   "queue": {
+    "title": "대기열",
+    "history": "기록",
     "pause": "대기열 일시정지",
     "resume": "대기열 재개",
     "pausedNotice": "대기열이 일시정지되었습니다. 현재 다운로드는 끝까지 진행되고, 재개할 때까지 새 다운로드는 시작되지 않습니다.",

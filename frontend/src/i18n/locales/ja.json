@@ -468,6 +468,7 @@
     "version": "{{format}} 版",
     "cancelled": "キャンセル済み",
     "cancel": "キャンセル",
+    "cancelNamed": "{{name}}をキャンセル",
     "moveToTop": "先頭へ移動",
     "dragToReorder": "ドラッグして並べ替え"
   },
@@ -513,9 +514,12 @@
     "singlesEpsHint": "短編リリースのみ"
   },
   "home": {
-    "title": "良い音楽体験を",
-    "active": "アクティブ",
-    "recentlyImported": "最近インポートしたもの",
+    "downloading": "ダウンロード中",
+    "justAdded": "最近追加した項目",
+    "newReleases": "フォロー中のアーティストの新作",
+    "showQueue": "キューを表示",
+    "problems_other": "{{count}}件のダウンロードで問題が発生しました",
+    "tryAgain": "再試行",
     "abortAll": "すべて中止",
     "noActiveDownloads": "現在ダウンロード中の項目はありません。",
     "noRecentDownloads": "完了したダウンロードはまだありません。",
@@ -577,6 +581,8 @@
     "nothingHas": "「{{query}}」を含むものはありません。"
   },
   "queue": {
+    "title": "キュー",
+    "history": "履歴",
     "pause": "キューを一時停止",
     "resume": "キューを再開",
     "pausedNotice": "キューは一時停止中です。現在のダウンロードは完了し、再開するまで新しいダウンロードは始まりません。",

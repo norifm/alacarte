@@ -148,7 +148,9 @@ export type Job = {
   followedPlaylistId?: string | null
   playlistId?: string | null
   libraryPlaylistId?: string | null
+  // a song's own title when it is a song
   albumTitle: string
+  albumName?: string | null
   artist: string
   artistId?: string | null
   artworkUrl?: string
@@ -165,6 +167,8 @@ export type Job = {
   queueSeq?: number
   unavailable?: boolean
   partial?: boolean
+  // asked for by octo-fiesta, not from here
+  forOcto?: boolean
 }
 
 export type QualityPreference = 'flac' | 'alac' | 'atmos' | 'aac'
@@ -743,8 +747,8 @@ async function cloudLibraryPage<T>(
 }
 
 /** The cover of a downloaded album's folder or of one track. */
-export const libraryCoverUrl = (item: { relPath: string; addedAt?: number }) =>
-  `/api/library/cover?${new URLSearchParams({ path: item.relPath, size: '100', v: String(Math.round(item.addedAt || 0)) })}`
+export const libraryCoverUrl = (item: { relPath: string; addedAt?: number }, size: 100 | 300 = 100) =>
+  `/api/library/cover?${new URLSearchParams({ path: item.relPath, size: String(size), v: String(Math.round(item.addedAt || 0)) })}`
 
 export const api = {
   authState: () => http<AuthState>('/api/auth/state'),
@@ -879,6 +883,7 @@ export const api = {
       `/api/playlist/library/${encodeURIComponent(libraryId)}`,
     ),
   following: () => http<{ artists: FollowedArtist[] }>('/api/following'),
+  followedReleases: () => http<{ albums: Album[] }>('/api/following/releases'),
   followedArtist: (id: string) =>
     http<{ artist: FollowedArtist | null }>(
       `/api/following/${encodeURIComponent(id)}`,

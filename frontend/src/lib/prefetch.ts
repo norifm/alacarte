@@ -1,6 +1,7 @@
 // Shared dynamic import loaders so React.lazy and link-hover prefetching hit
 // the exact same chunk and never trigger duplicate requests.
 export const routeLoaders = {
+  queue: () => import('../pages/Queue'),
   search: () => import('../pages/Search'),
   library: () => import('../pages/Library'),
   album: () => import('../pages/Album'),
@@ -25,6 +26,7 @@ function warm(key: keyof typeof routeLoaders) {
 }
 
 export function prefetchRoute(pathname: string) {
+  if (pathname.startsWith('/queue')) return warm('queue')
   if (pathname.startsWith('/library')) return warm('library')
   if (pathname.startsWith('/cloud-library')) return warm('cloudLibrary')
   if (pathname.startsWith('/following')) return warm('following')

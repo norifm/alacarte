@@ -468,6 +468,7 @@
     "version": "{{format}} 版本",
     "cancelled": "已取消",
     "cancel": "取消",
+    "cancelNamed": "取消 {{name}}",
     "moveToTop": "移到頂端",
     "dragToReorder": "拖曳以排序"
   },
@@ -513,9 +514,12 @@
     "singlesEpsHint": "僅限短篇發行內容"
   },
   "home": {
-    "title": "盡情聆聽",
-    "active": "進行中",
-    "recentlyImported": "最近匯入",
+    "downloading": "正在下載",
+    "justAdded": "最近加入",
+    "newReleases": "追蹤的藝人新作",
+    "showQueue": "查看佇列",
+    "problems_other": "{{count}} 個下載發生問題",
+    "tryAgain": "重試",
     "abortAll": "全部中止",
     "noActiveDownloads": "目前沒有正在下載的項目。",
     "noRecentDownloads": "尚無已完成的下載。",
@@ -577,6 +581,8 @@
     "nothingHas": "這裡沒有包含「{{query}}」的內容。"
   },
   "queue": {
+    "title": "佇列",
+    "history": "歷史記錄",
     "pause": "暫停佇列",
     "resume": "繼續佇列",
     "pausedNotice": "佇列已暫停。目前的下載會完成，恢復前不會開始新的下載。",

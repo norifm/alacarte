@@ -5,7 +5,7 @@ import { resolveIntervalMs } from './checkInterval.mjs'
 import { makeAlbumKey, scanLibraryOnce, stripTrailingYear } from './libraryIndex.mjs'
 import { enqueueAlbum, isQueueHeld } from './queue.mjs'
 import { readSettings } from './settingsStore.mjs'
-import { readFollowingStore, updateFollowedArtist } from './followedArtistsStore.mjs'
+import { newestReleases, readFollowingStore, updateFollowedArtist } from './followedArtistsStore.mjs'
 import { readPlaylistsStore } from './followedPlaylistsStore.mjs'
 import { filterReleasesByScope, normalizeReleaseScope } from './releaseScope.mjs'
 
@@ -213,6 +213,7 @@ async function checkFollowedArtist(artist, settings, libIndex, followedCount) {
     totalReleaseCount: albums.length,
     missingReleaseCount: missingCount,
     releaseScope: scope,
+    ...(catalog && newestReleases(albums)),
   })
 
   emitEvent('following.check', {

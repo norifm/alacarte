@@ -16,6 +16,7 @@ import {
     filterReleasesByScope,
     normalizeReleaseScope,
 } from "./releaseScope.mjs";
+import { runInLane } from "./appleGateway.mjs";
 import { readSettings } from "./settingsStore.mjs";
 import { onEvent as subscribeEvent, emitEvent } from "./eventBus.mjs";
 
@@ -125,6 +126,73 @@ export async function listFollowedArtists() {
     return artists;
 }
 
+// How many of an artist's latest releases are kept, and for how long they count
+// as the latest without another look.
+const NEWEST_KEPT = 12;
+const NEWEST_TTL_MS = 24 * 60 * 60 * 1000;
+
+// The latest releases that are out, to show without asking Apple. Any catalog
+// that is read for an artist brings them up to date.
+export function newestReleases(albums) {
+    const today = new Date().toISOString().slice(0, 10);
+    const newest = albums
+        .filter((album) => album.id && album.releaseDate && album.releaseDate <= today)
+        .sort((a, b) => (a.releaseDate < b.releaseDate ? 1 : a.releaseDate > b.releaseDate ? -1 : 0))
+        .slice(0, NEWEST_KEPT)
+        .map(({ id, name, artistId, artistName, releaseDate, year, trackCount, isSingle, contentRating, artworkTemplate, artworkColor }) => ({
+            id, name, artistId, artistName, releaseDate, year, trackCount, isSingle, contentRating, artworkTemplate, artworkColor,
+        }));
+    return { newest, newestAt: Date.now() };
+}
+
+// The latest releases of everyone followed, newest first. Artists nobody looked
+// at lately are read behind the answer, which `following.releases` announces.
+export async function listNewestReleases(limit = 24) {
+    const artists = Object.values((await readFollowingStore()).artists);
+    const old = artists.filter((artist) => Date.now() - artist.newestAt > NEWEST_TTL_MS);
+    if (old.length) void refreshNewest(old);
+    const seen = new Set();
+    return artists
+        .flatMap((artist) => artist.newest)
+        .sort((a, b) => (a.releaseDate < b.releaseDate ? 1 : a.releaseDate > b.releaseDate ? -1 : 0))
+        .filter((album) => !seen.has(album.id) && seen.add(album.id))
+        .slice(0, limit);
+}
+
+let refreshingNewest = false;
+
+async function refreshNewest(artists) {
+    if (refreshingNewest) return;
+    refreshingNewest = true;
+    try {
+        const settings = await readSettings();
+        for (const { id, storefront, releaseScope } of artists) {
+            let patch;
+            try {
+                const catalog = await runInLane("background", () =>
+                    loadArtistCatalogCached({
+                        artistId: id,
+                        storefront: storefront || settings.storefront || "us",
+                        language: settings.language || "en-US",
+                        explicitFilter: settings.explicitFilter || "explicit",
+                    }),
+                );
+                patch = newestReleases(filterReleasesByScope(catalog?.albums || [], releaseScope));
+            } catch (err) {
+                // What is known stays; an hour from now is soon enough to ask again.
+                console.warn(`[following] latest releases of ${id}:`, err.message);
+                patch = { newestAt: Date.now() - NEWEST_TTL_MS + 60 * 60 * 1000 };
+            }
+            await updateFollowedArtist(id, patch);
+        }
+        emitEvent("following.releases", {});
+    } catch (err) {
+        console.warn("[following] latest releases:", err.message);
+    } finally {
+        refreshingNewest = false;
+    }
+}
+
 export async function getFollowedArtist(id) {
     const store = await readFollowingStore();
     const artist = store.artists[id];
@@ -201,6 +269,7 @@ export async function followArtist({
             updatedAt: now,
             totalReleaseCount: releases.length,
             missingReleaseCount: missingCount,
+            ...newestReleases(releases),
         });
         return { record: store.artists[artistId], releases };
     });
@@ -277,6 +346,7 @@ export async function recomputeFollowedArtist(id, patch = {}) {
                 null,
             totalReleaseCount: releases.length,
             missingReleaseCount: countMissingReleases(releases, libIndex),
+            ...newestReleases(releases),
             updatedAt: Date.now(),
         });
         return store.artists[id];
@@ -330,7 +400,7 @@ export function countMissingReleases(releases, libIndex) {
     return missingCount;
 }
 
-function projectArtist(artist) {
+function projectArtist({ newest: _newest, newestAt: _newestAt, ...artist }) {
     const total = artist.totalReleaseCount || 0;
     const missing = artist.missingReleaseCount || 0;
     return {
@@ -383,6 +453,8 @@ function normalizeArtistRecord(artist) {
         updatedAt: Number(artist?.updatedAt || Date.now()),
         totalReleaseCount: Number(artist?.totalReleaseCount || 0),
         missingReleaseCount: Number(artist?.missingReleaseCount || 0),
+        newest: Array.isArray(artist?.newest) ? artist.newest : [],
+        newestAt: Number(artist?.newestAt || 0),
     };
 }
 
