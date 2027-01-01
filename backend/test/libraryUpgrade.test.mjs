@@ -275,34 +275,37 @@ test('only checked tracks can be upgraded, and answers last until the file chang
   }
   const counts = async () =>
     Object.fromEntries((await call()).groups.map((g) => [g.id, [g.trackCount, g.upgradeable, g.unchecked]]))
-  const check = async (body = {}) => {
-    const started = await call('/check', body)
-    assert.equal(started.status, 202)
-    let status = started
+  const settled = async () => {
+    let status = (await call()).check
     while (status.running) {
       await new Promise((r) => setTimeout(r, 10))
       status = (await call()).check
     }
     return status
   }
+  const check = async () => {
+    assert.equal((await call('/check', {})).status, 202)
+    return settled()
+  }
   const ids = ['Band/Record', 'Local/Demo', 'Band/Nope']
   try {
-    assert.deepEqual(await counts(), { 'Band/Record': [2, 0, 2], 'Local/Demo': [1, 0, 1] })
-    assert.equal((await call('', { ids: [] })).status, 400)
-    assert.deepEqual(await call('', { ids }), { status: 202, queued: 0 })
-
-    // A failed lookup is no answer.
+    // Asking for the list checks it. A failed lookup is no answer, and is not
+    // tried again by the next look at the list.
     const { fetch } = globalThis
     globalThis.fetch = async () => new Response('', { status: 500 })
-    assert.equal((await check()).failed, 3)
+    assert.deepEqual(await counts(), { 'Band/Record': [2, 0, 2], 'Local/Demo': [1, 0, 1] })
+    const failed = await settled()
+    assert.deepEqual([failed.failed, failed.auto, failed.running], [3, true, false])
     globalThis.fetch = fetch
+    assert.equal((await call('', { ids: [] })).status, 400)
+    assert.deepEqual(await call('', { ids }), { status: 202, queued: 0 })
+    assert.equal((await call()).check.running, false)
     assert.deepEqual(await counts(), { 'Band/Record': [2, 0, 2], 'Local/Demo': [1, 0, 1] })
 
     const done = await check()
     assert.deepEqual([done.checked, done.total, done.failed], [3, 3, 0])
     assert.deepEqual(await counts(), { 'Band/Record': [2, 1, 0], 'Local/Demo': [1, 0, 0] })
     assert.equal((await check()).total, 0)
-    assert.equal((await check({ again: true })).total, 3)
     assert.deepEqual(await downloads(), [])
 
     await put(path.join(music, 'Local', 'Demo', '01. Tape.mp3'), 'libmp3lame', { title: 'Other', artist: 'Local', album: 'Demo' }, 5)

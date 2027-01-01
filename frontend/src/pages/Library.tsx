@@ -464,10 +464,11 @@ export function LibraryPage() {
         <div className="list-bar">
           <SortButton value={sort} options={sortOptions} onChange={setSort} />
           {tab !== 'all' && <span className="caption self-center">{parts[tab].count}</span>}
+          <div className="list-tools">
+            <LibraryUpgrades onUpgraded={reloadQuietly} />
+          </div>
         </div>
       )}
-
-      {tab === 'all' && !normalizedQuery && <LibraryUpgrades onUpgraded={reloadQuietly} />}
 
       {loading ? (
         <Sketch kind="rows" />

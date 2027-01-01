@@ -358,6 +358,8 @@ export type LibraryUpgrade = {
 
 export type UpgradeCheck = {
   running: boolean
+  // started on its own, for a few new files
+  auto: boolean
   checked: number
   total: number
   failed: number
@@ -1047,11 +1049,7 @@ export const api = {
   },
   libraryUpgrades: () =>
     http<{ groups: LibraryUpgrade[]; check: UpgradeCheck; quality: 'flac' | 'alac' }>('/api/library/upgrades'),
-  startUpgradeCheck: (again: boolean) =>
-    http<UpgradeCheck>('/api/library/upgrades/check', {
-      method: 'POST',
-      body: JSON.stringify({ again }),
-    }),
+  startUpgradeCheck: () => http<UpgradeCheck>('/api/library/upgrades/check', { method: 'POST' }),
   stopUpgradeCheck: () => http<UpgradeCheck>('/api/library/upgrades/check/stop', { method: 'POST' }),
   startLibraryUpgrades: (ids: string[]) =>
     http<{ queued: number }>('/api/library/upgrades', {

@@ -15,9 +15,16 @@ import { readSettings } from './settingsStore.mjs'
 
 const RESULT_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
-const idle = { running: false, checked: 0, total: 0, failed: 0, waitingUntil: null }
+// This many files are checked without being asked. More are a lot of requests,
+// so those wait for a click.
+const AUTO_MAX_FILES = 300
+// Files without an answer are not tried again right away.
+const AUTO_RETRY_MS = 60 * 60 * 1000
+
+const idle = { running: false, auto: false, checked: 0, total: 0, failed: 0, waitingUntil: null }
 let state = { ...idle }
 let stopRequested = false
+let autoNotBefore = 0
 
 export const upgradeCheckStatus = () => ({ ...state })
 
@@ -93,19 +100,31 @@ async function run(files) {
   }
 }
 
-// Checks what has no answer yet, or every lossy file with `again`.
-export async function startUpgradeCheck({ again = false } = {}) {
+// Checks a handful of new lossy files on its own, so the page that lists them
+// has the answer ready.
+export function autoCheckUpgrades(groups) {
+  const files = groups.reduce((n, group) => n + group.unchecked.length, 0)
+  if (!files || files > AUTO_MAX_FILES || state.running || Date.now() < autoNotBefore) return
+  startUpgradeCheck({ auto: true }).catch((err) => console.error('upgrade check failed:', err.message))
+}
+
+// Checks what has no answer yet.
+export async function startUpgradeCheck({ auto = false } = {}) {
   if (state.running) return upgradeCheckStatus()
   stopRequested = false
-  state = { ...idle, running: true }
+  state = { ...idle, running: true, auto }
   try {
     const groups = await checkedUpgradeGroups()
-    const files = groups.flatMap((g) => (again ? g.files : g.unchecked))
+    const files = groups.flatMap((g) => g.unchecked)
     update({ total: files.length })
     runInLane('batch', () => run(files))
       .catch((err) => console.error('upgrade check failed:', err.message))
-      .finally(() => update({ running: false, waitingUntil: null }))
+      .finally(() => {
+        if (state.failed || stopRequested) autoNotBefore = Date.now() + AUTO_RETRY_MS
+        update({ running: false, waitingUntil: null })
+      })
   } catch (err) {
+    autoNotBefore = Date.now() + AUTO_RETRY_MS
     update({ running: false })
     throw err
   }
