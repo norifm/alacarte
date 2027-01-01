@@ -43,28 +43,17 @@ export function useDownloadQualityPrompt() {
     <Modal
       open={pending !== null}
       onClose={close}
-      placement="center"
-      label={t('downloadQualityPrompt.chooseDownloadQuality')}
-      className="!max-w-[30rem]"
-    >
-      <div className="p-[var(--pad-dialog)]">
-        <div>
-          <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">{t('downloadQualityPrompt.chooseDownloadQuality')}</div>
-          <h2 className="mt-1 text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">{t('downloadQualityPrompt.chooseQuality')}</h2>
-          <p className="mt-2 text-sm text-quiet">
-            {t('downloadQualityPrompt.appliesToThisDownloadOnly')}
-          </p>
-        </div>
-        <QualityPicker value={selected} onChange={setSelected} className="mt-5" />
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={close} variant="ghost">
-            {t('downloadQualityPrompt.cancel')}
-          </Button>
-          <Button onClick={confirm}>
+      title={t('downloadQualityPrompt.chooseQuality')}
+      actions={
+        <>
+          <Button onClick={close}>{t('downloadQualityPrompt.cancel')}</Button>
+          <Button onClick={confirm} autoFocus>
             {t('downloadQualityPrompt.queueDownload')}
           </Button>
-        </div>
-      </div>
+        </>
+      }
+    >
+      <QualityPicker value={selected} onChange={setSelected} />
     </Modal>
   )
 

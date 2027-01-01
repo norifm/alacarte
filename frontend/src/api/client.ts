@@ -740,6 +740,10 @@ async function cloudLibraryPage<T>(
   }
 }
 
+/** The cover of a downloaded album's folder or of one track. */
+export const libraryCoverUrl = (item: { relPath: string; addedAt?: number }) =>
+  `/api/library/cover?${new URLSearchParams({ path: item.relPath, size: '100', v: String(Math.round(item.addedAt || 0)) })}`
+
 export const api = {
   authState: () => http<AuthState>('/api/auth/state'),
   authSetup: (username: string, password: string) =>

@@ -86,6 +86,8 @@
 /* The side margin every page shares: the top bar's on a wide window, so the column below it is its width. */
 :root {
   --column: 1040px;
+  /* The room the phone's dock takes at the foot of the window. */
+  --dock-h: 76px;
   --top-h: 84px;
   --back-height: 0px;
   --gutter: 16px;
@@ -356,7 +358,7 @@ input[type='range']::-moz-range-thumb {
   /* The page thins out under the chrome: whole 24 px before its strip, most of it there where the strip
      begins, a trace left at the window's edge for the glass. */
   .edge {
-    --strip: calc(106px + env(safe-area-inset-bottom));
+    --strip: calc(var(--dock-h) - 12px + env(safe-area-inset-bottom));
     --toward: to bottom;
     position: fixed;
     inset-inline: 0 var(--scrollbar, 0px);
@@ -382,11 +384,194 @@ input[type='range']::-moz-range-thumb {
       top: 0;
       bottom: auto;
     }
+  }
 
-    /* An artist's picture runs up to the window's edge. */
-    body:has(.artist-banner) .edge {
+  /* The page's column: the top bar's width, edge to edge with it. */
+  .page {
+    width: 100%;
+    max-width: calc(var(--column) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: var(--top-h) var(--gutter) calc(var(--dock-h) + 20px + env(safe-area-inset-bottom));
+  }
+
+  @media (min-width: 768px) {
+    .page {
+      padding-bottom: 48px;
+    }
+
+    /* A list takes the whole window: 3.2 % of it at each side between 32 and 40 px, and 1440 px at most. */
+    .page.wide {
+      --room: calc(100vw - var(--scrollbar, 0px));
+      --gutter: max(clamp(32px, var(--room) * 0.032, 40px), (var(--room) - 1440px) / 2);
+      max-width: none;
+    }
+  }
+
+  /* A page's name, and what it offers at the other end of the line. Most pages keep their parts a section's
+     gap apart, which the margin under it takes into account; a `.list-page` sets its own. */
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin: 6px 0 -2px;
+  }
+
+  .page-head h1 {
+    font-size: 31px;
+    line-height: 40px;
+  }
+
+  .head-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-inline-start: auto;
+  }
+
+  .list-page > .page-head {
+    margin-bottom: 18px;
+  }
+
+  .page-tabs {
+    margin-bottom: 4px;
+  }
+
+  /* One part of a page after another: closer under the title and under the list's bar. */
+  .list-page > section {
+    margin-top: 20px;
+  }
+
+  .list-page > .page-head + section {
+    margin-top: 30px;
+  }
+
+  .list-page > .list-bar + section {
+    margin-top: 0;
+  }
+
+  /* A heading with what its part offers beside it. */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: var(--gap-row);
+  }
+
+  .section-head > .section-title {
+    margin: 0;
+  }
+
+  /* How many, after a heading's word. */
+  .section-title .count {
+    font-size: 12.5px;
+    line-height: 1;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--ink2);
+  }
+
+  /* On a phone what a page offers is a glyph. */
+  @media (max-width: 767px) {
+    .head-end .chip.page-action {
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      padding: 0;
+      color: var(--idle-icon);
+    }
+
+    .head-end .page-action svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    .head-end .page-action > span {
       display: none;
     }
+  }
+
+  @media (max-width: 539px) {
+    .list-tools .page-action > span {
+      display: none;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .page-head {
+      margin: 3px 0 -7px;
+    }
+
+    .page-head h1 {
+      font-size: 34px;
+      line-height: 52px;
+      letter-spacing: -0.5px;
+    }
+
+    .head-end {
+      gap: 8px;
+    }
+
+    .list-page > .page-head {
+      margin-bottom: 13px;
+    }
+
+    .list-page > .page-head.with-tabs {
+      margin: -3px 0 1px;
+    }
+
+    .list-page > section {
+      margin-top: 46px;
+    }
+
+    .list-page > .page-head + section {
+      margin-top: 19px;
+    }
+
+    .list-page > .list-bar + section {
+      margin-top: 38px;
+    }
+
+    .section-head {
+      margin-bottom: 14px;
+    }
+
+    .page-tabs .chip {
+      height: 34px;
+    }
+
+    .head-end .chip.page-action {
+      font-size: 13px;
+    }
+
+    /* A word at the end of the line ends on the page's edge, its wash reaching past. */
+    .head-end > .page-action:last-child {
+      margin-inline-end: -8px;
+    }
+  }
+
+  /* Its glyph turns while it works, which says enough. */
+  .chip.page-action[aria-busy='true'] {
+    background: none;
+  }
+
+  .list-tools > .page-action:last-child {
+    margin-inline-end: -8px;
+  }
+
+  /* A phone's tabs, and over them what is wrong with the downloader while something is. */
+  .dock {
+    border-radius: 25px;
+  }
+
+  .dock:has(.dock-notice) {
+    border-radius: 16px;
+  }
+
+  :root:has(.dock-notice) {
+    --dock-h: 121px;
   }
 
   .top-pill {
@@ -395,9 +580,8 @@ input[type='range']::-moz-range-thumb {
     --search-motion: 240ms cubic-bezier(0.333, 1, 0.667, 1);
   }
 
-  /* The page can scroll a bright cover under a dark bar and vice versa. */
   .top-tab {
-    color: color-mix(in srgb, var(--ink2) 85%, var(--ink));
+    color: var(--ink2);
   }
 
   /* Reserve the bold label's width when a different tab is active. */
@@ -548,11 +732,131 @@ input[type='range']::-moz-range-thumb {
   }
 
   .group-row .value {
+    max-width: 60%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--ink2);
     font-size: 13.5px;
+  }
+
+  a.group-row:hover,
+  button.group-row:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  a.group-row:active,
+  button.group-row:active:not(:disabled) {
+    background: var(--press);
+  }
+
+  .group-row > svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  /* The arrow of a row that opens something, close to the value before it. */
+  .group-row > .chevron {
+    margin-left: -10px;
+    color: var(--ink2);
+  }
+
+  /* After a glyph, the line starts where the words do. */
+  .group-row:has(> svg:first-child)::after {
+    left: 48px;
+  }
+
+  /* A row that belongs to the one above it, and one that has no say now. */
+  .group-row.under {
+    padding-left: 34px;
+  }
+
+  .group-row.off {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  .group-row > .pill {
+    flex: none;
+  }
+
+  /* A field typed in its row: its name, then what it holds. */
+  .group-row .plain {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    margin-block: -3px;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font-size: 16px;
+  }
+
+  .group-row .plain::placeholder {
+    color: var(--ink2);
+  }
+
+  .group-row .plain:disabled {
+    opacity: 0.38;
+  }
+
+  .field-row > label {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .field-row .name {
+    flex: none;
+    width: 128px;
+  }
+
+  .field-row:focus-within .name,
+  .number-row:focus-within .words {
+    color: var(--accent);
+  }
+
+  .group-row.number-row .plain {
+    flex: none;
+    width: 88px;
+    color: var(--ink2);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .group-row.number-row .plain:focus {
+    color: var(--ink);
+  }
+
+  /* More than a line: a field with its help, a job with its progress. */
+  .group-row.block-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-block: 12px;
+  }
+
+  .group-row.actions-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* What a program said, as it said it. */
+  .log {
+    overflow: auto;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--r-card);
+    background: var(--field);
+    font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   /* A choice under its name. */
@@ -595,11 +899,171 @@ input[type='range']::-moz-range-thumb {
       font-size: 12px;
       line-height: 16px;
     }
+
+    .group-row:has(> svg:first-child)::after {
+      left: 48px;
+    }
+
+    .group-row.chips-row {
+      gap: 12px;
+    }
+
+    .group-row .plain {
+      height: 30px;
+      margin-block: -6px;
+      font-size: 14px;
+    }
+  }
+
+  /* Settings. A phone lists the categories and opens each as a page of its own, its plates reaching 4 px
+     past the gutter. */
+  .settings .page-head,
+  .plates .page-head {
+    margin-bottom: 18px;
+  }
+
+  .settings .head-end .glyph {
+    margin-right: -12px;
+  }
+
+  @media (max-width: 767px) {
+    .settings-column .grouped,
+    .plates .grouped,
+    .season-tiles {
+      margin-inline: -4px;
+    }
+
+    .settings-column .group-label,
+    .plates .group-label {
+      margin-inline: 12px;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .plates .page-head {
+      margin-bottom: -2px;
+    }
+  }
+
+  /* Signing in, before there is a page: the name, the fields and the button in one narrow column. */
+  .gate {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 360px;
+    margin: 18vh auto 0;
+    padding: 0 20px 40px;
+    text-align: center;
+  }
+
+  .gate h1 {
+    margin-bottom: 12px;
+    font-size: 40px;
+    line-height: 46px;
+  }
+
+  .gate .pill {
+    min-height: 40px;
+    margin-top: 8px;
+  }
+
+  @media (min-width: 768px) {
+    .gate {
+      padding-inline: 40px;
+    }
+  }
+
+  .season-tiles {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .settings-rail {
+    display: none;
+  }
+
+  /* A wide window: one block in the top bar's column, its title's words where a category's start. Under
+     the title the categories in a row, or from 1280 px a rail at the left, the settings ending at the right. */
+  @media (min-width: 768px) {
+    .settings {
+      max-width: 720px;
+      margin-inline: auto;
+    }
+
+    .settings .page-head {
+      margin-bottom: -2px;
+      padding-inline: 14px;
+    }
+
+    .settings .field.find-field {
+      width: 320px;
+    }
+
+    .settings-tabs {
+      margin-bottom: 12px;
+    }
+
+    .settings-list {
+      margin-top: 10px;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .settings {
+      max-width: none;
+    }
+
+    .settings-body {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 720px);
+      justify-content: space-between;
+      align-items: start;
+    }
+
+    .settings-column {
+      grid-column: 2;
+    }
+
+    .settings-tabs {
+      display: none;
+    }
+
+    .settings-rail {
+      position: sticky;
+      top: var(--top-h);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-top: 12px;
+    }
+
+    .settings-rail > a {
+      display: flex;
+      align-items: center;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid transparent;
+      border-radius: 18px;
+      color: var(--ink2);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .settings-rail > a:hover,
+    .settings-rail > a[aria-current] {
+      color: var(--ink);
+    }
+
+    .settings-rail > a[aria-current] {
+      border-color: var(--hair);
+      background: var(--surface);
+    }
   }
 
   /* Covers and words start on the page's edge, the hover reaches past it. */
-  .rows,
-  .track-columns {
+  .rows {
     margin-inline: -8px;
   }
 
@@ -616,45 +1080,458 @@ input[type='range']::-moz-range-thumb {
     }
   }
 
+  /* A row of a list: its picture, its name, whose it is and one thing more in columns; on a phone the name
+     over the rest. */
+  .list-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 62px;
+    padding: 9px 8px;
+  }
+
+  .rows > :hover > .list-row,
+  .rows > .list-row:hover {
+    background: var(--hover);
+  }
+
+  .rows > * > .list-row {
+    border-radius: inherit;
+  }
+
+  .row-art {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    overflow: hidden;
+    border-radius: var(--r-cover);
+  }
+
+  .row-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .row-art svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .list-row .words {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .list-row .title {
+    font-size: 16px;
+    line-height: 21px;
+  }
+
+  .list-row .about {
+    font-size: 13px;
+    line-height: 17px;
+    color: var(--ink2);
+  }
+
+  .list-row :is(.title, .about, .about > span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .list-row a {
+    transition: color 150ms;
+  }
+
+  .list-row .about a:hover {
+    color: var(--ink);
+  }
+
+  /* As wide with a mark in it as with a glyph, so the columns of every row stand in line. */
+  .list-row .end {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: none;
+    min-width: 40px;
+    color: var(--ink2);
+  }
+
+  @media (max-width: 767px) {
+    .list-row .about > span + span::before {
+      content: ' · ';
+    }
+  }
+
+  @media (min-width: 768px) {
+    .list-row {
+      gap: 12px;
+      min-height: 56px;
+      padding-block: 6px;
+    }
+
+    .row-art {
+      border-radius: 5px;
+    }
+
+    .list-row .words {
+      display: grid;
+      grid-template-columns: 4fr 3fr 3fr;
+      align-items: center;
+      column-gap: 12px;
+    }
+
+    .list-row .title,
+    .list-row .about {
+      font-size: 13px;
+      line-height: 17px;
+    }
+
+    .list-row .about {
+      display: contents;
+    }
+
+    .list-row .about > span {
+      color: var(--ink2);
+    }
+
+    .list-row .end {
+      min-width: 32px;
+    }
+  }
+
+  /* The names of a song list's columns, over them where there are columns. */
+  .list-heads {
+    display: none;
+  }
+
+  /* Songs end with their length, a mark before it. */
+  .songs .list-row .end {
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 44px;
+  }
+
+  .songs .len {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (min-width: 768px) {
+    .list-heads {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 28px;
+      padding-left: 56px;
+      color: var(--ink2);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .list-heads .words {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 4fr 3fr 3fr;
+      column-gap: 12px;
+    }
+
+    .list-heads .end,
+    .songs .list-row .end {
+      width: 67px;
+      text-align: right;
+    }
+  }
+
+  /* A followed artist: the picture and name, what is followed of them, when they last had something new, and
+     what to do about it. The parts stand under each other where the window is narrow. */
+  .follow-row {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-areas: 'art name end' 'art dates end' '. scope scope';
+    align-items: center;
+    column-gap: 12px;
+    padding: 9px 8px;
+  }
+
+  .follow-row .row-art {
+    grid-area: art;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+  }
+
+  .follow-row .name {
+    grid-area: name;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 16px;
+    line-height: 21px;
+  }
+
+  .follow-row .sub,
+  .follow-row .dates {
+    font-size: 13px;
+    line-height: 17px;
+    color: var(--ink2);
+  }
+
+  .follow-row .dates {
+    grid-area: dates;
+    min-width: 0;
+  }
+
+  .follow-row .dates > span {
+    display: block;
+  }
+
+  .follow-row .scope {
+    grid-area: scope;
+    margin-top: 2px;
+  }
+
+  .follow-row .end {
+    grid-area: end;
+    display: flex;
+    align-items: center;
+  }
+
+  @media (min-width: 768px) {
+    .follow-row {
+      grid-template-columns: 44px minmax(0, 1fr) auto 72px;
+      grid-template-areas: 'art name scope end' 'art dates scope end';
+      column-gap: 16px;
+    }
+
+    .follow-row .row-art {
+      width: 44px;
+      height: 44px;
+    }
+
+    .follow-row .name {
+      font-size: 14px;
+      line-height: 18px;
+    }
+
+    .follow-row .sub,
+    .follow-row .dates {
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .follow-row .dates > span {
+      display: inline;
+    }
+
+    .follow-row .dates > span + span::before {
+      content: ' · ';
+    }
+
+    .follow-row .scope {
+      margin-top: 0;
+    }
+
+    .follow-row .end {
+      justify-content: flex-end;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .follow-row {
+      grid-template-columns: 44px minmax(0, 4fr) minmax(max-content, 3fr) minmax(0, 3fr) 96px;
+      grid-template-areas: 'art name scope dates end';
+    }
+
+    .follow-row .dates > span {
+      display: block;
+    }
+
+    .follow-row .dates > span + span::before {
+      content: none;
+    }
+  }
+
+  /* What a row offers comes up under the pointer; it always stands where nothing can point. */
+  .glyph.row-tool {
+    width: 40px;
+    height: 40px;
+    color: var(--ink2);
+  }
+
+  .row-tool svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  @media (min-width: 768px) {
+    .glyph.row-tool {
+      width: 32px;
+      height: 32px;
+    }
+
+    .row-tool svg {
+      width: 17px;
+      height: 17px;
+    }
+  }
+
+  .row-tool:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  @media (hover: hover) {
+    .row-tool:not(.shown) {
+      opacity: 0;
+    }
+
+    .group:hover .row-tool:not(:disabled),
+    .row-tool:focus-visible {
+      opacity: 1;
+    }
+  }
+
+  /* Placeholders: plates of quiet ink shaped like what is coming, a slow band of lighter ink over each. */
+  .sketch {
+    max-height: 100dvh;
+    overflow: hidden;
+    /* Room for the rows' own reach past the page's edge. */
+    margin-inline: -8px;
+    padding-inline: 8px;
+    animation: dots-in 250ms 250ms both;
+  }
+
+  :is(.sketch, .reading) .p {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--ink) 8%, var(--page));
+  }
+
+  :is(.sketch, .reading) .p::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 13%, var(--page)), transparent);
+    transform: translateX(-100%);
+    animation: sheen 1.6s linear infinite;
+  }
+
+  :is(.sketch, .reading) .line {
+    display: flex;
+    align-items: center;
+  }
+
+  :is(.sketch, .reading) .line .p {
+    height: 0.62em;
+    border-radius: 999px;
+  }
+
+  .sketch .list-row {
+    background: none;
+  }
+
+  .sketch .line.title {
+    height: 21px;
+  }
+
+  .sketch .about .line {
+    height: 17px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :is(.sketch, .reading) .p::after {
+      display: none;
+    }
+  }
+
   .glyph.mobile-back {
     height: calc(var(--back-height) - 2px);
     margin-bottom: 2px;
   }
 
-  .artist-page {
-    --banner-height: max(340px, 52vh);
+  /* Albums and playlists as cards: as many columns as fit at their least width, grown to fill the row. */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 18px 12px;
   }
 
   @media (min-width: 768px) {
-    .artist-page {
-      --banner-height: max(280px, 40vh);
+    .card-grid {
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 24px 22px;
     }
   }
 
-  .artist-banner {
-    height: var(--banner-height);
-    mask-image: linear-gradient(black 40%, transparent calc(100% - 32px));
+  .card-cover {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    overflow: hidden;
   }
 
-  .artist-banner + .artist-head {
-    padding-top: calc(var(--banner-height) - var(--top-h) - var(--back-height) - 48px);
+  .card-cover,
+  .card-cover:focus-visible {
+    border-radius: var(--r-card);
   }
 
-  /* Keep controls legible over photographs of either brightness. */
-  #main:has(.artist-banner) .mobile-back {
-    background: var(--glass);
+  .card-cover:active::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--press);
   }
 
-  /* An album's or playlist's head. On a phone its cover runs to the edges behind the chrome and fades into
-     the page, with what the list holds on the line over the rows. */
+  /* Before a card's line, as nori's cloud on what isn't in the library yet. */
+  .card-mark svg {
+    display: inline-block;
+    width: 1.1em;
+    height: 1.1em;
+    margin-inline: -1px 3px;
+    vertical-align: calc((1cap - 1.1em) / 2);
+    stroke-width: 2;
+  }
+
+  /* A cover's download, in the corner. It waits for the pointer or the keys where there is a pointer. */
+  .glyph.card-action {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+  }
+
+  @media (hover: hover) {
+    .card-action:not(.shown) {
+      opacity: 0;
+      transition: opacity 160ms ease-out;
+    }
+
+    .group:hover .card-action,
+    .card-action:focus-visible {
+      opacity: 1;
+    }
+  }
+
+  /* An album's, a playlist's or an artist's head. On a phone its cover runs to the edges behind the chrome and
+     fades into the page, with what the list holds on the line over it. */
   .release {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'cover cover' 'words words' 'actions actions' 'caption tools';
     margin-bottom: 16px;
+    border-bottom: 1px solid var(--hair);
     text-align: center;
   }
 
   .release-cover {
+    grid-area: cover;
+    position: relative;
     display: grid;
     place-items: center;
     justify-self: center;
@@ -665,9 +1542,13 @@ input[type='range']::-moz-range-thumb {
     margin-bottom: 18px;
   }
 
+  .release-cover > svg {
+    width: 34%;
+    height: 34%;
+  }
+
   @media (max-width: 767px) {
     .release-cover.sleeve {
-      position: relative;
       justify-self: stretch;
       width: auto;
       height: min(calc(100vw + 44px), 58dvh);
@@ -707,80 +1588,147 @@ input[type='range']::-moz-range-thumb {
       );
     }
 
+    /* Back stays legible over a cover of either brightness. */
     #main:has(.release-cover.sleeve) .mobile-back {
+      width: 38px;
+      height: 38px;
+      margin-bottom: 12px;
       background: var(--glass);
+      border: var(--hairline) solid var(--chrome);
+      -webkit-backdrop-filter: blur(24px);
+      backdrop-filter: blur(24px);
     }
   }
 
   .release-words {
+    grid-area: words;
     position: relative;
     min-width: 0;
     overflow-wrap: break-word;
   }
 
-  .release-caption {
+  .release h1 {
+    margin: 0;
+    font-size: 27px;
+    line-height: 1.15;
+  }
+
+  .release-by {
+    margin-top: 4px;
+    color: var(--ink2);
+    font-size: 17px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+
+  .release-by a:hover {
+    color: var(--ink);
+  }
+
+  .release-note {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin: 4px 0 0;
+    color: var(--ink2);
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .caption.release-caption {
+    grid-area: caption;
     display: flex;
     align-items: center;
-    order: 1;
     min-height: 48px;
-    margin-top: 10px;
-    border-bottom: 1px solid var(--hair);
+    margin-top: 15px;
+    padding-block: 4px;
+    line-height: 20px;
     text-align: left;
   }
 
+  /* Centered, with the room nori keeps on both sides of Play; several share one width. */
   .release-actions {
+    grid-area: actions;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    margin-top: 14px;
+    grid-template-columns: minmax(calc(100% - 108px), auto);
+    justify-content: center;
+    gap: 8px;
+    margin-top: 19px;
   }
 
   /* Completed downloads still convey the library status. */
-  .release-actions button:disabled {
+  .release-actions .pill:disabled {
     background: var(--veil);
     color: var(--ink);
     opacity: 1;
   }
 
-  .track-row, .track-columns {
-    --tracks: 30px minmax(0, 1fr) auto;
-    display: grid;
-    grid-template-columns: var(--tracks);
+  .release-tools {
+    grid-area: tools;
+    display: flex;
     align-items: center;
-    column-gap: 12px;
-    padding-inline: 8px;
+    gap: 2px;
+    margin: 15px -8px 0 4px;
   }
 
-  .track-row.with-download {
-    grid-template-columns: var(--tracks) 34px;
+  .release-tools:not(:has(button)) {
+    display: none;
   }
 
-  .track-row {
-    min-height: 58px;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 58px;
+  .release-tools > .caption:first-child {
+    margin-left: 10px;
   }
 
-  .track-row:hover {
+  /* A download on its way fills its button. */
+  .pill.filling {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  .pill.filling::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 0;
+    width: var(--done);
+    background: color-mix(in srgb, var(--ink) 16%, transparent);
+    transition: width 300ms var(--ease-snappy);
+  }
+
+  /* A word beside the main button: no plate, a wash under the pointer. */
+  .pill.plain {
+    min-height: 40px;
+    padding: 0 8px;
+    background: none;
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  .pill.plain:hover:not(:disabled) {
     background: var(--hover);
+  }
+
+  .pill.plain:active:not(:disabled) {
+    background: var(--press);
   }
 
   @media (min-width: 768px) {
     /* The words and the buttons stand on the cover's foot, a hairline under both. */
     .release {
-      grid-template-columns: 240px minmax(0, 1fr);
+      grid-template-columns: 268px auto minmax(0, 1fr);
       grid-template-rows: 1fr auto auto;
-      column-gap: 28px;
+      grid-template-areas: 'cover words words' 'cover caption caption' 'cover actions tools';
       margin-bottom: 26px;
       padding-bottom: 24px;
-      border-bottom: 1px solid var(--hair);
       text-align: left;
     }
 
     .release-cover {
-      grid-row: 1 / -1;
-      width: 100%;
+      justify-self: start;
       align-self: end;
+      width: 240px;
       margin: 0;
       border-radius: var(--r-cover);
     }
@@ -789,25 +1737,250 @@ input[type='range']::-moz-range-thumb {
       align-self: end;
     }
 
-    .release-caption {
-      order: 0;
-      min-height: 0;
+    .release h1 {
+      font-size: 34px;
+      line-height: 1.45;
+      letter-spacing: -0.5px;
+      margin-bottom: 2px;
+    }
+
+    .release-by {
       margin-top: 2px;
-      border: 0;
+      color: var(--ink);
+      font-size: 20px;
     }
 
-    .track-row, .track-columns {
-      --tracks: 24px minmax(0, 2fr) minmax(0, 1fr) 80px;
+    .release-note {
+      -webkit-line-clamp: 2;
     }
 
-    /* Every song by the album's own artist: no column for them. */
-    .track-row.bare {
-      --tracks: 24px minmax(0, 1fr) 80px;
+    .release-words > .release-note:nth-child(2) {
+      color: var(--ink);
     }
 
-    .track-row {
+    .caption.release-caption {
+      min-height: 20px;
+      margin-top: 2px;
+      padding: 0;
+    }
+
+    .release-actions {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: auto;
+      align-items: center;
+      justify-content: start;
+      gap: 6px;
+      min-height: 48px;
+      margin-top: 16px;
+    }
+
+    .release-actions > .pill:first-child {
+      min-width: 180px;
+      padding-inline: 24px;
+    }
+
+    .release-tools,
+    .release-tools:not(:has(button)) {
+      display: flex;
+      min-width: 0;
+      gap: 12px;
+      margin: 16px 0 0 6px;
+    }
+
+    .pill.plain {
+      min-height: 46px;
+      padding-inline: 16px;
+      font-size: 15px;
+    }
+  }
+
+  /* A head still being read: plates in the place of its words and its button. */
+  .release.reading {
+    animation: dots-in 250ms 250ms both;
+  }
+
+  .reading :is(h1, .release-caption, .section-title) .line {
+    min-height: 1lh;
+  }
+
+  .release.reading .pill {
+    min-height: 46px;
+    background: color-mix(in srgb, var(--ink) 8%, var(--page));
+  }
+
+  @media (max-width: 767px) {
+    .release.reading h1 .line {
+      justify-content: center;
+    }
+  }
+
+  /* One section after another on a detail page, as under nori's album and artist. */
+  .detail-section {
+    margin-top: 30px;
+  }
+
+  /* Its list's order at the end of its heading's line. */
+  .detail-section .section-head {
+    margin-bottom: 14px;
+  }
+
+  .detail-section .sort-chip {
+    margin: -5px -8px -5px 0;
+  }
+
+  @media (min-width: 768px) {
+    .detail-section {
+      margin-top: 32px;
+    }
+
+    .release + .detail-section {
+      margin-top: 26px;
+    }
+  }
+
+  /* An album's song, by its number: the title, who else is on it, whether it is there, how long it is. */
+  .track {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 14px;
+    min-height: 58px;
+    padding: 9px 8px;
+  }
+
+  .track:hover {
+    background: var(--hover);
+  }
+
+  .track .n,
+  .track .len {
+    color: var(--ink2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .track .n {
+    text-align: center;
+  }
+
+  .track .title {
+    display: flex;
+    align-items: center;
+    font-size: 16px;
+    line-height: 21px;
+  }
+
+  .track .guests {
+    margin-top: 1px;
+    color: var(--ink2);
+    font-size: 13px;
+  }
+
+  .track .guests a:hover {
+    color: var(--ink);
+  }
+
+  .track .end {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .track .len {
+    min-width: 44px;
+    font-size: 13px;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* In the place of the download it no longer needs. */
+  .track .have {
+    display: grid;
+    place-items: center;
+    order: 1;
+    width: 40px;
+    color: var(--ink2);
+  }
+
+  .track .have svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  @media (min-width: 768px) {
+    /* On the page's column, as its head is. */
+    .rows.tracks {
+      margin-inline: 0;
+    }
+
+    .track {
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      column-gap: 12px;
       min-height: 44px;
+      padding-block: 0;
+      padding-right: 12px;
       font-size: 13px;
+    }
+
+    .track .n {
+      text-align: right;
+    }
+
+    .track .words {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      align-items: center;
+      column-gap: 12px;
+    }
+
+    /* Every song by the album's own artist: no column for others. */
+    .tracks.bare .words {
+      grid-template-columns: 1fr;
+    }
+
+    .track .title {
+      font-size: 13px;
+      line-height: 17px;
+    }
+
+    .track .guests {
+      margin: 0;
+    }
+
+    .track .have {
+      width: 32px;
+    }
+  }
+
+  /* With a pointer the length stands at the row's end, and the download in its place under the pointer. */
+  @media (min-width: 768px) and (hover: hover) {
+    .track .end {
+      width: 67px;
+    }
+
+    .track .have {
+      order: 0;
+      width: 15px;
+    }
+
+    .track .have svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .track .row-tool {
+      position: absolute;
+      right: 6px;
+    }
+
+    .track .len {
+      transition: opacity 120ms;
+    }
+
+    .track:hover .len:has(+ .row-tool),
+    .track .len:has(+ .row-tool:is(.shown, :focus-visible)) {
+      opacity: 0;
     }
   }
 
@@ -1033,6 +2206,171 @@ input[type='range']::-moz-range-thumb {
     cursor: default;
   }
 
+  /* A word in ink that does something, a wash under the pointer: a dialog's buttons. */
+  .text-action,
+  .dialog .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .dialog .button {
+    background: none;
+    color: var(--ink);
+  }
+
+  .text-action:hover:not(:disabled),
+  .dialog .button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .text-action:active:not(:disabled),
+  .dialog .button:active:not(:disabled) {
+    background: var(--press);
+  }
+
+  .text-action:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  .text-action > svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* A dialog: a card on the surface over the scrim, a hairline edge, no shadow. In the middle of a phone,
+     80 px down a wide window. Its title, what it says, then its buttons at the end, words in line with the
+     text, so the padding under them is small on a phone. */
+  .dialog {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 32px 16px;
+    border: 0;
+    background: var(--scrim);
+    color: var(--ink);
+  }
+
+  .dialog::backdrop {
+    background: none;
+  }
+
+  .dialog > .dialog-card {
+    width: 100%;
+    max-width: 400px;
+    max-height: calc(100dvh - 64px);
+    border: var(--hairline) solid var(--hair);
+    border-radius: var(--r-dialog);
+    background: var(--surface);
+  }
+
+  .dialog-card {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--pad-dialog) var(--pad-dialog) 6px;
+  }
+
+  .dialog-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 19px;
+    line-height: 26px;
+    font-weight: 600;
+  }
+
+  /* A dialog around a long list: only the list scrolls. */
+  .dialog > .dialog-card.with-list {
+    display: flex;
+    overflow: hidden;
+    max-height: min(600px, 100dvh - 64px);
+  }
+
+  .with-list > .dialog-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .with-list .grouped {
+    min-height: 120px;
+    overflow-y: auto;
+    border-radius: var(--r-card);
+  }
+
+  .with-list .row-art {
+    width: 36px;
+    height: 36px;
+  }
+
+  .with-list .group-row {
+    padding-block: 8px;
+  }
+
+  /* The hairline starts where the name does, past the cover. */
+  .with-list .group-row::after {
+    left: 64px;
+  }
+
+  .dialog-body > p {
+    color: var(--ink2);
+    overflow-wrap: anywhere;
+  }
+
+  .dialog-end {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-right: -12px;
+  }
+
+  @media (min-width: 768px) {
+    .dialog {
+      align-items: flex-start;
+      padding: 80px 16px 40px;
+    }
+
+    .dialog > .dialog-card {
+      max-width: 380px;
+      max-height: calc(100dvh - 120px);
+    }
+
+    .dialog-body {
+      gap: 12px;
+      padding: var(--pad-dialog);
+    }
+
+    .dialog-title {
+      font-size: 17px;
+      line-height: 22px;
+    }
+
+    .dialog-end {
+      gap: 8px;
+      margin-right: 0;
+    }
+  }
+
   /* A bare glyph that does something: a 48 px target, the glyph in ink, the accent while lit; pressed, a
      round ripple in the ink grows from half size. */
   .glyph {
@@ -1097,6 +2435,10 @@ input[type='range']::-moz-range-thumb {
     border: 1px solid var(--accent);
   }
 
+  .field[aria-invalid='true'] {
+    border-color: var(--error);
+  }
+
   .field:disabled {
     opacity: 0.38;
   }
@@ -1114,6 +2456,72 @@ input[type='range']::-moz-range-thumb {
   .field input::placeholder,
   .field textarea::placeholder {
     color: var(--ink2);
+  }
+
+  /* The field that finds in a list: its glyph, then the words. */
+  .find-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    color: var(--ink2);
+  }
+
+  .find-field svg {
+    flex: none;
+    width: 19px;
+    height: 19px;
+  }
+
+  .find-field input {
+    flex: 1;
+    min-width: 0;
+    background: none;
+    outline: none;
+    color: var(--ink);
+    font-size: 16px;
+  }
+
+  .find-field input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    .field.find-field {
+      gap: 7px;
+      width: 226px;
+      padding: 0 10px;
+      border-radius: 17px;
+    }
+
+    .find-field svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .find-field input {
+      font-size: 13px;
+    }
+  }
+
+  /* A search under way: a hairline with a sweep of ink. Its place is always there, so nothing moves. */
+  .busy-line {
+    position: relative;
+    height: 2px;
+    overflow: hidden;
+  }
+
+  .busy-line.on {
+    background: var(--hair);
+  }
+
+  .busy-line.on::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 30%;
+    background: var(--ink);
+    animation: sweep 1.1s ease-in-out infinite;
   }
 
   /* Every menu: one surface on the paper with a hairline edge, no shadow, the tile's corners. */
@@ -1212,7 +2620,7 @@ input[type='range']::-moz-range-thumb {
   .messages {
     position: fixed;
     inset-inline: 0;
-    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 104px);
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--dock-h) - 12px);
     z-index: 45;
     display: flex;
     flex-direction: column;
@@ -1291,6 +2699,15 @@ input[type='range']::-moz-range-thumb {
 @keyframes breathe {
   0%, 100% { opacity: 0.3; }
   50% { opacity: 1; }
+}
+
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+
+@keyframes sheen {
+  to { transform: translateX(100%); }
 }
 
 @keyframes dots-in {

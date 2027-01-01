@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import {
   Cloud,
   CloudDownload,
-  Download,
+  MusicNote,
   RefreshDouble as Loader2,
   Refresh as RefreshCw,
   Xmark as X,
@@ -24,18 +24,21 @@ import {
   type CloudLibrarySong,
   type Playlist,
   type QualityPreference,
-  type Song,
 } from '../api/client'
 import { AlbumCard } from '../components/AlbumCard'
 import { PlaylistCard } from '../components/PlaylistCard'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { CategoryChip, CategoryRow } from '../components/CategoryChip'
+import { LibraryMark } from '../components/CoverCard'
+import { Empty } from '../components/Empty'
+import { ListRow, RowArt } from '../components/ListRow'
+import { PageAction } from '../components/PageAction'
 import { PageTitle } from '../components/PageTitle'
-import { Dots } from '../components/Dots'
 import { DownloadButton } from '../components/DownloadButton'
 import { Modal } from '../components/Modal'
 import { QualityPicker } from '../components/QualityPicker'
+import { Sketch } from '../components/Sketch'
 import { SortButton } from '../components/SortButton'
 import { StaggeredItem, StaggeredList } from '../components/StaggeredList'
 import { useAppSettings } from '../hooks/useAppSettings'
@@ -72,6 +75,11 @@ type AllTabs = {
 
 const PAGE_SIZE = 100
 const TAB_KEYS: readonly TabKey[] = ['albums', 'playlists', 'songs']
+const COUNT_KEYS: Record<TabKey, string> = {
+  albums: 'library.albumCount',
+  playlists: 'library.playlistCount',
+  songs: 'cloudLibrary.songCount',
+}
 
 function isTabKey(value: string | null): value is TabKey {
   return value !== null && (TAB_KEYS as readonly string[]).includes(value)
@@ -142,7 +150,6 @@ export function CloudLibraryPage() {
   )
   const cachedHealth = getViewCache<CloudLibraryHealth>('cloud:health', 5 * 60 * 1000)
   const [health, setHealth] = useState<CloudLibraryHealth | null>(cachedHealth)
-  const [healthLoading, setHealthLoading] = useState(!cachedHealth)
   // Until an order is picked none is asked for, and the list comes as Apple gives it.
   const playlistSorts: SortOption[] = [
     { key: 'default', label: t('sort.appleOrder'), dir: null },
@@ -189,15 +196,14 @@ export function CloudLibraryPage() {
   const inFlightRef = useRef(new Set<string>())
 
   const checkHealth = useCallback(async (silent = false) => {
-    if (!silent) setHealthLoading(true)
+    // The page waits with its placeholders.
+    if (!silent) setHealth(null)
     try {
       const h = await api.cloudLibraryHealth()
       setViewCache('cloud:health', h)
       setHealth(h)
     } catch (err: any) {
       setHealth({ available: false, reason: 'probe-failed', error: err?.message })
-    } finally {
-      setHealthLoading(false)
     }
   }, [])
 
@@ -370,14 +376,6 @@ export function CloudLibraryPage() {
   const activeState = tabs[activeTab]
   const hasItems = activeState.items.length > 0
 
-  if (healthLoading && !hasItems) {
-    return (
-      <div className="flex w-full justify-center py-16">
-        <Dots />
-      </div>
-    )
-  }
-
   if (health && !health.available) {
     return <NotConnectedScreen reason={health.reason} error={health.error} onRetry={() => void checkHealth(false)} />
   }
@@ -389,7 +387,7 @@ export function CloudLibraryPage() {
   const totalLabel = activeState.total !== null ? activeState.total : activeState.items.length
 
   return (
-    <div className="flex w-full flex-col gap-[var(--gap-section)]">
+    <div className="list-page">
       <div className="messages">
       <AnimatePresence>
         {bulkBanner && (
@@ -429,7 +427,7 @@ export function CloudLibraryPage() {
       </div>
 
       <PageTitle
-        sub={
+        tabs={
           <CategoryRow label={t('cloudLibrary.librarySectionAriaLabel')}>
             {TAB_KEYS.map((kind) => (
               <CategoryChip
@@ -437,67 +435,63 @@ export function CloudLibraryPage() {
                 label={t(`cloudLibrary.${kind}Label`)}
                 active={activeTab === kind}
                 onClick={() => setActiveTab(kind)}
-                count={tabs[kind].total ?? tabs[kind].items.length}
               />
             ))}
           </CategoryRow>
         }
         aside={
-          <>
-          <Button onClick={refresh} disabled={activeState.loading} className="whitespace-nowrap">
-            <RefreshCw className={activeState.loading ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
-            {t('cloudLibrary.refresh')}
-          </Button>
-          {hasItems && (
-            <Button
-              disabled={Boolean(bulkRunning)}
-              active={bulkRunning === activeTab}
-              onClick={() => setConfirmKind(activeTab)}
-              className="whitespace-nowrap"
-            >
-              {bulkRunning === activeTab ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  {bulkProgress
-                    ? t('cloudLibrary.queueingProgress', { queued: bulkProgress.queued, scanned: bulkProgress.scanned })
-                    : t('cloudLibrary.queueing')}
-                </>
-              ) : (
-                <>
-                  <CloudDownload className="h-4 w-4" />
-                  {t('cloudLibrary.downloadAll')}
-                </>
-              )}
-            </Button>
-          )}
-          </>
+          <PageAction
+            icon={RefreshCw}
+            label={t('cloudLibrary.refresh')}
+            busy={activeState.loading}
+            disabled={activeState.loading}
+            onClick={refresh}
+          />
         }
       >
         {t('cloudLibrary.pageTitle')}
       </PageTitle>
 
       {!isEmpty && (
-        <div className="list-bar !mb-0">
+        <div className="list-bar">
           <SortButton value={sort} options={sortOptions} onChange={changeSort} />
+          {activeState.total !== null && (
+            <span className="caption self-center">{t(COUNT_KEYS[activeTab], { count: activeState.total })}</span>
+          )}
+          {hasItems && (
+            <div className="list-tools">
+              <PageAction
+                icon={bulkRunning === activeTab ? Loader2 : CloudDownload}
+                label={
+                  bulkRunning !== activeTab
+                    ? t('cloudLibrary.downloadAll')
+                    : bulkProgress
+                      ? t('cloudLibrary.queueingProgress', { queued: bulkProgress.queued, scanned: bulkProgress.scanned })
+                      : t('cloudLibrary.queueing')
+                }
+                busy={bulkRunning === activeTab}
+                disabled={Boolean(bulkRunning)}
+                onClick={() => setConfirmKind(activeTab)}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      {activeState.error && <Badge variant="bad">{activeState.error}</Badge>}
+      {activeState.error && (
+        <div className="mb-3.5">
+          <Badge variant="bad">{activeState.error}</Badge>
+        </div>
+      )}
 
       {showSkeleton ? (
-        activeTab === 'songs' ? <SongSkeletonList /> : <SkeletonGrid />
+        <Sketch kind={activeTab === 'songs' ? 'rows' : 'grid'} />
       ) : isEmpty ? (
-        <div className="empty-note">
-          <div className="flex max-w-md flex-col items-center gap-2">
-            <div className="mb-4 grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-8 [&_svg]:w-8">
-              <Cloud className="h-5 w-5" />
-            </div>
-            <h2 className="font-display text-[22px] font-bold leading-[30px] text-white">{t('cloudLibrary.emptyTitle')}</h2>
-            <p className="text-sm text-quiet">
-              {t('cloudLibrary.emptyBody', { kind: kindLowerLabel(t, activeTab) })}
-            </p>
-          </div>
-        </div>
+        <Empty
+          icon={Cloud}
+          title={t('cloudLibrary.emptyTitle')}
+          body={t('cloudLibrary.emptyBody', { kind: kindLowerLabel(t, activeTab) })}
+        />
       ) : activeTab === 'albums' ? (
         <AlbumGrid items={tabs.albums.items} />
       ) : activeTab === 'playlists' ? (
@@ -517,54 +511,31 @@ export function CloudLibraryPage() {
       <Modal
         open={confirmKind !== null}
         onClose={() => setConfirmKind(null)}
-        placement="center"
-        label={t('cloudLibrary.confirmDownloadAllLabel')}
-        className="!max-w-[26rem]"
-      >
-        <div className="p-[var(--pad-dialog)]">
-          <div className="flex items-start gap-4">
-            <div
-              className="flex h-11 w-11 shrink-0 items-center justify-center text-quiet"
-              aria-hidden
-            >
-              <CloudDownload className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-[19px] font-semibold leading-[26px] md:text-[17px] md:leading-[22px]">
-                {confirmKind ? t('cloudLibrary.downloadAllHeading', { kind: kindLowerLabel(t, confirmKind) }) : ''}
-              </h2>
-              <p className="mt-1 text-sm text-quiet">
-                {t('cloudLibrary.confirmDescription', {
-                  kind: confirmKind ? kindSingularLabel(t, confirmKind) : '',
-                  itemsNote: totalLabel ? t('cloudLibrary.confirmItemsNote', { count: totalLabel }) : '',
-                })}
-              </p>
-            </div>
-          </div>
-          {appSettings?.promptForDownloadQuality && (
-            <div className="mt-5">
-              <div className="mb-3">
-                <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-quiet">{t('cloudLibrary.downloadQualityLabel')}</div>
-                <div className="mt-1 text-sm text-quiet">
-                  {t('cloudLibrary.downloadQualityHint')}
-                </div>
-              </div>
-              <QualityPicker value={bulkQuality} onChange={setBulkQuality} />
-            </div>
-          )}
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button onClick={() => setConfirmKind(null)} variant="ghost">
-              {t('cloudLibrary.cancel')}
-            </Button>
-            <Button
-              onClick={startDownloadAll}
-              variant="primary"
-            >
-              <Download className="h-4 w-4" />
+        title={confirmKind && t('cloudLibrary.downloadAllHeading', { kind: kindLowerLabel(t, confirmKind) })}
+        actions={
+          <>
+            <Button onClick={() => setConfirmKind(null)}>{t('cloudLibrary.cancel')}</Button>
+            <Button onClick={startDownloadAll}>
               {totalLabel ? t('cloudLibrary.queueCount', { count: totalLabel }) : t('cloudLibrary.queueAll')}
             </Button>
-          </div>
-        </div>
+          </>
+        }
+      >
+        <p>
+          {t('cloudLibrary.confirmDescription', {
+            kind: confirmKind ? kindSingularLabel(t, confirmKind) : '',
+            itemsNote: totalLabel ? t('cloudLibrary.confirmItemsNote', { count: totalLabel }) : '',
+          })}
+        </p>
+        {appSettings?.promptForDownloadQuality && (
+          <>
+            <div>
+              <h3 className="font-medium">{t('cloudLibrary.downloadQualityLabel')}</h3>
+              <p className="text-quiet">{t('cloudLibrary.downloadQualityHint')}</p>
+            </div>
+            <QualityPicker value={bulkQuality} onChange={setBulkQuality} />
+          </>
+        )}
       </Modal>
     </div>
   )
@@ -593,62 +564,24 @@ function NotConnectedScreen({
         ? error || t('cloudLibrary.probeFailedBody')
         : t('cloudLibrary.connectAccountBody')
   return (
-    <div className="w-full">
-      <div className="empty-note">
-        <div className="flex max-w-md flex-col items-center gap-2">
-          <div className="mb-4 grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--veil)] text-quiet [&_svg]:h-8 [&_svg]:w-8">
-            <Cloud className="h-5 w-5" />
-          </div>
-          <h2 className="font-display text-[22px] font-bold leading-[30px] text-white">{headline}</h2>
-          <p className="text-sm text-quiet">{body}</p>
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <Link
-              to="/settings"
-              className="pill small quiet"
-            >
-              {t('cloudLibrary.openSettings')}
-            </Link>
-            <Button onClick={onRetry} variant="ghost">
-              <RefreshCw className="h-4 w-4" />
-              {t('cloudLibrary.retry')}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// While the first page loads: still plates where the covers and rows will be; nothing pulses.
-function SkeletonGrid() {
-  return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
-      {Array.from({ length: 12 }).map((_, i) => (
-        <div key={i} className="plate aspect-square rounded-card" />
-      ))}
-    </div>
-  )
-}
-
-function SongSkeletonList() {
-  return (
-    <div className="rows">
-      {Array.from({ length: 12 }).map((_, i) => (
-        <div key={i} className="flex min-h-[60px] items-center gap-3 py-2 pl-2 pr-1">
-          <div className="plate h-10 w-10 shrink-0 rounded-cover" />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="h-3.5 w-[55%] rounded-full bg-[var(--veil)]" />
-            <div className="h-3 w-[35%] rounded-full bg-[var(--veil)]" />
-          </div>
-        </div>
-      ))}
+    <div className="list-page">
+      <PageTitle>{t('cloudLibrary.pageTitle')}</PageTitle>
+      <Empty icon={Cloud} title={headline} body={body}>
+        <Link to="/settings/account" className="pill small quiet">
+          {t('cloudLibrary.openSettings')}
+        </Link>
+        <Button onClick={onRetry} variant="ghost" className="!min-h-[34px]">
+          <RefreshCw />
+          {t('cloudLibrary.retry')}
+        </Button>
+      </Empty>
     </div>
   )
 }
 
 function AlbumGrid({ items }: { items: CloudLibraryAlbum[] }) {
   return (
-    <StaggeredList className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+    <StaggeredList className="card-grid">
       {items.map((it) => (
         <StaggeredItem key={it.libraryId}>
           <CloudAlbumTile item={it} />
@@ -659,21 +592,12 @@ function AlbumGrid({ items }: { items: CloudLibraryAlbum[] }) {
 }
 
 function CloudAlbumTile({ item }: { item: CloudLibraryAlbum }) {
-  const { t } = useTranslation()
   const { isAlbumInLibrary } = useLibraryPresence()
   const localAlbum = { id: item.catalogId || item.libraryId, name: item.name, artistName: item.artistName }
   const alreadyInLibrary = isAlbumInLibrary(localAlbum)
 
   if (!item.catalogId) {
-    return (
-      <UnsupportedTile
-        title={item.name}
-        subtitle={item.artistName}
-        artworkTemplate={item.artworkTemplate}
-        kind={alreadyInLibrary ? t('cloudLibrary.inLibrary') : t('cloudLibrary.unavailable')}
-        variant={alreadyInLibrary ? 'ok' : 'muted'}
-      />
-    )
+    return <UnsupportedTile item={item} inLibrary={alreadyInLibrary} />
   }
 
   const album: Album = {
@@ -690,7 +614,7 @@ function CloudAlbumTile({ item }: { item: CloudLibraryAlbum }) {
 
 function PlaylistGrid({ items }: { items: CloudLibraryPlaylist[] }) {
   return (
-    <StaggeredList className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+    <StaggeredList className="card-grid">
       {items.map((it) => {
         const playlist: Playlist = {
           id: it.catalogId || it.libraryId,
@@ -738,16 +662,6 @@ function CloudSongRow({ song }: { song: CloudLibrarySong }) {
   const matching = useSongJob(song.catalogId || '', true)
 
   const albumCatalog = song.catalogAlbumId
-  const thumb = artworkUrl(song.artworkTemplate, 100)
-  const songForLink: Song = {
-    id: song.catalogId || song.libraryId,
-    name: song.name,
-    artistName: song.artistName,
-    albumName: song.albumName,
-    albumId: albumCatalog || null,
-    artworkTemplate: song.artworkTemplate,
-  }
-
   const songLookup = {
     id: song.catalogId || song.libraryId,
     name: song.name,
@@ -761,100 +675,66 @@ function CloudSongRow({ song }: { song: CloudLibrarySong }) {
     isSongInLibrary(songLookup) || (albumLookup ? isAlbumInLibrary(albumLookup) : false)
 
   return (
-    <div className="group relative flex min-h-[60px] items-center gap-3 rounded-[10px] md:rounded-[7px] py-2 pl-2 pr-1 transition-colors hover:bg-[var(--hover)]">
-      <div className="plate relative h-10 w-10 shrink-0 overflow-hidden rounded-cover">
-        {thumb && (
-          <img src={thumb} alt="" className="h-full w-full object-cover" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-base leading-[21px]">
-          {albumCatalog ? (
-            <Link to={`/album/${albumCatalog}`} className="hover:text-white transition-colors">
-              {songForLink.name}
-            </Link>
+    <>
+      <ListRow
+        art={<RowArt artwork={song.artworkTemplate} to={albumCatalog && `/album/${albumCatalog}`} fallback={<MusicNote />} />}
+        title={albumCatalog ? <Link to={`/album/${albumCatalog}`}>{song.name}</Link> : song.name}
+        by={song.artistName}
+        more={song.albumName}
+        end={
+          alreadyInLibrary ? (
+            <LibraryMark label={t('cloudLibrary.inLibraryLower')} />
+          ) : !song.catalogId ? (
+            <span className="text-xs text-quiet">{t('cloudLibrary.unavailable')}</span>
           ) : (
-            songForLink.name
-          )}
-        </div>
-        <div className="truncate text-[13px] text-quiet">
-          {song.artistName}
-          {song.albumName ? ` · ${song.albumName}` : ''}
-        </div>
-      </div>
-      {alreadyInLibrary ? (
-        <div className="shrink-0 pr-1">
-          <Badge variant="ok">{t('cloudLibrary.inLibraryLower')}</Badge>
-        </div>
-      ) : !song.catalogId ? (
-        <div className="shrink-0 pr-1">
-          <Badge variant="muted">{t('cloudLibrary.unavailable')}</Badge>
-        </div>
-      ) : (
-        <div className="shrink-0 pr-1">
-          <DownloadButton
-            size="sm"
-            job={matching}
-            onStart={async () => {
-              if (!ready) {
-                if (await verifySongPresence(songLookup)) return false
-                if (albumLookup && (await verifyAlbumPresence(albumLookup))) return false
-              }
-              try {
-                const quality = await chooseDownloadQuality()
-                if (quality === false) return false
-                await api.enqueueSong(song.catalogId!, albumCatalog || null, undefined, quality)
-                return true
-              } catch (err: any) {
-                if (/already in library/i.test(String(err?.message || ''))) return false
-                throw err
-              }
-            }}
-            ariaLabel={t('cloudLibrary.downloadAriaLabel', { name: song.name })}
-          />
-        </div>
-      )}
+            <DownloadButton
+              size="sm"
+              className="row-tool"
+              job={matching}
+              onStart={async () => {
+                if (!ready) {
+                  if (await verifySongPresence(songLookup)) return false
+                  if (albumLookup && (await verifyAlbumPresence(albumLookup))) return false
+                }
+                try {
+                  const quality = await chooseDownloadQuality()
+                  if (quality === false) return false
+                  await api.enqueueSong(song.catalogId!, albumCatalog || null, undefined, quality)
+                  return true
+                } catch (err: any) {
+                  if (/already in library/i.test(String(err?.message || ''))) return false
+                  throw err
+                }
+              }}
+              ariaLabel={t('cloudLibrary.downloadAriaLabel', { name: song.name })}
+            />
+          )
+        }
+      />
       {qualityPrompt}
-    </div>
+    </>
   )
 }
 
-function UnsupportedTile({
-  title,
-  subtitle,
-  artworkTemplate,
-  kind,
-  variant = 'muted',
-}: {
-  title: string
-  subtitle: string
-  artworkTemplate: string | null
-  kind: string
-  variant?: 'muted' | 'ok'
-}) {
-  const thumb = artworkUrl(artworkTemplate, 600)
+// One Apple Music has no page for: its cover and name, without a link.
+function UnsupportedTile({ item, inLibrary }: { item: CloudLibraryAlbum; inLibrary: boolean }) {
+  const { t } = useTranslation()
+  const cover = artworkUrl(item.artworkTemplate, 300)
   return (
-    <div className={cx('group relative flex min-w-0 flex-col', variant === 'ok' ? '' : 'opacity-60')}>
-      <div className="plate relative aspect-square w-full overflow-hidden rounded-card">
-        {thumb ? (
-          <img src={thumb} alt="" className="h-full w-full object-cover" />
+    <div className={cx('flex min-w-0 flex-col', !inLibrary && 'opacity-60')}>
+      <div className="plate grid aspect-square w-full place-items-center overflow-hidden rounded-card">
+        {cover ? (
+          <img src={cover} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-3xl">
-            ♪
-          </div>
+          <MusicNote className="h-[34%] w-[34%]" />
         )}
-        <div
-          className={cx(
-            'absolute left-2 top-2 rounded-full border-hair border-[var(--hair)] bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]',
-            variant === 'ok' ? 'text-on' : 'text-white',
-          )}
-        >
-          {kind}
-        </div>
       </div>
-      <div className="pt-2">
-        <div className="truncate text-sm font-medium leading-[19px] text-white">{title}</div>
-        <div className="truncate text-[12.5px] leading-4 text-quiet">{subtitle}</div>
+      <div className="pt-2 md:pb-1">
+        <div className="truncate text-sm font-medium leading-[19px] md:leading-[18px]">{item.name}</div>
+        <div className="truncate text-[12.5px] leading-4 text-quiet">
+          {inLibrary && <LibraryMark label={t('cloudLibrary.inLibraryLower')} />}
+          {inLibrary ? item.artistName : `${item.artistName} · ${t('cloudLibrary.unavailable')}`}
+        </div>
       </div>
     </div>
   )

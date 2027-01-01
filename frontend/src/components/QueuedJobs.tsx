@@ -1,33 +1,30 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { Reorder, useDragControls } from 'framer-motion'
-import { Drag as GripVertical, Pause, Play } from 'iconoir-react'
+import { Menu as GripVertical } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
 
 import { api, type Job } from '../api/client'
-import { useQueue } from '../hooks/useQueue'
-import { QueueItem } from '../components/QueueItem'
-import { Card } from '../components/Card'
-import { Button } from '../components/Button'
+import { QueueItem } from './QueueItem'
 
-function QueuedRow({ job, isFirst, onMoveTop, onDragEnd }: {
+function QueuedRow({ job, onMoveTop, onDragEnd }: {
   job: Job
-  isFirst: boolean
-  onMoveTop: () => void
+  onMoveTop?: () => void
   onDragEnd: () => void
 }) {
   const { t } = useTranslation()
   const controls = useDragControls()
   return (
-    <Reorder.Item value={job.id} dragListener={false} dragControls={controls} onDragEnd={onDragEnd} className="bg-surface">
+    <Reorder.Item value={job.id} dragListener={false} dragControls={controls} onDragEnd={onDragEnd} className="rounded-[10px] bg-[var(--page)] md:rounded-[7px]">
       <QueueItem
         job={job}
-        onMoveTop={isFirst ? undefined : onMoveTop}
+        onMoveTop={onMoveTop}
         dragHandle={
           <button
             type="button"
             aria-label={t('queueItem.dragToReorder')}
             onPointerDown={(e) => controls.start(e)}
-            className="shrink-0 h-10 w-6 flex items-center justify-center text-quiet hover:text-white/70 cursor-grab active:cursor-grabbing touch-none"
+            data-hint=""
+            className="-ml-1 -mr-1 flex h-10 w-6 shrink-0 cursor-grab touch-none items-center justify-center text-quiet hover:text-ink active:cursor-grabbing"
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -37,83 +34,49 @@ function QueuedRow({ job, isFirst, onMoveTop, onDragEnd }: {
   )
 }
 
-export function QueuePage() {
-  const { t } = useTranslation()
-  const { active, recent, paused } = useQueue()
-  const running = active.filter((j) => j.status === 'running')
-  const queued = active.filter((j) => j.status === 'queued')
-  const byId = new Map(queued.map((j) => [j.id, j]))
+const serverOrder = (jobs: Job[]) => jobs.map((j) => j.id)
 
-  // Local order while dragging; snaps back to the server order otherwise.
-  const serverOrder = queued.map((j) => j.id).join('\n')
-  const [order, setOrder] = useState<string[]>(queued.map((j) => j.id))
-  useEffect(() => {
-    setOrder(serverOrder ? serverOrder.split('\n') : [])
-  }, [serverOrder])
+// The downloads waiting their turn, to be dragged or moved to the top. Only drawn again when one of them
+// changes, not with every step of the download under way.
+export const QueuedJobs = memo(
+  function QueuedJobs({ jobs }: { jobs: Job[] }) {
+    const byId = new Map(jobs.map((j) => [j.id, j]))
+    // Local order while dragging; snaps back to the server order otherwise.
+    const [order, setOrder] = useState(() => serverOrder(jobs))
+    const current = serverOrder(jobs).join('\n')
+    useEffect(() => {
+      setOrder(current ? current.split('\n') : [])
+    }, [current])
 
-  const commit = (ids: string[]) => {
-    setOrder(ids)
-    api.reorderQueue(ids).catch(() => setOrder(serverOrder ? serverOrder.split('\n') : []))
-  }
-
-  const togglePause = () => {
-    ;(paused ? api.resumeQueue() : api.pauseQueue()).catch(() => {})
-  }
-
-  return (
-    <div className="flex w-full flex-col gap-[var(--gap-section)]">
-      <section>
-        <div className="mb-[var(--gap-row)] flex items-center justify-between gap-3">
-          <h2 className="section-title !mb-0">
-            {t('queue.activeCount', { count: active.length })}
-          </h2>
-          <Button variant="ghost" onClick={togglePause}>
-            {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-            {paused ? t('queue.resume') : t('queue.pause')}
-          </Button>
+    if (jobs.length < 2) {
+      return (
+        <div className="rows">
+          {jobs.map((j) => (
+            <QueueItem key={j.id} job={j} />
+          ))}
         </div>
-        {paused && (
-          <Card className="mb-2 p-4 text-sm text-amber-500">{t('queue.pausedNotice')}</Card>
-        )}
-        {active.length === 0 ? (
-          <p className="py-2 text-[15px] text-quiet">{t('queue.nothingActive')}</p>
-        ) : (
-          <div className="rows">
-            {running.map((j) => (
-              <QueueItem key={j.id} job={j} />
-            ))}
-            <Reorder.Group axis="y" values={order} onReorder={setOrder} className="rows">
-              {order
-                .filter((id) => byId.has(id))
-                .map((id, i) => (
-                  <QueuedRow
-                    key={id}
-                    job={byId.get(id)!}
-                    isFirst={i === 0}
-                    onMoveTop={() => commit([id, ...order.filter((x) => x !== id)])}
-                    onDragEnd={() => commit(order)}
-                  />
-                ))}
-            </Reorder.Group>
-          </div>
-        )}
-      </section>
-      <section>
-        <h2 className="section-title">
-          {t('queue.historyCount', { count: recent.length })}
-        </h2>
-        {recent.length === 0 ? (
-          <p className="py-2 text-[15px] text-quiet">
-            {t('queue.noCompletedDownloads')}
-          </p>
-        ) : (
-          <div className="rows">
-            {recent.slice(0, 50).map((j) => (
-              <QueueItem key={j.id} job={j} />
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
-  )
-}
+      )
+    }
+
+    const commit = (ids: string[]) => {
+      setOrder(ids)
+      api.reorderQueue(ids).catch(() => setOrder(serverOrder(jobs)))
+    }
+
+    return (
+      <Reorder.Group axis="y" values={order} onReorder={setOrder} className="rows">
+        {order
+          .filter((id) => byId.has(id))
+          .map((id, i) => (
+            <QueuedRow
+              key={id}
+              job={byId.get(id)!}
+              onMoveTop={i === 0 ? undefined : () => commit([id, ...order.filter((x) => x !== id)])}
+              onDragEnd={() => commit(order)}
+            />
+          ))}
+      </Reorder.Group>
+    )
+  },
+  (a, b) => a.jobs.length === b.jobs.length && a.jobs.every((j, i) => j === b.jobs[i]),
+)

@@ -1,10 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  Check,
-  Download,
-  RefreshDouble as Loader2,
-  WarningCircle as AlertCircle,
-} from 'iconoir-react'
+import { Check, Download, WarningCircle } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
 
 import type { Job } from '../api/client'
@@ -35,6 +30,7 @@ type Props = {
   className?: string
   blocked?: boolean
 }
+
 export function DownloadButton({
   onStart,
   job,
@@ -99,18 +95,6 @@ export function DownloadButton({
     }
   }
 
-  const Icon =
-    blocked || state === 'done'
-      ? Check
-      : state === 'failed'
-        ? AlertCircle
-        : state === 'queued' || state === 'running'
-          ? Loader2
-          : Download
-
-  const iconClass =
-    !blocked && (state === 'queued' || state === 'running') ? 'animate-spin' : ''
-
   const title =
     blocked
       ? t('downloadButton.alreadyInLibrary')
@@ -124,77 +108,55 @@ export function DownloadButton({
             ? t('downloadButton.queued')
             : t('downloadButton.download')
 
-  const progress = state === 'running' && job ? Math.min(100, Math.max(0, job.progress)) : null
+  const under = !blocked && (state === 'queued' || state === 'running')
 
-  // On a cover (md) it floats on the chrome's glass; in a row (sm) it is a bare glyph. Quiet until it does
-  // something: a download under way is the accent ("you, now"), one in the library the season's "on".
+  // On a cover (md) it floats on the chrome's glass; in a row (sm) it is a bare glyph. It stays in sight for as
+  // long as there is something to tell.
   return (
     <button
       type="button"
       onClick={handleClick}
       aria-label={!blocked && state === 'idle' ? ariaLabel ?? title : title}
-      title={title}
-      data-state={blocked ? 'blocked' : state}
-      disabled={blocked || state === 'queued' || state === 'running'}
+      data-hint={title}
+      disabled={blocked || state === 'done' || under}
       className={cx(
         'glyph disabled:!opacity-100 disabled:cursor-default',
-        size === 'sm' ? 'h-[34px] w-[34px] text-quiet' : 'chrome h-9 w-9 text-white',
-        !blocked && state === 'idle' && 'hover:text-white',
-        blocked || state === 'done'
-          ? '!text-on'
-          : state === 'queued' || state === 'running'
-            ? '!text-accent'
-            : state === 'failed'
-              ? '!text-rose-500'
-              : '',
+        size === 'sm' ? 'row-tool' : 'chrome h-[34px] w-[34px]',
+        (blocked || state !== 'idle') && 'shown',
+        (blocked || state === 'done') && '!text-on',
+        under && '!text-accent',
+        !blocked && state === 'failed' && '!text-rose-500',
         className,
       )}
     >
-      {progress !== null ? (
-        <ProgressRing
-          percent={progress}
-          size={size === 'sm' ? 28 : 32}
-        />
-      ) : null}
-      <Icon
-        className={`${iconClass} ${progress !== null ? '!absolute h-3.5 w-3.5' : 'h-[18px] w-[18px]'}`}
-      />
+      {under ? (
+        <Ring percent={state === 'running' && job ? Math.min(100, Math.max(0, job.progress)) : null} />
+      ) : blocked || state === 'done' ? (
+        <Check className="h-[18px] w-[18px]" />
+      ) : state === 'failed' ? (
+        <WarningCircle className="h-[18px] w-[18px]" />
+      ) : (
+        <Download className="h-[18px] w-[18px]" />
+      )}
     </button>
   )
 }
 
-function ProgressRing({ percent, size }: { percent: number; size: number }) {
-  const stroke = 2
-  const r = size / 2 - stroke
-  const c = 2 * Math.PI * r
-  const offset = c - (percent / 100) * c
+// How far it is, or a short arc going round while that is not known.
+function Ring({ percent }: { percent: number | null }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      className="!absolute"
-      aria-hidden
-    >
+    <svg viewBox="0 0 20 20" fill="none" strokeWidth="2" className={cx('h-5 w-5', percent === null && 'animate-spin')} aria-hidden>
+      <circle cx="10" cy="10" r="9" stroke="var(--seek-track)" />
       <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="var(--seek-track)"
-        strokeWidth={stroke}
-      />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
+        cx="10"
+        cy="10"
+        r="9"
         stroke="currentColor"
-        strokeWidth={stroke}
-        strokeDasharray={c}
-        strokeDashoffset={offset}
+        pathLength={100}
+        strokeDasharray="100 100"
+        strokeDashoffset={100 - (percent ?? 25)}
         strokeLinecap="round"
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        transform="rotate(-90 10 10)"
         className="transition-[stroke-dashoffset] duration-300 ease-snappy"
       />
     </svg>

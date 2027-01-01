@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { Download, Hd as BadgeIcon, Check } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
 
 import {
   api,
+  type Album,
   type AlbumDetail,
   type Job,
   type QualityGroup,
@@ -13,25 +14,44 @@ import {
 import { useLibraryPresence } from '../hooks/useLibraryPresence'
 import { useDownloadQualityPrompt } from '../hooks/useDownloadQualityPrompt'
 import { useQueue } from '../hooks/useQueue'
-import { useTouchMode } from '../hooks/useTouchMode'
 import { useAppSettings } from '../hooks/useAppSettings'
-import { ProgressBar } from '../components/ProgressBar'
 import { AdmChip, admDescription } from '../components/AdmChip'
-import { Badge } from '../components/Badge'
-import { Button } from '../components/Button'
+import { LoadFailed, Messages } from '../components/Messages'
 import { DownloadButton } from '../components/DownloadButton'
 import { ResolvedMediaLink } from '../components/ResolvedMediaLink'
-import { stripYear, formatPercent } from '../lib/format'
-import { getViewCache, isViewFresh, setViewCache } from '../lib/viewCache'
-import { ReleaseHeader } from '../components/ReleaseHeader'
+import { formatDuration, formatPercent, stripYear, totalDuration } from '../lib/format'
+import { getViewCache, isViewFresh, known, setViewCache } from '../lib/viewCache'
+import { BodySketch, JobProgress, ReleaseHeader, ReleaseSketch } from '../components/ReleaseHeader'
 import { cx } from '../lib/cx'
 
-function formatDur(ms: number | undefined) {
-  if (!ms || !Number.isFinite(ms)) return '—'
-  const total = Math.floor(ms / 1000)
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${s.toString().padStart(2, '0')}`
+type Credited = Album & Pick<AlbumDetail, 'artists'>
+
+const artistId = (album: Credited) => album.artistId || album.artists?.[0]?.id || null
+
+// An album's artist, or each of its artists where there are several: "A, B & C" with a link on every name.
+function Artists({ of: album }: { of: Credited }) {
+  const named = (album.artists ?? []).filter((a) => a.name && album.artistName.includes(a.name))
+  const split = named.length > 1 ? named : [{ id: artistId(album), name: album.artistName }]
+  let rest = album.artistName
+  return (
+    <>
+      {split.map((a) => {
+        const at = rest.indexOf(a.name!)
+        if (at < 0) return null
+        const before = rest.slice(0, at)
+        rest = rest.slice(at + a.name!.length)
+        return (
+          <span key={a.id ?? a.name}>
+            {before}
+            <ResolvedMediaLink kind="artist" artistId={a.id} artistName={a.name}>
+              {a.name}
+            </ResolvedMediaLink>
+          </span>
+        )
+      })}
+      {rest}
+    </>
+  )
 }
 
 export function AlbumPage() {
@@ -40,7 +60,10 @@ export function AlbumPage() {
   const [album, setAlbum] = useState<AlbumDetail | null>(() =>
     id ? getViewCache<AlbumDetail>(`album:${id}`) : null,
   )
+  // Until the album is read, what the card that opened it knew.
+  const shown = album ?? known<Album>('album', id)
   const [error, setError] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
   const [enqueueing, setEnqueueing] = useState(false)
   const {
     ready,
@@ -51,7 +74,6 @@ export function AlbumPage() {
     getAlbumVersionGroups,
   } = useLibraryPresence()
   const { getAlbumJob, getSongJob } = useQueue()
-  const touchMode = useTouchMode()
   const appSettings = useAppSettings()
   const { chooseDownloadQuality, qualityPrompt } = useDownloadQualityPrompt()
 
@@ -110,6 +132,7 @@ export function AlbumPage() {
     } else {
       setAlbum(null)
     }
+    setError(null)
     api
       .album(id)
       .then((r) => {
@@ -127,7 +150,7 @@ export function AlbumPage() {
     return () => {
       cancelled = true
     }
-  }, [id, verifyAlbumPresence, verifyAlbumTracksPresence])
+  }, [id, tries, verifyAlbumPresence, verifyAlbumTracksPresence])
 
   useEffect(() => {
     if (!album?.tracks?.length) return
@@ -164,7 +187,6 @@ export function AlbumPage() {
     }
   }
 
-  const primaryArtistId = album?.artistId || album?.artists?.[0]?.id || null
   const alreadyInLibrary = allPresent || (!trackPresence && album ? isAlbumInLibrary(album) : false)
   const presentGroups = useMemo(
     () => (album && alreadyInLibrary ? getAlbumVersionGroups(album) : []),
@@ -216,209 +238,174 @@ export function AlbumPage() {
     ? t('album.fillMissingTracks', { count: missingCount })
     : t('album.download')
 
+  const underWay = existingJob?.status === 'queued' || existingJob?.status === 'running'
+  const discs = useMemo(() => {
+    const numbers = [...new Set((album?.tracks ?? []).map((track) => track.discNumber ?? 1))]
+    return numbers.map((disc) => ({ disc, tracks: album!.tracks.filter((track) => (track.discNumber ?? 1) === disc) }))
+  }, [album])
+  // What every song has is said once, in the header.
+  const mixed = (trait: 'hasHiRes' | 'isAppleDigitalMaster') => !album?.tracks.every((track) => track[trait])
   // The header names the album's artist, so a row names only someone else.
   const bare = !album?.tracks.some((track) => track.artistName !== album.artistName)
   const caption = album
     ? [
         album.year,
         album.trackCount ? t('album.trackCount', { count: album.trackCount }) : null,
+        totalDuration(album.tracks),
         album.hasHiRes ? t('album.hiResLossless') : album.hasLossless ? t('album.lossless') : null,
+        album.hasAtmos ? t('album.dolbyAtmos') : null,
+        album.contentRating === 'explicit' ? t('album.explicit') : album.contentRating === 'clean' ? t('album.clean') : null,
         album.isAppleDigitalMaster ? (
           <span key="adm" title={admDescription()}>
             {t('album.appleDigitalMaster')}
           </span>
         ) : null,
-        album.hasAtmos ? t('album.dolbyAtmos') : null,
-        album.contentRating === 'explicit' ? t('album.explicit') : album.contentRating === 'clean' ? t('album.clean') : null,
-        ...album.genreNames.slice(0, 2),
+        album.genreNames.find((g) => g !== 'Music'),
       ].filter(Boolean)
     : []
 
   return (
     <div className="w-full">
-      {error && <Badge variant="bad">{error}</Badge>}
+      <Messages of={[error && album && { key: 'error', text: error, onDismiss: () => setError(null), bad: true }]} />
+      {error && !album && <LoadFailed why={error} onRetry={() => setTries(tries + 1)} />}
+      {!error && !shown && <ReleaseSketch kind="tracks" />}
 
-      {album && (
+      {shown && !(error && !album) && (
         <>
           <ReleaseHeader
-            artwork={album.artworkTemplate}
-            title={stripYear(album.name)}
-            by={
-              <ResolvedMediaLink
-                kind="artist"
-                artistId={primaryArtistId}
-                artistName={album.artistName}
-                className="transition-colors hover:text-white"
-              >
-                {album.artistName}
-              </ResolvedMediaLink>
-            }
-            details={album.artists && album.artists.length > 1 && (
-              <div className="flex flex-wrap justify-center gap-x-3 text-sm text-quiet md:justify-start">
-                {album.artists.map((a) => (
-                  <Link key={a.id} to={`/artist/${a.id}`} className="transition-colors hover:text-white">
-                    {a.name || album.artistName}
-                  </Link>
-                ))}
-              </div>
-            )}
+            artwork={shown.artworkTemplate}
+            title={stripYear(shown.name)}
+            pending={!album}
+            by={<Artists of={shown} />}
             caption={
-              <span>
-                {caption.map((part, i) => (
-                  <span key={i}>
-                    {i > 0 && ' · '}
-                    {part}
-                  </span>
-                ))}
-              </span>
+              album &&
+              caption.map((part, i) => (
+                <span key={i}>
+                  {i > 0 && ' · '}
+                  {part}
+                </span>
+              ))
             }
+            status={underWay && existingJob && <JobProgress job={existingJob} />}
           >
-            {existingJob &&
-              (existingJob.status === 'queued' || existingJob.status === 'running') && (
-                <ProgressBar
-                  value={existingJob.progress}
-                  label={`${formatPercent(existingJob.progress)} · ${existingJob.message || existingJob.status}`}
-                />
-              )}
-            <div className="flex flex-wrap justify-center gap-2.5 md:justify-start md:gap-1.5">
-              <Button
-                variant="primary"
-                onClick={onDownload}
-                disabled={
-                  enqueueing ||
-                  alreadyInLibrary ||
-                  nothingOutYet ||
-                  (existingJob && existingJob.status !== 'failed')
+            <button
+              type="button"
+              className={cx('pill', underWay && 'filling')}
+              style={{ '--done': formatPercent(existingJob?.progress) } as React.CSSProperties}
+              onClick={onDownload}
+              disabled={
+                !album ||
+                enqueueing || alreadyInLibrary || nothingOutYet || (existingJob && existingJob.status !== 'failed')
+              }
+            >
+              {alreadyInLibrary ? <Check /> : <Download />}
+              {downloadButtonLabel}
+            </button>
+            {missingVariants.map((option) => (
+              <button
+                key={option.group}
+                type="button"
+                className="pill quiet"
+                onClick={() =>
+                  onVariantDownload(option.label, async () => {
+                    if (!ready && (await verifyAlbumPresence(album))) return
+                    await api.enqueue(shown.id, option.quality)
+                  })
                 }
-                className="min-h-[46px] min-w-[180px] px-6 text-[15px]"
+                disabled={variantEnqueueing === option.label || existingJob?.status === 'running'}
               >
-                {alreadyInLibrary ? <Check /> : <Download />}
-                {downloadButtonLabel}
-              </Button>
-              {missingVariants.map((option) => (
-                <Button
-                  key={option.group}
-                  onClick={() =>
-                    onVariantDownload(option.label, async () => {
-                      if (!ready && (await verifyAlbumPresence(album))) return
-                      await api.enqueue(album.id, option.quality)
-                    })
-                  }
-                  disabled={variantEnqueueing === option.label || existingJob?.status === 'running'}
-                  className="min-h-[46px] px-5 text-[15px]"
-                >
-                  {variantEnqueueing === option.label ? t('album.queueing') : option.label}
-                </Button>
-              ))}
-            </div>
+                {variantEnqueueing === option.label ? t('album.queueing') : option.label}
+              </button>
+            ))}
           </ReleaseHeader>
-          <div className="rows">
-            {album.tracks.map((track) => {
-              const tArtistId = track.artistName === album.artistName
-                ? primaryArtistId
-                : album.artists?.find(a => a.name === track.artistName)?.id
-              const trackDownloaded = Boolean(trackPresence?.tracks?.[track.id])
-              const guest = track.artistName !== album.artistName
-              const notOut = track.released === false && !trackDownloaded
-              const trackJob = trackDownloaded
-                ? null
-                : getSongJob(track.id, false) ||
-                  (existingJob && (existingJob.status === 'queued' || existingJob.status === 'running')
-                    ? existingJob
-                    : null)
-
-              return (
-              <div
-                key={track.id}
-                className={cx('group/track track-row with-download', bare && 'bare')}
-              >
-                <div className="text-right text-[13px] text-quiet tabular-nums">{track.trackNumber ?? '—'}</div>
-                <div className={cx('min-w-0', notOut && 'opacity-50')}>
-                  <div className="truncate text-base leading-[21px] md:text-[13px] md:leading-[17px]">{track.name}</div>
-                  {guest && (
-                    <div className="truncate text-[13px] text-quiet md:hidden">
-                      <ResolvedMediaLink
-                        kind="artist"
-                        artistId={tArtistId}
-                        artistName={track.artistName}
-                        className="transition-colors hover:text-white"
-                      >
-                        {track.artistName}
-                      </ResolvedMediaLink>
+          {!album && <BodySketch kind="tracks" count={shown.trackCount} />}
+          {album && discs.map(({ disc, tracks }) => (
+            <section key={disc} className={discs.length > 1 ? 'detail-section' : undefined}>
+              {discs.length > 1 && (
+                <div className="section-head">
+                  <h2 className="section-title">{t('album.disc', { number: disc })}</h2>
+                </div>
+              )}
+              <div className={cx('rows tracks', bare && 'bare')}>
+                {tracks.map((track) => {
+                  const have = Boolean(trackPresence?.tracks?.[track.id])
+                  const notOut = track.released === false && !have
+                  const job = have ? null : getSongJob(track.id, false)
+                  return (
+                    <div key={track.id} className="track group">
+                      <div className="n">{track.trackNumber ?? '—'}</div>
+                      <div className={cx('words min-w-0', notOut && 'opacity-50')}>
+                        <div className="title">
+                          <span className="truncate">{track.name}</span>
+                          {track.hasHiRes && mixed('hasHiRes') && (
+                            <BadgeIcon className="ml-1.5 h-3.5 w-3.5 shrink-0 text-quiet" role="img" aria-label={t('album.hiRes')} />
+                          )}
+                          {track.isAppleDigitalMaster && mixed('isAppleDigitalMaster') && <AdmChip className="shrink-0" />}
+                        </div>
+                        {track.artistName !== album.artistName && (
+                          <div className="guests truncate">
+                            <ResolvedMediaLink
+                              kind="artist"
+                              artistId={album.artists?.find((a) => a.name === track.artistName)?.id}
+                              artistName={track.artistName}
+                            >
+                              {track.artistName}
+                            </ResolvedMediaLink>
+                          </div>
+                        )}
+                      </div>
+                      <div className="end">
+                        {have && (
+                          <span className="have" role="img" aria-label={t('downloadButton.alreadyInLibrary')} data-hint="">
+                            <Check />
+                          </span>
+                        )}
+                        {notOut ? (
+                          <span className="len" title={t('album.trackNotOutYet', { date: releaseDay })}>
+                            {releaseDay}
+                          </span>
+                        ) : (
+                          <span className="len">{formatDuration(track.durationMs)}</span>
+                        )}
+                        {/* The album's own download brings every song. */}
+                        {!have && !notOut && (job || !underWay) && (
+                          <DownloadButton
+                            job={job}
+                            size="sm"
+                            ariaLabel={t('album.downloadTrack', { name: track.name })}
+                            onStart={async () => {
+                              try {
+                                const quality = await chooseDownloadQuality()
+                                if (quality === false) return false
+                                await api.enqueueSong(track.id, album.id, undefined, quality)
+                                return true
+                              } catch (err: any) {
+                                if (/already in library/i.test(String(err?.message || ''))) {
+                                  await verifyAlbumTracksPresence(
+                                    {
+                                      id: album.id,
+                                      artistName: album.artistName,
+                                      name: album.name,
+                                      tracks: album.tracks.map((x) => ({ id: x.id, name: x.name, isrc: x.isrc })),
+                                    },
+                                    true,
+                                  )
+                                  return false
+                                }
+                                throw err
+                              }
+                            }}
+                          />
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-                {!bare && (
-                  <div className="hidden truncate text-quiet md:block">
-                    {guest && (
-                      <ResolvedMediaLink
-                        kind="artist"
-                        artistId={tArtistId}
-                        artistName={track.artistName}
-                        className="transition-colors hover:text-white"
-                      >
-                        {track.artistName}
-                      </ResolvedMediaLink>
-                    )}
-                  </div>
-                )}
-                <div className="text-right text-[13px] text-quiet tabular-nums">
-                  {formatDur(track.durationMs)}
-                  {track.hasHiRes && (
-                    <BadgeIcon className="ml-1.5 inline h-3.5 w-3.5" aria-label={t('album.hiRes')} />
-                  )}
-                  {track.isAppleDigitalMaster && !album.isAppleDigitalMaster && <AdmChip />}
-                </div>
-                <div className="flex items-center justify-end">
-                  {notOut ? (
-                    <span
-                      className="whitespace-nowrap text-[11px] text-quiet"
-                      title={t('album.trackNotOutYet', { date: releaseDay })}
-                    >
-                      {releaseDay}
-                    </span>
-                  ) : (
-                  <DownloadButton
-                    job={trackJob}
-                    size="sm"
-                    blocked={trackDownloaded}
-                    ariaLabel={t('album.downloadTrack', { name: track.name })}
-                    onStart={async () => {
-                      try {
-                        const quality = await chooseDownloadQuality()
-                        if (quality === false) return false
-                        await api.enqueueSong(track.id, album.id, undefined, quality)
-                        return true
-                      } catch (err: any) {
-                        if (/already in library/i.test(String(err?.message || ''))) {
-                          await verifyAlbumTracksPresence(
-                            {
-                              id: album.id,
-                              artistName: album.artistName,
-                              name: album.name,
-                              tracks: album.tracks.map((x) => ({ id: x.id, name: x.name, isrc: x.isrc })),
-                            },
-                            true,
-                          )
-                          return false
-                        }
-                        throw err
-                      }
-                    }}
-                    className={cx(
-                      trackDownloaded || trackJob || touchMode
-                        ? 'opacity-100'
-                        : 'opacity-0 group-hover/track:opacity-100 focus-within:opacity-100 transition-opacity duration-200',
-                    )}
-                  />
-                  )}
-                </div>
+                  )
+                })}
               </div>
-              )
-            })}
-          </div>
-          {album.recordLabel && (
-            <div className="mt-4 text-[13px] text-quiet">
+            </section>
+          ))}
+          {album?.recordLabel && (
+            <div className="caption mt-5">
               {album.recordLabel}
               {album.copyright ? ` · ${album.copyright}` : ''}
             </div>

@@ -1,81 +1,91 @@
-import { useEffect } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../lib/cx'
-import { motion, AnimatePresence } from 'framer-motion'
 
 type Props = {
   open: boolean
   onClose: () => void
-  children: React.ReactNode
+  children?: React.ReactNode
+  /** Lays the dialog out as a card: the title, the children, then the actions at the end. */
+  title?: React.ReactNode
+  actions?: React.ReactNode
+  /** Makes the card a form. */
+  onSubmit?: (e: React.FormEvent) => void
   className?: string
   label?: string
   placement?: 'top' | 'center'
 }
 
-export function Modal({
-  open,
-  onClose,
-  children,
-  className,
-  label,
-  placement = 'top',
-}: Props) {
-  useEffect(() => {
-    if (!open) return
-    const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', h)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', h)
-      document.body.style.overflow = prev
-    }
-  }, [open, onClose])
+export function Modal({ open, ...rest }: Props) {
+  return open ? createPortal(<Dialog {...rest} />, document.body) : null
+}
 
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 bg-[var(--scrim)]"
-            onClick={onClose}
-            aria-hidden
-          />
-          <div
-            className={cx(
-              'fixed inset-0 z-[60] flex justify-center overflow-y-auto px-4 pb-8',
-              placement === 'center'
-                ? 'items-center pt-8 md:pt-8'
-                : 'items-start pt-16 md:pt-24',
-            )}
-            onClick={onClose}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.92 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className={cx(
-                'pointer-events-auto relative mx-auto w-full max-w-[44rem] rounded-[var(--r-dialog)] border-hair bg-surface text-white',
-                className,
-              )}
-              role="dialog"
-              aria-modal="true"
-              aria-label={label}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {children}
-            </motion.div>
-          </div>
-        </>
-      )}
-    </AnimatePresence>,
-    document.body,
+// The browser's own dialog keeps the focus inside, closes the top one alone on Escape and gives the focus
+// back to what opened it.
+function Dialog({ onClose, children, title, actions, onSubmit, className, label }: Omit<Props, 'open'>) {
+  const ref = useRef<HTMLDialogElement>(null)
+  // Read before an autoFocus in the dialog takes the focus.
+  const [opener] = useState(() => document.activeElement)
+  // A selection dragged out of a field ends over the scrim without closing the dialog.
+  const pressedOutside = useRef(false)
+
+  const focused = useRef<HTMLElement | null>(null)
+
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    // showModal focuses the first control, so an autoFocus set before it is put back.
+    const now = document.activeElement
+    if (now instanceof HTMLElement && dialog.contains(now)) focused.current = now
+    dialog.showModal()
+    focused.current?.focus()
+    return () => {
+      dialog.close()
+      const last = document.activeElement
+      if (opener instanceof HTMLElement && (last === document.body || dialog.contains(last))) {
+        opener.focus({ preventScroll: true })
+      }
+    }
+  }, [opener])
+
+  const body = (
+    <>
+      <h2 className="dialog-title">{title}</h2>
+      {children}
+      {actions && <div className="dialog-end">{actions}</div>}
+    </>
+  )
+
+  return (
+    <dialog
+      ref={ref}
+      aria-label={label ?? (typeof title === 'string' ? title : undefined)}
+      className="dialog"
+      onPointerDown={(e) => (pressedOutside.current = e.target === e.currentTarget)}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (e.target === e.currentTarget && pressedOutside.current) onClose()
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+        e.preventDefault()
+        onClose()
+      }}
+      onCancel={(e) => {
+        // A phone's back gesture.
+        e.preventDefault()
+        onClose()
+      }}
+    >
+      <div className={cx('dialog-card', className)}>
+        {title === undefined ? (
+          children
+        ) : onSubmit ? (
+          <form onSubmit={onSubmit} className="dialog-body">{body}</form>
+        ) : (
+          <div className="dialog-body">{body}</div>
+        )}
+      </div>
+    </dialog>
   )
 }
