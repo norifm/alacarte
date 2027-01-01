@@ -1,12 +1,8 @@
 import express from 'express'
 
 import { readAppleCreds, readSettings } from '../lib/settingsStore.mjs'
-import {
-  fetchLibraryPage,
-  getMyStorefront,
-  iterateLibrary,
-  librarySort,
-} from '../lib/appleLibraryApi.mjs'
+import { getMyStorefront } from '../lib/appleLibraryApi.mjs'
+import { isCloudOrder, iterateCloudList, readCloudList } from '../lib/cloudLists.mjs'
 import { enqueueAlbum, enqueuePlaylist, enqueueSong } from '../lib/queue.mjs'
 import { emitEvent } from '../lib/eventBus.mjs'
 
@@ -14,18 +10,9 @@ export const cloudLibraryRouter = express.Router()
 
 const KINDS = new Set(['albums', 'playlists', 'songs'])
 
-let healthCache = { value: null, expiresAt: 0 }
+const NO_HEALTH = { value: null, token: null, expiresAt: 0 }
+let healthCache = NO_HEALTH
 const HEALTH_TTL_MS = 60_000
-
-const PAGE_CACHE_TTL_MS = 5 * 60_000
-const PAGE_CACHE_MAX = 60
-const pageCache = new Map()
-const pageInFlight = new Map()
-
-function clearCloudCaches() {
-  healthCache = { value: null, expiresAt: 0 }
-  pageCache.clear()
-}
 
 async function readCloudCreds() {
   const settings = await readSettings()
@@ -36,8 +23,23 @@ async function readCloudCreds() {
   }
 }
 
-async function probeHealth() {
-  const { mediaUserToken, settings } = await readCloudCreds()
+// What goes to Apple, and what tells one account's library from another's.
+const accountOf = ({ settings, mediaUserToken }) => ({
+  mediaUserToken,
+  storefront: settings.storefront,
+  language: settings.language,
+})
+
+// Never Apple's own 401, which the page would take for the end of its session here.
+function sendError(res, err) {
+  if (err.code === 'NO_MEDIA_USER_TOKEN' || err.code === 'MEDIA_USER_TOKEN_REJECTED') {
+    healthCache = NO_HEALTH
+    return res.status(412).json({ error: err.message })
+  }
+  res.status(500).json({ error: err.message })
+}
+
+async function probeHealth({ mediaUserToken, settings }) {
   if (!mediaUserToken) {
     return { available: false, reason: 'no-media-user-token' }
   }
@@ -59,11 +61,13 @@ async function probeHealth() {
 cloudLibraryRouter.get('/health', async (_req, res) => {
   try {
     const now = Date.now()
-    if (healthCache.value && healthCache.expiresAt > now) {
+    const creds = await readCloudCreds()
+    const token = creds.mediaUserToken
+    if (healthCache.value && healthCache.token === token && healthCache.expiresAt > now) {
       return res.json(healthCache.value)
     }
-    const value = await probeHealth()
-    healthCache = { value, expiresAt: now + HEALTH_TTL_MS }
+    const value = await probeHealth(creds)
+    healthCache = { value, token, expiresAt: now + HEALTH_TTL_MS }
     res.json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
@@ -79,68 +83,24 @@ function parsePaging(req) {
 
 async function listKind(req, res, kind) {
   try {
-    const { sort: sortKey, dir } = req.query
-    const sort = sortKey ? librarySort(kind, sortKey, dir || undefined) : null
-    if (sortKey && !sort) {
+    const { sort: key, dir = 'up', list, refresh } = req.query
+    const sort = key ? { key, dir } : null
+    if (sort && !isCloudOrder(kind, sort)) {
       return res.status(400).json({ error: 'unknown sort' })
     }
-    const { settings, mediaUserToken } = await readCloudCreds()
-    if (!mediaUserToken) {
+    const creds = await readCloudCreds()
+    if (!creds.mediaUserToken) {
       return res.status(412).json({ error: 'media-user-token not configured' })
     }
-    const { offset, limit } = parsePaging(req)
-    const force = req.query?.refresh === '1' || req.query?.refresh === 'true'
-    // The token is part of the key: another Apple account has another library.
-    const listKey = `${mediaUserToken}|${kind}|`
-    const key = `${listKey}${settings.storefront}|${settings.language}|${offset}|${limit}|${sort || ''}`
-    const now = Date.now()
-    if (force) {
-      // The later pages and other orders were cut from the old list and no longer line up.
-      for (const k of pageCache.keys()) if (k.startsWith(listKey)) pageCache.delete(k)
-    } else {
-      const hit = pageCache.get(key)
-      if (hit && hit.expiresAt > now) {
-        return res.json(hit.payload)
-      }
-      const pending = pageInFlight.get(key)
-      if (pending) {
-        return res.json(await pending)
-      }
-    }
-    const run = fetchLibraryPage(kind, {
-      mediaUserToken,
-      language: settings.language,
-      storefront: settings.storefront,
-      offset,
-      limit,
+    const page = await readCloudList(accountOf(creds), kind, {
+      ...parsePaging(req),
       sort,
+      from: list || null,
+      refresh: refresh === '1' || refresh === 'true',
     })
-      .then((page) => {
-        const payload = {
-          items: page.items,
-          next: page.next ? offset + page.items.length : null,
-          total: page.total,
-          // false: Apple does not take this order, the list is in its usual one
-          ...(sort ? { sorted: page.sorted } : {}),
-        }
-        if (pageCache.has(key)) pageCache.delete(key)
-        pageCache.set(key, { expiresAt: Date.now() + PAGE_CACHE_TTL_MS, payload })
-        if (pageCache.size > PAGE_CACHE_MAX) {
-          pageCache.delete(pageCache.keys().next().value)
-        }
-        return payload
-      })
-      .finally(() => {
-        if (pageInFlight.get(key) === run) pageInFlight.delete(key)
-      })
-    pageInFlight.set(key, run)
-    res.json(await run)
+    res.status(page.pending ? 202 : 200).json(page)
   } catch (err) {
-    if (err.code === 'NO_MEDIA_USER_TOKEN' || err.code === 'MEDIA_USER_TOKEN_REJECTED') {
-      clearCloudCaches()
-      return res.status(err.statusCode || 412).json({ error: err.message })
-    }
-    res.status(500).json({ error: err.message })
+    sendError(res, err)
   }
 }
 
@@ -197,10 +157,11 @@ cloudLibraryRouter.post('/download-all', async (req, res) => {
     if (!KINDS.has(kind)) {
       return res.status(400).json({ error: `kind must be one of: ${[...KINDS].join(', ')}` })
     }
-    const { settings, mediaUserToken } = await readCloudCreds()
-    if (!mediaUserToken) {
+    const creds = await readCloudCreds()
+    if (!creds.mediaUserToken) {
       return res.status(412).json({ error: 'media-user-token not configured' })
     }
+    const { settings } = creds
     const storefront = settings.storefront
     const quality = req.body?.quality || settings.quality
 
@@ -219,11 +180,7 @@ cloudLibraryRouter.post('/download-all', async (req, res) => {
       done: false,
     })
 
-    for await (const item of iterateLibrary(kind, {
-      mediaUserToken,
-      language: settings.language,
-      storefront: settings.storefront,
-    })) {
+    for await (const item of iterateCloudList(accountOf(creds), kind)) {
       scanned += 1
       const enqueueable =
         kind === 'playlists'
@@ -285,10 +242,6 @@ cloudLibraryRouter.post('/download-all', async (req, res) => {
       errors: errors.slice(0, 20),
     })
   } catch (err) {
-    if (err.code === 'NO_MEDIA_USER_TOKEN' || err.code === 'MEDIA_USER_TOKEN_REJECTED') {
-      clearCloudCaches()
-      return res.status(err.statusCode || 412).json({ error: err.message })
-    }
-    res.status(500).json({ error: err.message })
+    sendError(res, err)
   }
 })

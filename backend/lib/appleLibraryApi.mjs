@@ -3,7 +3,7 @@ import { appleFetch, searchCatalog } from './appleApi.mjs'
 import { plainText } from './plainText.mjs'
 
 const ME = 'https://amp-api.music.apple.com/v1/me'
-const LIBRARY_PAGE_SIZE = 100
+export const LIBRARY_PAGE_SIZE = 100
 
 async function apiGet(url, { mediaUserToken, language = 'en-US' } = {}) {
   if (!mediaUserToken) {
@@ -186,44 +186,19 @@ function buildSongAlbumLookup(included) {
   return map
 }
 
-// Apple's names for the orders its web player sends; a leading minus turns one around.
-const LIBRARY_SORTS = { added: 'dateAdded', title: 'name', artist: 'artistName' }
-
-// Apple's value for an order, or null when that kind of list has no such order.
-export function librarySort(kind, key, dir = 'up') {
-  if (!Object.hasOwn(LIBRARY_SORTS, key) || (kind === 'playlists' && key === 'artist')) return null
-  if (dir !== 'up' && dir !== 'down') return null
-  return `${dir === 'down' ? '-' : ''}${LIBRARY_SORTS[key]}`
+// The ids of one page, for when only the order matters. Much quicker than the items themselves.
+export async function fetchLibraryIds(kind, { mediaUserToken, language, offset, sort }) {
+  const qs = new URLSearchParams({ limit: String(LIBRARY_PAGE_SIZE), offset: String(offset), l: language, sort })
+  const json = await apiGet(`${ME}/library/${kind}?${qs}`, { mediaUserToken, language })
+  return { ids: (json?.data || []).map((raw) => raw.id), next: json?.next || null }
 }
 
-// Orders Apple answered with a 400, so the next pages don't ask again.
-const rejectedSorts = new Set()
-
-async function fetchSortedPage(kind, { sort, mediaUserToken, language, ...paging }) {
-  const load = (by) =>
-    apiGet(buildLibraryUrl(kind, { ...paging, language, sort: by }), { mediaUserToken, language })
-  const rejectKey = `${kind}|${sort}`
-  if (!sort || rejectedSorts.has(rejectKey)) return { json: await load(), sorted: false }
-  try {
-    return { json: await load(sort), sorted: true }
-  } catch (err) {
-    if (err.appleStatus !== 400) throw err
-    const json = await load()
-    console.warn(`[apple] library ${kind} can't be sorted by ${sort}: ${err.message}`)
-    rejectedSorts.add(rejectKey)
-    return { json, sorted: false }
-  }
-}
-
-// `sorted` is false when Apple does not take the order and the list came without it.
-export async function fetchLibraryPage(
-  kind,
-  { mediaUserToken, language, offset, limit, storefront, sort } = {},
-) {
+// One page of the library as Apple has it. `sort` is Apple's own name for an order, see cloudLists.mjs.
+export async function fetchLibraryPage(kind, { mediaUserToken, language, offset, limit, sort } = {}) {
   if (!['albums', 'playlists', 'songs'].includes(kind)) {
     throw new Error(`unknown library kind: ${kind}`)
   }
-  const { json, sorted } = await fetchSortedPage(kind, { sort, mediaUserToken, language, offset, limit })
+  const json = await apiGet(buildLibraryUrl(kind, { offset, limit, language, sort }), { mediaUserToken, language })
   const data = json?.data || []
   let items
   if (kind === 'albums') {
@@ -234,32 +209,9 @@ export async function fetchLibraryPage(
     const lookup = buildSongAlbumLookup(json?.included)
     items = data.map((raw) => normalizeLibrarySong(raw, lookup)).filter(Boolean)
   }
-  items = await resolveMissingCatalogIds(kind, items, {
-    storefront,
-    language,
-    mediaUserToken,
-  })
   const next = typeof json?.next === 'string' ? json.next : null
   const total = typeof json?.meta?.total === 'number' ? json.meta.total : null
-  return { items, next, total, sorted }
-}
-
-export async function* iterateLibrary(kind, { mediaUserToken, language, pageSize, storefront } = {}) {
-  let offset = 0
-  const limit = pageSize || LIBRARY_PAGE_SIZE
-  while (true) {
-    const page = await fetchLibraryPage(kind, {
-      mediaUserToken,
-      language,
-      offset,
-      limit,
-      storefront,
-    })
-    for (const item of page.items) yield item
-    if (!page.next || page.items.length === 0) return
-    offset += page.items.length
-    if (page.total !== null && offset >= page.total) return
-  }
+  return { items, next, total }
 }
 
 export function normalizeLibraryTrack(raw) {
@@ -289,56 +241,26 @@ export function normalizeLibraryTrack(raw) {
   }
 }
 
-const CATALOG_RESOLVE_TTL_MS = 24 * 60 * 60 * 1000
-const CATALOG_RESOLVE_NEGATIVE_TTL_MS = 60 * 60 * 1000
-const _resolveCache = new Map()
+// What two spellings of the same artist and title have in common.
+export const matchKey = (item) =>
+  [item.artistName, item.name].map((text) => normalizeText(text) || String(text).trim()).join('|')
 
-function makeResolveCacheKey(kind, item) {
-  return `${kind}|${normalizeText(item.artistName)}|${normalizeText(item.name)}`
-}
-
-async function mapWithConcurrency(items, fn, concurrency = 5) {
-  let i = 0
-  async function worker() {
-    while (true) {
-      const idx = i
-      i += 1
-      if (idx >= items.length) return
-      await fn(items[idx], idx)
-    }
-  }
-  const workerCount = Math.min(concurrency, items.length)
-  await Promise.all(Array.from({ length: workerCount }, worker))
-}
-
-async function fetchCatalogMatch(
+// Looks up the catalog entry of a library item Apple gave no catalog id for. Null when the
+// catalog has nothing close enough; a search that fails throws, as that says nothing about the item.
+export async function findCatalogMatch(
   kind,
   item,
-  { storefront, language, mediaUserToken, searchResolver, timeoutMs = 3000 },
+  { storefront, language = 'en-US', mediaUserToken, searchResolver = searchCatalog },
 ) {
-  const term = `${item.artistName || ''} ${item.name || ''}`.trim()
-  if (!term || !storefront) return null
-  const types = kind === 'songs' ? 'songs' : 'albums'
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  let data = []
-  try {
-    const json = await searchResolver({
-      storefront,
-      term,
-      types,
-      limit: 10,
-      language,
-      mediaUserToken,
-      signal: controller.signal,
-    })
-    data = json?.results?.[types]?.data || []
-  } catch {
-    return null
-  } finally {
-    clearTimeout(timer)
-  }
-  const best = pickBestSearchMatch(kind, item, data)
+  const json = await searchResolver({
+    storefront,
+    term: `${item.artistName} ${item.name}`.trim(),
+    types: kind,
+    limit: 10,
+    language,
+    mediaUserToken,
+  })
+  const best = pickBestSearchMatch(kind, item, json?.results?.[kind]?.data || [])
   if (!best?.id) return null
   return {
     catalogId: String(best.id),
@@ -359,66 +281,6 @@ function pickBestSearchMatch(kind, item, data) {
   }
   if (bestScore < 7) return null
   return best
-}
-
-export async function resolveMissingCatalogIds(
-  kind,
-  items,
-  {
-    storefront,
-    language = 'en-US',
-    mediaUserToken,
-    searchResolver = searchCatalog,
-    cache = _resolveCache,
-    concurrency = 3,
-  } = {},
-) {
-  if (!storefront || !Array.isArray(items) || items.length === 0) return items
-  if (kind !== 'songs' && kind !== 'albums') return items
-  const unresolved = items.filter(
-    (item) => !item.catalogId && item.name && item.artistName,
-  )
-  if (unresolved.length === 0) return items
-  const now = Date.now()
-  await mapWithConcurrency(
-    unresolved,
-    async (item) => {
-      const key = makeResolveCacheKey(kind, item)
-      const cached = cache.get(key)
-      let promise
-      if (cached && cached.expiresAt > now) {
-        promise = cached.promise
-      } else {
-        promise = fetchCatalogMatch(kind, item, {
-          storefront,
-          language,
-          mediaUserToken,
-          searchResolver,
-        })
-        cache.set(key, { promise, expiresAt: now + CATALOG_RESOLVE_TTL_MS })
-      }
-      const result = await promise
-      if (!result) {
-        const after = cache.get(key)
-        if (after && after.promise === promise && !after.negative) {
-          cache.set(key, {
-            promise,
-            expiresAt: Date.now() + CATALOG_RESOLVE_NEGATIVE_TTL_MS,
-            negative: true,
-          })
-        }
-        return
-      }
-      item.catalogId = result.catalogId
-      if (kind === 'songs') {
-        item.catalogAlbumId =
-          result.albumId || item.catalogAlbumId || null
-      }
-      item.downloadable = true
-    },
-    concurrency,
-  )
-  return items
 }
 
 function scoreCatalogSong(item, raw) {
@@ -472,7 +334,7 @@ function normalizeText(value) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim()
 }
 
@@ -535,9 +397,12 @@ export async function* iterateLibraryPlaylistTracks({
   }
 }
 
-export async function getLibraryPlaylistDetail({ libraryId, mediaUserToken, language }) {
+// `known` is an earlier answer, given back when Apple says the playlist hasn't changed since.
+export async function getLibraryPlaylistDetail({ libraryId, mediaUserToken, language, known = null }) {
   const raw = await fetchLibraryPlaylist({ libraryId, mediaUserToken, language })
   if (!raw) return null
+  const modified = raw.attributes?.lastModifiedDate || null
+  if (modified && known?.modified === modified) return known
   const head = normalizeLibraryPlaylist(raw)
   const tracks = []
   for await (const track of iterateLibraryPlaylistTracks({
@@ -550,6 +415,7 @@ export async function getLibraryPlaylistDetail({ libraryId, mediaUserToken, lang
   const undownloadableCount = tracks.filter((t) => !t.downloadable).length
   return {
     libraryId,
+    modified,
     catalogId: head?.catalogId || null,
     name: head?.name || 'Untitled playlist',
     curatorName: head?.curatorName || (head?.isUserCreated ? 'You' : 'Apple Music'),
@@ -571,6 +437,5 @@ export const __test__ = {
   pickCatalogId,
   pickCatalogPlaylistId,
   buildLibraryUrl,
-  resolveMissingCatalogIds,
   LIBRARY_PAGE_SIZE,
 }

@@ -32,6 +32,7 @@ import {
 import { generateIntegrationToken } from '../lib/apiToken.mjs'
 import { appleGateway, runInLane } from '../lib/appleGateway.mjs'
 import { applyAppleGatewaySettings } from '../lib/appleGatewaySettings.mjs'
+import { dropCloudLists } from '../lib/cloudLists.mjs'
 import { storefrontList } from '../lib/storefrontList.mjs'
 import { detectAndApplyStorefront } from '../lib/storefrontAuto.mjs'
 import {
@@ -314,6 +315,7 @@ settingsRouter.post('/media-user-token', async (req, res) => {
       mediaUserToken: encryptSecret(token),
       downloadLyrics: true,
     })
+    dropCloudLists()
     // The token is what unlocks /v1/me/storefront, so sync the storefront with
     // the account right away instead of making the user pick it manually.
     const detected = await detectAndApplyStorefront()
@@ -330,6 +332,7 @@ settingsRouter.post('/media-user-token', async (req, res) => {
 settingsRouter.delete('/media-user-token', async (_req, res) => {
   try {
     await writeSettings({ mediaUserToken: null, downloadLyrics: false })
+    dropCloudLists()
     res.json({ ok: true })
   } catch (err) {
     res.status(500).json({ error: err.message })

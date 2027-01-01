@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  findCatalogMatch,
+  matchKey,
   normalizeLibraryAlbum,
   normalizeLibraryPlaylist,
   normalizeLibrarySong,
@@ -77,70 +79,43 @@ test('normalizeLibrarySong picks catalogId from playParams.id when it looks like
   assert.equal(out.downloadable, true)
 })
 
-test('resolveMissingCatalogIds fills song catalog ids via search and respects cache', async () => {
-  const items = [
-    normalizeLibrarySong(
-      {
-        id: 'i.antihero',
-        attributes: {
-          name: 'ANTI-HERO',
-          artistName: 'Ghais Guevara',
-          albumName: 'Goyard & The Kayfabe Reveal',
-          playParams: { id: 'i.antihero', kind: 'song', isLibrary: true },
-        },
-      },
-      new Map(),
-    ),
-    normalizeLibrarySong(
-      {
-        id: 'i.antihero2',
-        attributes: {
-          name: 'ANTI-HERO',
-          artistName: 'Ghais Guevara',
-          albumName: '2MANYKNIGHTS/ANTI-HERO - Single',
-          playParams: { id: 'i.antihero2', kind: 'song', isLibrary: true },
-        },
-      },
-      new Map(),
-    ),
-  ]
-  let calls = 0
-  const cache = new Map()
-  await __test__.resolveMissingCatalogIds('songs', items, {
+const searchGives = (kind, ...data) => async () => ({ results: { [kind]: { data } } })
+
+test('findCatalogMatch finds the song of a library item, and its album', async () => {
+  const item = { name: 'ANTI-HERO', artistName: 'Ghais Guevara', albumName: 'Goyard & The Kayfabe Reveal' }
+  const match = await findCatalogMatch('songs', item, {
     storefront: 'us',
-    cache,
     searchResolver: async ({ storefront, term, types }) => {
-      calls += 1
       assert.equal(storefront, 'us')
       assert.equal(types, 'songs')
       assert.match(term, /Ghais Guevara/i)
-      return {
-        results: {
-          songs: {
-            data: [
-              {
-                id: '1777777001',
-                type: 'songs',
-                attributes: {
-                  name: 'ANTI-HERO',
-                  artistName: 'Ghais Guevara',
-                  albumName: 'Goyard & The Kayfabe Reveal',
-                },
-                relationships: {
-                  albums: { data: [{ id: '1777777000', type: 'albums' }] },
-                },
-              },
-            ],
-          },
-        },
-      }
+      return searchGives('songs', {
+        id: '1777777001',
+        attributes: { name: 'ANTI-HERO', artistName: 'Ghais Guevara', albumName: 'Goyard & The Kayfabe Reveal' },
+        relationships: { albums: { data: [{ id: '1777777000', type: 'albums' }] } },
+      })()
     },
   })
-  assert.equal(items[0].catalogId, '1777777001')
-  assert.equal(items[0].catalogAlbumId, '1777777000')
-  assert.equal(items[0].downloadable, true)
-  assert.equal(items[1].catalogId, '1777777001')
-  assert.equal(calls, 1, 'cache should de-duplicate identical artist+name searches')
+  assert.deepEqual(match, { catalogId: '1777777001', albumId: '1777777000' })
+})
+
+test('findCatalogMatch gives nothing for a poor match, and passes a failed search on', async () => {
+  const item = { name: 'Demo', artistName: 'Me', albumName: '' }
+  const other = searchGives('songs', { id: '1234567', attributes: { name: 'Different Title', artistName: 'Other' } })
+  assert.equal(await findCatalogMatch('songs', item, { storefront: 'us', searchResolver: other }), null)
+  const broken = async () => {
+    throw new Error('timeout')
+  }
+  await assert.rejects(findCatalogMatch('songs', item, { storefront: 'us', searchResolver: broken }), /timeout/)
+})
+
+test('names in other scripts are compared, not dropped', async () => {
+  const item = { name: '虹伝説', artistName: '高中正義', trackCount: 9 }
+  const attributes = { name: '虹伝説', artistName: '高中正義', trackCount: 9 }
+  const found = searchGives('albums', { id: '55555555', attributes })
+  assert.equal((await findCatalogMatch('albums', item, { storefront: 'jp', searchResolver: found })).catalogId, '55555555')
+  const keys = [item, { ...item, name: '夏・全・開' }, { ...item, name: '♡' }, { ...item, name: '❤️' }].map(matchKey)
+  assert.equal(new Set(keys).size, 4)
 })
 
 test('normalizeLibrarySong leaves uploaded tracks with library-prefixed playParams.id as null', () => {
@@ -157,41 +132,6 @@ test('normalizeLibrarySong leaves uploaded tracks with library-prefixed playPara
   )
   assert.equal(out.catalogId, null)
   assert.equal(out.downloadable, false)
-})
-
-test('resolveMissingCatalogIds leaves uploaded songs unresolved when no good search match', async () => {
-  const items = [
-    normalizeLibrarySong(
-      {
-        id: 'i.uploaded',
-        attributes: {
-          name: 'Demo',
-          artistName: 'Me',
-          playParams: { id: 'i.uploaded', kind: 'song', isLibrary: true },
-        },
-      },
-      new Map(),
-    ),
-  ]
-  await __test__.resolveMissingCatalogIds('songs', items, {
-    storefront: 'us',
-    cache: new Map(),
-    searchResolver: async () => ({
-      results: {
-        songs: {
-          data: [
-            {
-              id: '1234567',
-              type: 'songs',
-              attributes: { name: 'Different Title', artistName: 'Other' },
-            },
-          ],
-        },
-      },
-    }),
-  })
-  assert.equal(items[0].catalogId, null)
-  assert.equal(items[0].downloadable, false)
 })
 
 test('isAppleCatalogId rejects library-prefixed ids and accepts numeric or pl. ids', async () => {
@@ -282,45 +222,11 @@ test('normalizeLibrarySong is downloadable when catalogId is present, with album
   assert.equal(orphan.downloadable, false)
 })
 
-test('resolveMissingCatalogIds fills album catalog ids via search', async () => {
-  const items = [
-    normalizeLibraryAlbum({
-      id: 'l.hyperyouth',
-      attributes: {
-        name: 'HYPERYOUTH (afterparty)',
-        artistName: 'Joey Valence & Brae',
-        trackCount: 20,
-        playParams: { id: 'l.hyperyouth', kind: 'album', isLibrary: true },
-      },
-    }),
-  ]
-  await __test__.resolveMissingCatalogIds('albums', items, {
-    storefront: 'us',
-    cache: new Map(),
-    searchResolver: async ({ types, term }) => {
-      assert.equal(types, 'albums')
-      assert.match(term, /Joey Valence/i)
-      return {
-        results: {
-          albums: {
-            data: [
-              {
-                id: '1888888000',
-                type: 'albums',
-                attributes: {
-                  name: 'HYPERYOUTH (afterparty)',
-                  artistName: 'Joey Valence & Brae',
-                  trackCount: 20,
-                },
-              },
-            ],
-          },
-        },
-      }
-    },
-  })
-  assert.equal(items[0].catalogId, '1888888000')
-  assert.equal(items[0].downloadable, true)
+test('findCatalogMatch finds albums', async () => {
+  const item = { name: 'HYPERYOUTH (afterparty)', artistName: 'Joey Valence & Brae', trackCount: 20 }
+  const found = searchGives('albums', { id: '1888888000', attributes: item })
+  const match = await findCatalogMatch('albums', item, { storefront: 'us', searchResolver: found })
+  assert.deepEqual(match, { catalogId: '1888888000', albumId: null })
 })
 
 test('normalizeLibraryTrack uses catalog id when present and marks downloadable accordingly', () => {

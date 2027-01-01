@@ -111,6 +111,44 @@ function migrate(db) {
       available INTEGER NOT NULL,
       checked_at INTEGER NOT NULL
     );
+
+    -- The Apple Music library of the connected account, 100 items a page; see cloudLists.mjs.
+    CREATE TABLE IF NOT EXISTS cloud_lists (
+      account TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      version TEXT NOT NULL,
+      hash TEXT NOT NULL,
+      total INTEGER,
+      loaded_at INTEGER NOT NULL,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (account, kind)
+    );
+    CREATE TABLE IF NOT EXISTS cloud_list_pages (
+      version TEXT NOT NULL,
+      page INTEGER NOT NULL,
+      items TEXT NOT NULL,
+      PRIMARY KEY (version, page)
+    );
+
+    -- Playlists of that library as they were last read; see libraryPlaylistCache.mjs.
+    CREATE TABLE IF NOT EXISTS cloud_playlists (
+      account TEXT NOT NULL,
+      library_id TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      read_at INTEGER NOT NULL,
+      PRIMARY KEY (account, library_id)
+    );
+
+    -- Catalog ids found for library items Apple gives none for (catalog_id NULL = no match).
+    CREATE TABLE IF NOT EXISTS cloud_matches (
+      storefront TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      name_key TEXT NOT NULL,
+      catalog_id TEXT,
+      album_id TEXT,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (storefront, kind, name_key)
+    );
   `)
   db.prepare(
     `INSERT INTO meta (key, value) VALUES ('schema_version', ?)

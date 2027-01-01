@@ -8,7 +8,8 @@ import path from 'node:path'
 // the aim is the highest steady request rate the address tolerates and no more:
 //  - lanes: interactive (UI), batch (importer, integration API, download jobs) and
 //    background (schedulers, backfills, lookups nobody is waiting for). Interactive goes
-//    first, batch is guaranteed a share, background only uses what is left.
+//    first, batch is guaranteed a share, background only uses what is left: one call at a
+//    time, and only once the burst is saved up again, so a click never waits behind it.
 //  - integration (octo-fiesta lookups, a search per keystroke) skips the queue and the
 //    pacing, but still fails locally during a cooldown. Setting it to be paced puts it
 //    in the batch lane.
@@ -79,6 +80,7 @@ export function createGateway({
   let lastRefillAt = now()
   let lastDispatchAt = 0
   let inFlight = 0
+  let backgroundInFlight = 0
   let interactiveRun = 0
   let timer = null
 
@@ -151,12 +153,14 @@ export function createGateway({
   }
 
   // Milliseconds until this lane may dispatch. Interactive may burst (up to `burst`
-  // calls saved up while idle); the other lanes are strictly spaced.
+  // calls saved up while idle); the other lanes are strictly spaced, and background
+  // leaves the burst to interactive.
   function waitFor(lane) {
     if (interval <= 0) return 0
     refill()
     if (lane === 'interactive') return allowance >= 1 ? 0 : Math.ceil((1 - allowance) * interval)
-    return Math.max(0, lastDispatchAt + interval - now())
+    const gap = Math.max(0, lastDispatchAt + interval - now())
+    return lane === 'background' ? Math.max(gap, Math.ceil((burst - allowance) * interval)) : gap
   }
 
   function nextLane() {
@@ -164,7 +168,7 @@ export function createGateway({
     if (interactive.length && !(batch.length && interactiveRun >= batchEvery - 1)) return 'interactive'
     if (batch.length) return 'batch'
     if (interactive.length) return 'interactive'
-    return background.length ? 'background' : null
+    return background.length && backgroundInFlight < Math.max(1, maxInFlight - 1) ? 'background' : null
   }
 
   function pump() {
@@ -193,11 +197,13 @@ export function createGateway({
     lastDispatchAt = now()
     allowance = Math.max(0, allowance - 1)
     inFlight += 1
+    if (lane === 'background') backgroundInFlight += 1
     Promise.resolve()
       .then(entry.task)
       .then(entry.resolve, entry.reject)
       .finally(() => {
         inFlight -= 1
+        if (lane === 'background') backgroundInFlight -= 1
         pump()
       })
   }
