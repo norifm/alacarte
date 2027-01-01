@@ -20,6 +20,7 @@ import {
 import { checkOctoRoot, exportForOcto, octoRoot } from './octoExport.mjs'
 import { enqueueSong, getJob, notReleasedError } from './queue.mjs'
 import { readSettings } from './settingsStore.mjs'
+import { plainText } from './plainText.mjs'
 
 // Flat shapes for the octo-fiesta Apple Music provider. Artwork is returned
 // as ready URLs so the provider never deals with Apple's {w}x{h} templates.
@@ -94,7 +95,7 @@ export function mapPlaylist(raw) {
     id: String(raw.id),
     name: a.name || '',
     curator: a.curatorName || null,
-    description: a.description?.standard || a.description?.short || null,
+    description: plainText(a.description?.standard || a.description?.short) || null,
     trackCount: a.trackCount ?? null,
     ...art(a.artwork?.url),
   }

@@ -346,7 +346,7 @@ function formatRelativeTime(ts: number) {
         });
     if (diff < 86_400_000)
         return i18n.t("following.relativeHoursAgo", {
-            count: Math.round(diff / 60_000),
+            count: Math.round(diff / 3_600_000),
         });
     return i18n.t("following.relativeDaysAgo", {
         count: Math.round(diff / 86_400_000),
